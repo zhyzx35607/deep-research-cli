@@ -1,0 +1,77 @@
+"""Command-line entry point for source-linked research briefings."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from .briefing import render_briefing
+from .retrieval import fetch_source, search_wikipedia
+from .synthesis import configured, synthesize
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="deep-research", description="Fetch sources and write a cited research briefing.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    research = commands.add_parser("research", help="research a question from source URLs or Wikipedia")
+    research.add_argument("topic", help="research question or topic")
+    research.add_argument("--source", action="append", default=[], metavar="URL", help="source URL (repeat for multiple sources); Wikipedia is searched when omitted")
+    research.add_argument("--out", default="briefing.md", help="briefing output path (default: briefing.md)")
+    research.add_argument("--format", choices=("markdown", "html"), help="output format (defaults from --out extension)")
+    research.add_argument("--bundle", help="source bundle JSON path (default: <out>.sources.json)")
+    return parser
+
+
+def _research(args: argparse.Namespace) -> int:
+    sources: list[dict[str, str]] = []
+    if args.source:
+        for index, url in enumerate(args.source, 1):
+            print(f"Fetching source {index}/{len(args.source)}: {url}")
+            sources.append(fetch_source(url))
+    else:
+        print(f"Searching Wikipedia and fetching article extracts for: {args.topic}")
+        sources = search_wikipedia(args.topic)
+        print(f"Found {len(sources)} Wikipedia source(s).")
+
+    for index, source in enumerate(sources, 1):
+        preview = source["quote"][:180]
+        if len(source["quote"]) > 180:
+            preview += "…"
+        print(f"  [{index}] {source['title']} — {source['url']}\n      {preview}")
+
+    if configured():
+        print("Synthesizing with configured OpenAI-compatible endpoint…")
+        synthesis = synthesize(args.topic, sources)
+    else:
+        print("No OPENAI_API_KEY configured; writing source-digest mode with verbatim evidence.")
+        synthesis = None
+
+    output = Path(args.out)
+    output_format = args.format or ("html" if output.suffix.lower() in {".html", ".htm"} else "markdown")
+    rendered = render_briefing(args.topic, sources, synthesis=synthesis, output_format=output_format)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(rendered, encoding="utf-8")
+
+    bundle_path = Path(args.bundle) if args.bundle else output.with_name(output.name + ".sources.json")
+    bundle_path.parent.mkdir(parents=True, exist_ok=True)
+    bundle_path.write_text(json.dumps({"topic": args.topic, "sources": sources}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(f"Saved briefing: {output}")
+    print(f"Saved source bundle: {bundle_path}")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parser().parse_args(argv)
+    try:
+        if args.command == "research":
+            return _research(args)
+        return 2
+    except Exception as error:
+        print(f"deep-research: {error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
