@@ -73,6 +73,49 @@ def _parser() -> argparse.ArgumentParser:
     decision.add_argument(
         "--edits", type=Path, help="previously downloaded decision edits JSON to restore"
     )
+
+    timeline = commands.add_parser(
+        "timeline",
+        help="review and export a cited event timeline from a saved research run",
+        description=(
+            "Create or resume an editable timeline review file. Edit that file, then run "
+            "the command again with --out to export Markdown or HTML."
+        ),
+    )
+    timeline.add_argument(
+        "run_path",
+        nargs="?",
+        type=Path,
+        help="saved research-run JSON file, omitted when resuming a review",
+    )
+    timeline.add_argument(
+        "--review",
+        dest="review_path",
+        type=Path,
+        required=True,
+        help="editable review JSON file to create or resume",
+    )
+    timeline.add_argument(
+        "--model",
+        help="model name used for event extraction",
+    )
+    timeline.add_argument(
+        "--offline",
+        action="store_true",
+        help="extract dated source sentences locally without a model API call",
+    )
+    timeline.add_argument(
+        "--out",
+        "--output",
+        dest="output_path",
+        type=Path,
+        help="export the reviewed timeline to this HTML or Markdown file",
+    )
+    timeline.add_argument(
+        "--format",
+        choices=("markdown", "html"),
+        help="export format, inferred from --out when omitted",
+    )
     return parser
 
 
@@ -156,6 +199,10 @@ def main(argv: list[str] | None = None) -> int:
             return _bibliography(args)
         if args.command == "decision":
             return _decision(args)
+        if args.command == "timeline":
+            from .event_timeline.cli import run_timeline
+
+            return run_timeline(args)
         return 2
     except Exception as error:
         print(f"deep-research: {error}", file=sys.stderr)

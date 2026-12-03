@@ -114,3 +114,20 @@ Unrated criteria stay out of each weighted score. The browser can download
 edits for reopening with `--edits FILE` and export the decision and its
 evidence, assumptions, and unresolved questions to Markdown. The example and
 browser smoke test are in `examples/decision_board/`.
+
+## Build an event timeline
+
+Extract dated events and supporting quotations from saved source text. Review
+the self-contained JSON file, correct event descriptions or dates, then export
+without reopening the saved run.
+
+```sh
+deep-research timeline examples/event_timeline/saved-run.json \
+  --review westhaven-timeline-review.json
+deep-research timeline --review westhaven-timeline-review.json \
+  --output westhaven-timeline.html
+```
+
+Use --format markdown for a Markdown export, or --offline to extract dated
+source sentences without a model call. The quickstart and authored source pack
+are in examples/event_timeline/.

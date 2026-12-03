@@ -1,0 +1,27 @@
+{
+  "run_id": "westhaven-library-renewal-example",
+  "topic": "How did the fictional Westhaven Library renewal develop?",
+  "sources": [
+    {
+      "id": "council-archive",
+      "title": "Westhaven Council renewal archive",
+      "url": "https://example.org/westhaven/council-archive",
+      "publication_date": "2024-02-12",
+      "text": "On 2020-01-15, the Westhaven council approved the library renewal plan and set a $1.8 million project budget. On 2020-04-20, the design team published accessible entrance plans after community review. Crews possibly completed the west-side roof repairs sometime between 2020-06-03 and 2020-06-21 while the reading room remained open."
+    },
+    {
+      "id": "construction-diary",
+      "title": "Westhaven Library construction diary",
+      "url": "https://example.org/westhaven/construction-diary",
+      "publication_date": "2024-03-08",
+      "text": "On 2020-09-14, builders began the interior renovation, moving the children's collection to a temporary room. On 2021-02-08, electricians completed the new lighting installation. On 2021-05-17, the renovated Westhaven Library reopened to the public."
+    },
+    {
+      "id": "operations-note",
+      "title": "Westhaven Library service continuity note",
+      "url": "https://example.org/westhaven/service-note",
+      "publication_date": "2024-04-19",
+      "text": "An undated operations note credits a temporary book-return station with keeping library services accessible during construction, but it does not say when the station operated. The note also says that the renewal added quiet study rooms and a larger children's reading area."
+    }
+  ]
+}
