@@ -10,6 +10,7 @@ from pathlib import Path
 from .bibliography import export_run, preview_run
 from .briefing import render_briefing
 from .claim_matrix import compare_run, render_html, render_markdown
+from .decision_board import build_board
 from .retrieval import fetch_source, search_wikipedia
 from .synthesis import configured, synthesize
 
@@ -53,6 +54,25 @@ def _parser() -> argparse.ArgumentParser:
     export.add_argument("--format", choices=("bibtex", "ris", "markdown"), required=True)
     export.add_argument("--out", type=Path, required=True, help="output file path")
     export.add_argument("--overrides", type=Path, help="metadata overrides JSON keyed by source ID")
+
+    decision = commands.add_parser(
+        "decision",
+        help="build an editable decision board from a saved research run",
+        description="Create a local scorecard with weighted criteria and linked research evidence.",
+    )
+    decision.add_argument("run", type=Path, help="saved research-run JSON file")
+    decision.add_argument(
+        "--criteria", type=Path, required=True, help="decision criteria JSON file"
+    )
+    decision.add_argument(
+        "--out",
+        type=Path,
+        default=Path("decision-board.html"),
+        help="HTML board path (default: decision-board.html)",
+    )
+    decision.add_argument(
+        "--edits", type=Path, help="previously downloaded decision edits JSON to restore"
+    )
     return parser
 
 
@@ -119,6 +139,12 @@ def _bibliography(args: argparse.Namespace) -> int:
     return 0
 
 
+def _decision(args: argparse.Namespace) -> int:
+    output = build_board(args.run, args.criteria, args.out, args.edits)
+    print(f"Created decision board: {output}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
@@ -128,6 +154,8 @@ def main(argv: list[str] | None = None) -> int:
             return _compare(args)
         if args.command == "bibliography":
             return _bibliography(args)
+        if args.command == "decision":
+            return _decision(args)
         return 2
     except Exception as error:
         print(f"deep-research: {error}", file=sys.stderr)

@@ -96,3 +96,21 @@ Supply a small JSON override keyed by source ID with `--overrides FILE` on
 `preview` or `export` to correct metadata without rerunning the research job.
 Overrides may contain `title`, `authors`, `publication_date`, `url`, and
 `identifiers` fields.
+
+## Build a decision board
+
+Combine a saved research run with alternatives and weighted criteria from a
+small JSON file to create an editable local scorecard. The included example
+provides a three-option decision, assumptions, and unresolved questions.
+
+```sh
+deep-research decision examples/decision_board/saved-run.json \
+  --criteria examples/decision_board/criteria.json \
+  --out decision-board.html
+```
+
+Edit weights, 1–5 ratings, notes, and linked source passages in the board.
+Unrated criteria stay out of each weighted score. The browser can download
+edits for reopening with `--edits FILE` and export the decision and its
+evidence, assumptions, and unresolved questions to Markdown. The example and
+browser smoke test are in `examples/decision_board/`.
