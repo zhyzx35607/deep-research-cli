@@ -7,6 +7,7 @@ import json
 import sys
 from pathlib import Path
 
+from .bibliography import export_run, preview_run
 from .briefing import render_briefing
 from .claim_matrix import compare_run, render_html, render_markdown
 from .retrieval import fetch_source, search_wikipedia
@@ -38,6 +39,20 @@ def _parser() -> argparse.ArgumentParser:
     compare.add_argument(
         "--out", type=Path, help="write the report to this path (otherwise write it to stdout)"
     )
+
+    bibliography = commands.add_parser(
+        "bibliography", help="preview and export citations from a saved research run"
+    )
+    bibliography_actions = bibliography.add_subparsers(dest="bibliography_action", required=True)
+    preview = bibliography_actions.add_parser("preview", help="show available source metadata")
+    preview.add_argument("run", type=Path, help="saved research-run JSON file")
+    preview.add_argument("--overrides", type=Path, help="metadata overrides JSON keyed by source ID")
+
+    export = bibliography_actions.add_parser("export", help="export source citations")
+    export.add_argument("run", type=Path, help="saved research-run JSON file")
+    export.add_argument("--format", choices=("bibtex", "ris", "markdown"), required=True)
+    export.add_argument("--out", type=Path, required=True, help="output file path")
+    export.add_argument("--overrides", type=Path, help="metadata overrides JSON keyed by source ID")
     return parser
 
 
@@ -94,6 +109,16 @@ def _compare(args: argparse.Namespace) -> int:
     return 0
 
 
+def _bibliography(args: argparse.Namespace) -> int:
+    if args.bibliography_action == "preview":
+        print(preview_run(args.run, args.overrides))
+        return 0
+    companion = export_run(args.run, args.format, args.out, args.overrides)
+    print(f"Exported {args.format} to {args.out}")
+    print(f"Citation key listing: {companion}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
@@ -101,6 +126,8 @@ def main(argv: list[str] | None = None) -> int:
             return _research(args)
         if args.command == "compare":
             return _compare(args)
+        if args.command == "bibliography":
+            return _bibliography(args)
         return 2
     except Exception as error:
         print(f"deep-research: {error}", file=sys.stderr)

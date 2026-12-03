@@ -72,3 +72,27 @@ by `deep-research research`; source excerpts are read from each source's
 Claim grouping uses normalized wording and shared topic terms. The comparison
 runs locally and preserves each source sentence as the evidence behind its
 matrix cell.
+
+## Export research sources
+
+Preview metadata available in a saved research run, then export the sources as
+BibTeX, RIS, or Markdown. Each export writes a companion `<out>.sources.md`
+mapping citation keys to the original source IDs, titles, URLs, and identifiers.
+
+```sh
+deep-research bibliography preview examples/saved-run.json
+deep-research bibliography export examples/saved-run.json --format bibtex --out paper-sources.bib
+deep-research bibliography export examples/saved-run.json --format ris --out paper-sources.ris
+deep-research bibliography export examples/saved-run.json --format markdown --out paper-sources.md
+```
+
+Run files are JSON objects with a `sources` array. Each source may provide an
+`id`, `title`, `authors`, `publication_date`, `url`, `identifiers`, and
+optional `type` (for example `webpage` to select an electronic RIS record).
+Missing authors and dates stay absent. Repeated DOI, URL, or source identities
+are exported once under one stable citation key.
+
+Supply a small JSON override keyed by source ID with `--overrides FILE` on
+`preview` or `export` to correct metadata without rerunning the research job.
+Overrides may contain `title`, `authors`, `publication_date`, `url`, and
+`identifiers` fields.
