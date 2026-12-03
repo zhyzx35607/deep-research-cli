@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 from .briefing import render_briefing
+from .claim_matrix import compare_run, render_html, render_markdown
 from .retrieval import fetch_source, search_wikipedia
 from .synthesis import configured, synthesize
 
@@ -21,6 +22,22 @@ def _parser() -> argparse.ArgumentParser:
     research.add_argument("--out", default="briefing.md", help="briefing output path (default: briefing.md)")
     research.add_argument("--format", choices=("markdown", "html"), help="output format (defaults from --out extension)")
     research.add_argument("--bundle", help="source bundle JSON path (default: <out>.sources.json)")
+
+    compare = commands.add_parser(
+        "compare",
+        help="compare claims across sources in a saved research run",
+        description="Build a cited claim matrix from a saved research-run JSON file.",
+    )
+    compare.add_argument("run", type=Path, help="saved research-run JSON file")
+    compare.add_argument(
+        "--format",
+        choices=("markdown", "md", "html"),
+        default="markdown",
+        help="report format (default: markdown)",
+    )
+    compare.add_argument(
+        "--out", type=Path, help="write the report to this path (otherwise write it to stdout)"
+    )
     return parser
 
 
@@ -62,11 +79,28 @@ def _research(args: argparse.Namespace) -> int:
     return 0
 
 
+def _compare(args: argparse.Namespace) -> int:
+    run_data = json.loads(args.run.read_text(encoding="utf-8"))
+    matrix = compare_run(run_data)
+    report = render_html(matrix) if args.format == "html" else render_markdown(matrix)
+    if args.out:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(report, encoding="utf-8")
+        print(f"Wrote {args.format} claim matrix to {args.out}", file=sys.stderr)
+    else:
+        sys.stdout.write(report)
+        if report and not report.endswith("\n"):
+            sys.stdout.write("\n")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
         if args.command == "research":
             return _research(args)
+        if args.command == "compare":
+            return _compare(args)
         return 2
     except Exception as error:
         print(f"deep-research: {error}", file=sys.stderr)

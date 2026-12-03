@@ -14,3 +14,4 @@ jobs:
         with:
           python-version: "3.11"
       - run: uv run --with pytest pytest -q
+      - run: uv run --with ruff ruff check .

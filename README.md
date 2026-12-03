@@ -52,3 +52,23 @@ uv run --with pytest pytest -q
 ```
 
 The focused tests cover source extraction and citation output. Network access is only needed when running a real research command; the test suite uses local fixtures.
+
+## Compare source claims
+
+Compare the quote-level excerpts in a saved research bundle and export a
+Markdown or standalone HTML matrix. Each source cell shows support,
+contradiction, uncertainty, mixed evidence, or unanswered coverage. In HTML,
+expand a cell to inspect its excerpt.
+
+```sh
+deep-research compare examples/renewables-run.json --format html --out /tmp/claims.html
+```
+
+Use `--format markdown` (or `md`) for Markdown, and omit `--out` to write the
+report to stdout. Compare accepts the `{topic, sources}` JSON bundle produced
+by `deep-research research`; source excerpts are read from each source's
+`text`, `quote`, or `snippet` field.
+
+Claim grouping uses normalized wording and shared topic terms. The comparison
+runs locally and preserves each source sentence as the evidence behind its
+matrix cell.
