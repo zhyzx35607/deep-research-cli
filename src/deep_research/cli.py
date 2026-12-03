@@ -11,6 +11,7 @@ from .bibliography import export_run, preview_run
 from .briefing import render_briefing
 from .claim_matrix import compare_run, render_html, render_markdown
 from .decision_board import build_board
+from .followup import Answer, load_followup_session, load_followup_transcript, render_answer
 from .retrieval import fetch_source, search_wikipedia
 from .synthesis import configured, synthesize
 
@@ -116,6 +117,19 @@ def _parser() -> argparse.ArgumentParser:
         choices=("markdown", "html"),
         help="export format, inferred from --out when omitted",
     )
+
+    ask = commands.add_parser(
+        "ask",
+        help="ask follow-up questions using only sources in a saved research run",
+        description=(
+            "Answer from saved source text without refreshing research. Omit --question to "
+            "start an interactive session."
+        ),
+    )
+    ask.add_argument("run", type=Path, help="saved research-run JSON file")
+    ask.add_argument("--question", help="question to answer (omit for interactive mode)")
+    ask.add_argument("--resume", type=Path, help="resume a Markdown transcript for this saved run")
+    ask.add_argument("--export", type=Path, help="write the Markdown transcript to this path")
     return parser
 
 
@@ -188,6 +202,45 @@ def _decision(args: argparse.Namespace) -> int:
     return 0
 
 
+def _show_answer(answer: Answer) -> None:
+    print(render_answer(answer))
+
+
+def _ask(args: argparse.Namespace) -> int:
+    session = (
+        load_followup_transcript(args.run, args.resume)
+        if args.resume
+        else load_followup_session(args.run)
+    )
+    if args.question:
+        _show_answer(session.ask(args.question))
+    else:
+        print("Ask a follow-up question, use 'open N' to reopen a cited passage, or 'quit' to finish.")
+        while True:
+            command = input("ask> ").strip()
+            if command.lower() in {"quit", "exit"}:
+                break
+            if command.lower().startswith("open "):
+                number = int(command.split(maxsplit=1)[1])
+                for passage in session.open_source(number):
+                    print(
+                        f"\n[{passage.source_number}:p{passage.passage_number}] "
+                        f"{passage.title} — {passage.url}"
+                    )
+                    print(f"> {passage.text}")
+                continue
+            if command.lower().startswith("export "):
+                output = session.export_markdown(Path(command.split(maxsplit=1)[1]))
+                print(f"Exported Markdown transcript: {output}")
+                continue
+            if command:
+                _show_answer(session.ask(command))
+    if args.export:
+        output = session.export_markdown(args.export)
+        print(f"Exported Markdown transcript: {output}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
@@ -203,6 +256,8 @@ def main(argv: list[str] | None = None) -> int:
             from .event_timeline.cli import run_timeline
 
             return run_timeline(args)
+        if args.command == "ask":
+            return _ask(args)
         return 2
     except Exception as error:
         print(f"deep-research: {error}", file=sys.stderr)

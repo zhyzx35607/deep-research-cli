@@ -131,3 +131,24 @@ deep-research timeline --review westhaven-timeline-review.json \
 Use --format markdown for a Markdown export, or --offline to extract dated
 source sentences without a model call. The quickstart and authored source pack
 are in examples/event_timeline/.
+
+## Ask about a saved research run
+
+Ask a new question using only the source text already stored in a saved run. The answer links each claim to source passages and says when the saved material does not contain an answer. The interactive mode accepts more questions, reopens cited passages with `open N`, and exports a Markdown transcript.
+
+Install the CLI into a temporary virtual environment, then ask about the included local example:
+
+```sh
+export TMPDIR="${TMPDIR:-/tmp}"
+uv venv "$TMPDIR/venv"
+uv pip install --python "$TMPDIR/venv/bin/python" -e .
+export PATH="$TMPDIR/venv/bin:$PATH"
+
+deep-research ask examples/followup/saved-run \
+  --question "Which limitations did the sources identify?" \
+  --export .smoke/followup.md
+```
+
+Omit `--question` to enter interactive mode. Ask a question, use `open 1` (or another cited source number) to inspect its exact passage, and use `export PATH` to save the transcript. Resume an exported transcript with `deep-research ask examples/followup/saved-run --resume .smoke/followup.md`. The example and its answerable and unanswerable questions are documented in [examples/followup/](examples/followup/README.md).
+
+Configure `OPENAI_API_KEY` and, when needed, `OPENAI_BASE_URL` and `OPENAI_MODEL` to use an OpenAI-compatible chat-completions provider. Follow-up mode reads the saved run and makes no source refresh requests.

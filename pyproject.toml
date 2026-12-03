@@ -19,7 +19,7 @@ deep-research = "deep_research.cli:main"
 where = ["src"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "deep_research/followup/tests"]
 
 [tool.ruff]
 line-length = 100
