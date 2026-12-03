@@ -1,0 +1,49 @@
+{
+  "title": "Library energy upgrade",
+  "alternatives": [
+    {
+      "id": "rooftop-solar",
+      "name": "Library rooftop solar",
+      "description": "Install a 120 kW rooftop photovoltaic system."
+    },
+    {
+      "id": "community-solar",
+      "name": "Community solar subscription",
+      "description": "Subscribe to a share of a nearby community solar project."
+    },
+    {
+      "id": "efficiency-upgrade",
+      "name": "Building efficiency upgrade",
+      "description": "Upgrade lighting, controls, and the building envelope."
+    }
+  ],
+  "criteria": [
+    {
+      "id": "annual-savings",
+      "name": "Annual utility-bill savings",
+      "description": "Expected recurring reduction in the library's electricity bill.",
+      "weight": 5
+    },
+    {
+      "id": "time-to-benefit",
+      "name": "Time to first benefit",
+      "description": "How quickly the option could begin reducing energy costs.",
+      "weight": 3
+    },
+    {
+      "id": "capital-cost",
+      "name": "Capital budget fit",
+      "description": "Fit with the available one-time project budget.",
+      "weight": 2
+    }
+  ],
+  "assumptions": [
+    "Illustrative scenario values are self-authored and are not a project estimate.",
+    "Ratings use a 1–5 scale where 5 is most favorable."
+  ],
+  "unresolved_questions": [
+    "What roof repairs or electrical upgrades would be required before installation?",
+    "Can the library secure a subscription contract with a predictable discount?",
+    "Which efficiency measures qualify for local rebates?"
+  ]
+}

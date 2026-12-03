@@ -1,0 +1,24 @@
+{
+  "run_id": "ridgeview-microgrid-pilot",
+  "topic": "Outcomes and limitations of the Ridgeview solar microgrid pilot",
+  "sources": [
+    {
+      "id": "review-01",
+      "title": "Six-Month Field Review of the Ridgeview Solar Microgrid Pilot",
+      "url": "https://example.org/reports/ridgeview-six-month-review",
+      "text": "The six-month pilot included 18 participating households in one district. The evaluation had no comparison group, so the change in diesel use cannot be attributed solely to the microgrid.\n\nThe evaluation followed households for six months only. It did not measure system performance across a full annual cycle or establish long-term battery replacement costs."
+    },
+    {
+      "id": "meter-02",
+      "title": "Ridgeview Pilot Meter Data Note",
+      "url": "https://example.org/notes/ridgeview-meter-data",
+      "text": "Meter records were unavailable on 11 days when the gateway lost power. Those days were excluded from the monthly demand calculations.\n\nThe evaluation did not collect household income data, so it cannot show how benefits were distributed among lower- and higher-income residents."
+    },
+    {
+      "id": "cost-03",
+      "title": "Ridgeview Pilot Cost Scope Memo",
+      "url": "https://example.org/memos/ridgeview-cost-scope",
+      "text": "The pilot budget covered installation and first-year operations. It excluded major battery replacement and no 25-year lifetime cost estimate was produced.\n\nThe records contain no emissions calculation or conversion of diesel use into avoided carbon dioxide."
+    }
+  ]
+}

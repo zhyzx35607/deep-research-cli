@@ -1,0 +1,268 @@
+"""Command-line entry point for source-linked research briefings."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from .bibliography import export_run, preview_run
+from .briefing import render_briefing
+from .claim_matrix import compare_run, render_html, render_markdown
+from .decision_board import build_board
+from .followup import Answer, load_followup_session, load_followup_transcript, render_answer
+from .retrieval import fetch_source, search_wikipedia
+from .synthesis import configured, synthesize
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="deep-research", description="Fetch sources and write a cited research briefing.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    research = commands.add_parser("research", help="research a question from source URLs or Wikipedia")
+    research.add_argument("topic", help="research question or topic")
+    research.add_argument("--source", action="append", default=[], metavar="URL", help="source URL (repeat for multiple sources); Wikipedia is searched when omitted")
+    research.add_argument("--out", default="briefing.md", help="briefing output path (default: briefing.md)")
+    research.add_argument("--format", choices=("markdown", "html"), help="output format (defaults from --out extension)")
+    research.add_argument("--bundle", help="source bundle JSON path (default: <out>.sources.json)")
+
+    compare = commands.add_parser(
+        "compare",
+        help="compare claims across sources in a saved research run",
+        description="Build a cited claim matrix from a saved research-run JSON file.",
+    )
+    compare.add_argument("run", type=Path, help="saved research-run JSON file")
+    compare.add_argument(
+        "--format",
+        choices=("markdown", "md", "html"),
+        default="markdown",
+        help="report format (default: markdown)",
+    )
+    compare.add_argument(
+        "--out", type=Path, help="write the report to this path (otherwise write it to stdout)"
+    )
+
+    bibliography = commands.add_parser(
+        "bibliography", help="preview and export citations from a saved research run"
+    )
+    bibliography_actions = bibliography.add_subparsers(dest="bibliography_action", required=True)
+    preview = bibliography_actions.add_parser("preview", help="show available source metadata")
+    preview.add_argument("run", type=Path, help="saved research-run JSON file")
+    preview.add_argument("--overrides", type=Path, help="metadata overrides JSON keyed by source ID")
+
+    export = bibliography_actions.add_parser("export", help="export source citations")
+    export.add_argument("run", type=Path, help="saved research-run JSON file")
+    export.add_argument("--format", choices=("bibtex", "ris", "markdown"), required=True)
+    export.add_argument("--out", type=Path, required=True, help="output file path")
+    export.add_argument("--overrides", type=Path, help="metadata overrides JSON keyed by source ID")
+
+    decision = commands.add_parser(
+        "decision",
+        help="build an editable decision board from a saved research run",
+        description="Create a local scorecard with weighted criteria and linked research evidence.",
+    )
+    decision.add_argument("run", type=Path, help="saved research-run JSON file")
+    decision.add_argument(
+        "--criteria", type=Path, required=True, help="decision criteria JSON file"
+    )
+    decision.add_argument(
+        "--out",
+        type=Path,
+        default=Path("decision-board.html"),
+        help="HTML board path (default: decision-board.html)",
+    )
+    decision.add_argument(
+        "--edits", type=Path, help="previously downloaded decision edits JSON to restore"
+    )
+
+    timeline = commands.add_parser(
+        "timeline",
+        help="review and export a cited event timeline from a saved research run",
+        description=(
+            "Create or resume an editable timeline review file. Edit that file, then run "
+            "the command again with --out to export Markdown or HTML."
+        ),
+    )
+    timeline.add_argument(
+        "run_path",
+        nargs="?",
+        type=Path,
+        help="saved research-run JSON file, omitted when resuming a review",
+    )
+    timeline.add_argument(
+        "--review",
+        dest="review_path",
+        type=Path,
+        required=True,
+        help="editable review JSON file to create or resume",
+    )
+    timeline.add_argument(
+        "--model",
+        help="model name used for event extraction",
+    )
+    timeline.add_argument(
+        "--offline",
+        action="store_true",
+        help="extract dated source sentences locally without a model API call",
+    )
+    timeline.add_argument(
+        "--out",
+        "--output",
+        dest="output_path",
+        type=Path,
+        help="export the reviewed timeline to this HTML or Markdown file",
+    )
+    timeline.add_argument(
+        "--format",
+        choices=("markdown", "html"),
+        help="export format, inferred from --out when omitted",
+    )
+
+    ask = commands.add_parser(
+        "ask",
+        help="ask follow-up questions using only sources in a saved research run",
+        description=(
+            "Answer from saved source text without refreshing research. Omit --question to "
+            "start an interactive session."
+        ),
+    )
+    ask.add_argument("run", type=Path, help="saved research-run JSON file")
+    ask.add_argument("--question", help="question to answer (omit for interactive mode)")
+    ask.add_argument("--resume", type=Path, help="resume a Markdown transcript for this saved run")
+    ask.add_argument("--export", type=Path, help="write the Markdown transcript to this path")
+    return parser
+
+
+def _research(args: argparse.Namespace) -> int:
+    sources: list[dict[str, str]] = []
+    if args.source:
+        for index, url in enumerate(args.source, 1):
+            print(f"Fetching source {index}/{len(args.source)}: {url}")
+            sources.append(fetch_source(url))
+    else:
+        print(f"Searching Wikipedia and fetching article extracts for: {args.topic}")
+        sources = search_wikipedia(args.topic)
+        print(f"Found {len(sources)} Wikipedia source(s).")
+
+    for index, source in enumerate(sources, 1):
+        preview = source["quote"][:180]
+        if len(source["quote"]) > 180:
+            preview += "…"
+        print(f"  [{index}] {source['title']} — {source['url']}\n      {preview}")
+
+    if configured():
+        print("Synthesizing with configured OpenAI-compatible endpoint…")
+        synthesis = synthesize(args.topic, sources)
+    else:
+        print("No OPENAI_API_KEY configured; writing source-digest mode with verbatim evidence.")
+        synthesis = None
+
+    output = Path(args.out)
+    output_format = args.format or ("html" if output.suffix.lower() in {".html", ".htm"} else "markdown")
+    rendered = render_briefing(args.topic, sources, synthesis=synthesis, output_format=output_format)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(rendered, encoding="utf-8")
+
+    bundle_path = Path(args.bundle) if args.bundle else output.with_name(output.name + ".sources.json")
+    bundle_path.parent.mkdir(parents=True, exist_ok=True)
+    bundle_path.write_text(json.dumps({"topic": args.topic, "sources": sources}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(f"Saved briefing: {output}")
+    print(f"Saved source bundle: {bundle_path}")
+    return 0
+
+
+def _compare(args: argparse.Namespace) -> int:
+    run_data = json.loads(args.run.read_text(encoding="utf-8"))
+    matrix = compare_run(run_data)
+    report = render_html(matrix) if args.format == "html" else render_markdown(matrix)
+    if args.out:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(report, encoding="utf-8")
+        print(f"Wrote {args.format} claim matrix to {args.out}", file=sys.stderr)
+    else:
+        sys.stdout.write(report)
+        if report and not report.endswith("\n"):
+            sys.stdout.write("\n")
+    return 0
+
+
+def _bibliography(args: argparse.Namespace) -> int:
+    if args.bibliography_action == "preview":
+        print(preview_run(args.run, args.overrides))
+        return 0
+    companion = export_run(args.run, args.format, args.out, args.overrides)
+    print(f"Exported {args.format} to {args.out}")
+    print(f"Citation key listing: {companion}")
+    return 0
+
+
+def _decision(args: argparse.Namespace) -> int:
+    output = build_board(args.run, args.criteria, args.out, args.edits)
+    print(f"Created decision board: {output}")
+    return 0
+
+
+def _show_answer(answer: Answer) -> None:
+    print(render_answer(answer))
+
+
+def _ask(args: argparse.Namespace) -> int:
+    session = (
+        load_followup_transcript(args.run, args.resume)
+        if args.resume
+        else load_followup_session(args.run)
+    )
+    if args.question:
+        _show_answer(session.ask(args.question))
+    else:
+        print("Ask a follow-up question, use 'open N' to reopen a cited passage, or 'quit' to finish.")
+        while True:
+            command = input("ask> ").strip()
+            if command.lower() in {"quit", "exit"}:
+                break
+            if command.lower().startswith("open "):
+                number = int(command.split(maxsplit=1)[1])
+                for passage in session.open_source(number):
+                    print(
+                        f"\n[{passage.source_number}:p{passage.passage_number}] "
+                        f"{passage.title} — {passage.url}"
+                    )
+                    print(f"> {passage.text}")
+                continue
+            if command.lower().startswith("export "):
+                output = session.export_markdown(Path(command.split(maxsplit=1)[1]))
+                print(f"Exported Markdown transcript: {output}")
+                continue
+            if command:
+                _show_answer(session.ask(command))
+    if args.export:
+        output = session.export_markdown(args.export)
+        print(f"Exported Markdown transcript: {output}")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parser().parse_args(argv)
+    try:
+        if args.command == "research":
+            return _research(args)
+        if args.command == "compare":
+            return _compare(args)
+        if args.command == "bibliography":
+            return _bibliography(args)
+        if args.command == "decision":
+            return _decision(args)
+        if args.command == "timeline":
+            from .event_timeline.cli import run_timeline
+
+            return run_timeline(args)
+        if args.command == "ask":
+            return _ask(args)
+        return 2
+    except Exception as error:
+        print(f"deep-research: {error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

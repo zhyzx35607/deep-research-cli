@@ -1,0 +1,84 @@
+{
+  "run_id": "rag-foundations-2024-05",
+  "sources": [
+    {
+      "id": "src-001",
+      "title": "Attention Is All You Need",
+      "authors": [
+        "Ashish Vaswani",
+        "Noam Shazeer",
+        "Niki Parmar",
+        "Jakob Uszkoreit",
+        "Llion Jones",
+        "Aidan N. Gomez",
+        "Łukasz Kaiser",
+        "Illia Polosukhin"
+      ],
+      "publication_date": "2017-06-12",
+      "url": "https://arxiv.org/abs/1706.03762",
+      "identifiers": {
+        "arxiv": "1706.03762",
+        "doi": "10.48550/arXiv.1706.03762"
+      }
+    },
+    {
+      "id": "src-002",
+      "title": "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks",
+      "authors": [
+        "Patrick Lewis",
+        "Ethan Perez",
+        "Aleksandra Piktus",
+        "Fabio Petroni",
+        "Vladimir Karpukhin",
+        "Naman Goyal",
+        "Heinrich Küttler",
+        "Mike Lewis",
+        "Wen-tau Yih",
+        "Tim Rocktäschel",
+        "Sebastian Riedel",
+        "Douwe Kiela"
+      ],
+      "publication_date": "2020-05-22",
+      "url": "https://arxiv.org/abs/2005.11401",
+      "identifiers": {
+        "arxiv": "2005.11401",
+        "doi": "10.48550/arXiv.2005.11401"
+      }
+    },
+    {
+      "id": "src-003",
+      "title": "Natural Questions: A Benchmark for Question Answering Research",
+      "authors": [
+        "Tomas Kwiatkowski",
+        "Jennimaria Palomaki",
+        "Olivia Redfield",
+        "Michael Collins",
+        "Ankur Parikh",
+        "Chris Alberti",
+        "Danielle Epstein",
+        "Illia Polosukhin",
+        "Matthew Kelcey",
+        "Jacob Devlin",
+        "Kenton Lee",
+        "Kristina Toutanova",
+        "Llion Jones",
+        "Ming-Wei Chang",
+        "Andrew M. Dai",
+        "Jakob Uszkoreit",
+        "Quoc Le",
+        "Slav Petrov"
+      ],
+      "publication_date": "2019-03-01",
+      "url": "https://doi.org/10.1162/tacl_a_00276",
+      "identifiers": {
+        "doi": "10.1162/tacl_a_00276"
+      }
+    },
+    {
+      "id": "src-004",
+      "title": "OpenAlex API: Works endpoint",
+      "type": "webpage",
+      "url": "https://docs.openalex.org/api-entities/works"
+    }
+  ]
+}

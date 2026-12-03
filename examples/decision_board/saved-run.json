@@ -1,0 +1,24 @@
+{
+  "run_id": "library-energy-options-example",
+  "topic": "Illustrative research notes for a library energy-upgrade decision",
+  "sources": [
+    {
+      "id": "roof-assessment",
+      "title": "Illustrative roof assessment notes",
+      "url": "https://example.org/library/roof-assessment",
+      "text": "Self-authored example passage: the library roof has an estimated 120 kW of usable area, subject to a structural inspection. The site assessment is expected to take six weeks."
+    },
+    {
+      "id": "community-solar-offer",
+      "title": "Illustrative community solar offer",
+      "url": "https://example.org/energy/community-solar-offer",
+      "text": "Self-authored example passage: a community solar subscription could begin within four months after contract approval. The draft offer projects a 10% electricity-credit discount, subject to final terms."
+    },
+    {
+      "id": "building-audit",
+      "title": "Illustrative building audit notes",
+      "url": "https://example.org/library/building-audit",
+      "text": "Self-authored example passage: lighting and control upgrades are estimated at $180,000 and could be installed over the summer closure. The audit estimates a 14% reduction in annual electricity use."
+    }
+  ]
+}
