@@ -259,7 +259,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "ask":
             return _ask(args)
         return 2
-    except Exception as error:
+    except (OSError, ValueError, TypeError, KeyError, IndexError, RuntimeError, EOFError) as error:
         print(f"deep-research: {error}", file=sys.stderr)
         return 1
 

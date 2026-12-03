@@ -7,7 +7,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-
 CLI = os.environ.get("DEEP_RESEARCH_CLI") or shutil.which("deep-research")
 
 

@@ -7,10 +7,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
 
+from deep_research.briefing import render_briefing
 from deep_research.cli import main
 from deep_research.retrieval import extract_html, search_wikipedia
-from deep_research.briefing import render_briefing
-
 
 QUOTE = "SQLite uses a write-ahead log to record changes before they are written to the database file."
 

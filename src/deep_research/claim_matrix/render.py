@@ -60,8 +60,8 @@ def render_html(matrix: ClaimMatrix) -> str:
     rows = []
     for claim in matrix.claims:
         cells = [
-            f'<th scope="row"><span class="claim-id">{escape(claim.id)}</span> '
-            f"{escape(claim.text)}</th>"
+            (f'<th scope="row"><span class="claim-id">{escape(claim.id)}</span> '
+             f"{escape(claim.text)}</th>")
         ]
         for source in matrix.sources:
             cell = claim.cells[source.id]

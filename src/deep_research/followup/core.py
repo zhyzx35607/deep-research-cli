@@ -127,10 +127,10 @@ def _call_model(run: SavedRun, question: str, passages: tuple[Passage, ...]) -> 
         result = json.loads(response.read().decode("utf-8"))
     content = result["choices"][0]["message"]["content"]
     if not isinstance(content, str):
-        raise ValueError("The configured model returned no follow-up answer")
+        raise TypeError("The configured model returned no follow-up answer")
     decoded = json.loads(content)
     if not isinstance(decoded, dict):
-        raise ValueError("The configured model returned an invalid follow-up answer")
+        raise TypeError("The configured model returned an invalid follow-up answer")
     return decoded
 
 
@@ -158,7 +158,7 @@ def answer_question(run: SavedRun, question: str) -> Answer:
         source = run.sources[passage.source_number - 1]
         if passage.text not in source.text:
             raise ValueError(f"Citation {passage.citation_id} does not map to its saved source text")
-    if not citations and not re.search(r"does not answer|not answered|cannot answer|no saved", answer_text, re.I):
+    if not citations and not re.search(r"does not answer|not answered|cannot answer|no saved", answer_text, re.IGNORECASE):
         raise ValueError("The configured model returned an answer without supporting passage citations")
     return Answer(question, answer_text.strip(), unanswered.strip(), citations)
 
@@ -252,7 +252,7 @@ def load_followup_transcript(
     session = load_followup_session(run_path)
     transcript = Path(transcript_path).read_text(encoding="utf-8")
     passage_by_id = {passage.citation_id: passage for passage in session.passages}
-    records = re.findall(r"^<!-- deep-research-followup (\{.*\}) -->$", transcript, re.M)
+    records = re.findall(r"^<!-- deep-research-followup (\{.*\}) -->$", transcript, re.MULTILINE)
     for record in records:
         item = json.loads(record)
         if not isinstance(item, dict) or item.get("version") != 1:

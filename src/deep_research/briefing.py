@@ -7,7 +7,6 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-
 _MAX_QUOTE_LENGTH = 420
 
 

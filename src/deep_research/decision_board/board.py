@@ -12,10 +12,10 @@ import hashlib
 import json
 import math
 import re
+from collections.abc import Mapping
 from html import escape
 from pathlib import Path
-from typing import Any, Mapping
-
+from typing import Any
 
 _PASSAGE_FIELDS = ("quote", "text", "passage", "content", "excerpt", "snippet", "summary")
 _SENTENCE_BOUNDARY = re.compile(r"(?<=[.!?])\s+")
@@ -29,7 +29,7 @@ def _read_json(path: str | Path, description: str) -> dict[str, Any]:
     except json.JSONDecodeError as error:
         raise ValueError(f"{description} must contain valid JSON: {input_path}") from error
     if not isinstance(value, dict):
-        raise ValueError(f"{description} must be a JSON object: {input_path}")
+        raise TypeError(f"{description} must be a JSON object: {input_path}")
     return value
 
 
@@ -40,7 +40,7 @@ def load_saved_run(path: str | Path) -> dict[str, Any]:
     if not isinstance(sources, list):
         sources = run.get("documents", run.get("results"))
     if not isinstance(sources, list):
-        raise ValueError("saved research run must contain a sources array")
+        raise TypeError("saved research run must contain a sources array")
     return run
 
 
@@ -91,7 +91,7 @@ def _normalize_alternatives(criteria: dict[str, Any], run: dict[str, Any]) -> li
             description = str(item.get("description") or "").strip()
             identifier_value = item.get("id") or name
         else:
-            raise ValueError(f"alternative {index} must be a string or object")
+            raise TypeError(f"alternative {index} must be a string or object")
         if not name:
             raise ValueError(f"alternative {index} needs a name")
         alternative_id = _identifier(identifier_value, f"alternative-{index}")
@@ -107,7 +107,7 @@ def _normalize_criteria(criteria: dict[str, Any]) -> list[dict[str, Any]]:
     seen_ids: set[str] = set()
     for index, item in enumerate(_records(criteria.get("criteria"), "criteria"), 1):
         if not isinstance(item, dict):
-            raise ValueError(f"criterion {index} must be an object")
+            raise TypeError(f"criterion {index} must be an object")
         name = str(item.get("name") or item.get("title") or "").strip()
         if not name:
             raise ValueError(f"criterion {index} needs a name")

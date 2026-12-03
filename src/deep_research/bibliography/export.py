@@ -81,7 +81,7 @@ def _load_run(path: Path, overrides_path: Path | None = None) -> tuple[str, list
     except json.JSONDecodeError as error:
         raise ValueError(f"{path}: invalid JSON: {error.msg}") from error
     if not isinstance(run_data, dict) or not isinstance(run_data.get("sources"), list):
-        raise ValueError(f"{path}: expected a JSON object with a 'sources' array")
+        raise TypeError(f"{path}: expected a JSON object with a 'sources' array")
 
     overrides: dict[str, dict[str, Any]] = {}
     if overrides_path:

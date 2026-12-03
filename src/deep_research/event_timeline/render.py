@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from html import escape
 import re
+from html import escape
 
 from .core import Event, Timeline, TimelineSource, _date_key
 

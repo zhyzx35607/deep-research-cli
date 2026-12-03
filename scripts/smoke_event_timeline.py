@@ -11,7 +11,6 @@ import sys
 import tempfile
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[1]
 SAVED_RUN = ROOT / "examples" / "event_timeline" / "saved-run.json"
 EDITED_DESCRIPTION = (
@@ -55,7 +54,7 @@ def validate_review(
     }
     for event in events:
         if not isinstance(event, dict):
-            raise AssertionError("The review file contains a malformed event")
+            raise TypeError("The review file contains a malformed event")
         source = sources.get(event.get("source_id"))
         if source is None:
             raise AssertionError(f"Unknown supporting source for event {event.get('id')!r}")

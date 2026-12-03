@@ -15,9 +15,11 @@ USER_AGENT = "deep-research-cli/0.1 (+https://github.com/zhyzx35607/deep-researc
 class _ReadableHTML(HTMLParser):
     """Collect visible paragraph-like text while skipping page chrome."""
 
-    _SKIP = {"script", "style", "noscript", "svg", "header", "footer", "nav", "aside"}
-    _SKIP_CLASSES = {"tagline", "menu", "mainmenu", "submenu", "searchmenu", "fancy-toc1", "fancy-toc2"}
-    _SKIP_IDS = {"submenu", "searchmenu", "toc_sub"}
+    _SKIP = frozenset({"script", "style", "noscript", "svg", "header", "footer", "nav", "aside"})
+    _SKIP_CLASSES = frozenset(
+        {"tagline", "menu", "mainmenu", "submenu", "searchmenu", "fancy-toc1", "fancy-toc2"}
+    )
+    _SKIP_IDS = frozenset({"submenu", "searchmenu", "toc_sub"})
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)

@@ -47,16 +47,12 @@ class ClaimMatrix:
 _WORD = re.compile(r"[^\W_]+", re.UNICODE)
 _SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+")
 _STOP_WORDS = frozenset(
-    """a an and are as at be been being by for from had has have in into is it its of on or
-    that the their this to was were will with would""".split()
+    ["a", "an", "and", "are", "as", "at", "be", "been", "being", "by", "for", "from", "had", "has", "have", "in", "into", "is", "it", "its", "of", "on", "or", "that", "the", "their", "this", "to", "was", "were", "will", "with", "would"]
 )
 _UNCERTAINTY = frozenset(
-    """could may might possible possibly perhaps uncertain unclear estimate estimates estimated
-    forecast forecasts forecasted projected projects likely unlikely expect expected potentially
-    reportedly appears suggest suggests indicate indicates risk risks ambition depends depend
-    """.split()
+    ["could", "may", "might", "possible", "possibly", "perhaps", "uncertain", "unclear", "estimate", "estimates", "estimated", "forecast", "forecasts", "forecasted", "projected", "projects", "likely", "unlikely", "expect", "expected", "potentially", "reportedly", "appears", "suggest", "suggests", "indicate", "indicates", "risk", "risks", "ambition", "depends", "depend"]
 )
-_NEGATION = frozenset("no not never neither without lack lacks failed fail".split())
+_NEGATION = frozenset(["no", "not", "never", "neither", "without", "lack", "lacks", "failed", "fail"])
 _TERM_ALIASES = {
     "addition": "growth",
     "additions": "growth",
@@ -73,7 +69,7 @@ _TERM_ALIASES = {
     "power": "energy",
     "electricity": "energy",
 }
-_GENERIC_TERMS = frozenset("global renewable capacity energy 2022 2023 2030 year level".split())
+_GENERIC_TERMS = frozenset(["global", "renewable", "capacity", "energy", "2022", "2023", "2030", "year", "level"])
 _OPPOSITES = {
     "increase": "decrease",
     "decrease": "increase",
@@ -164,7 +160,7 @@ def _read_sources(run: dict[str, Any]) -> list[tuple[Source, str]]:
     if not isinstance(records, list):
         records = run.get("documents", run.get("results", []))
     if not isinstance(records, list):
-        raise ValueError("research run must contain a sources array")
+        raise TypeError("research run must contain a sources array")
 
     output: list[tuple[Source, str]] = []
     for index, record in enumerate(records, start=1):
@@ -232,7 +228,7 @@ def _stance(reference: str, quote: str) -> str:
 def compare_run(run: dict[str, Any]) -> ClaimMatrix:
     """Extract sentence claims and create a source-by-claim comparison matrix."""
     if not isinstance(run, dict):
-        raise ValueError("research run must be a JSON object")
+        raise TypeError("research run must be a JSON object")
     sources_with_text = _read_sources(run)
     sources = [source for source, _ in sources_with_text]
     groups: list[dict[str, Any]] = []

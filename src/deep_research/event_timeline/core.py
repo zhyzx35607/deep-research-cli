@@ -90,10 +90,10 @@ def load_saved_run(path: str | Path) -> SavedRun:
     except json.JSONDecodeError as error:
         raise ValueError(f"{run_path}: invalid JSON: {error.msg}") from error
     if not isinstance(data, dict):
-        raise ValueError(f"{run_path}: expected a JSON object")
+        raise TypeError(f"{run_path}: expected a JSON object")
     records = data.get("sources", data.get("documents", data.get("results", [])))
     if not isinstance(records, list):
-        raise ValueError(f"{run_path}: expected a sources array")
+        raise TypeError(f"{run_path}: expected a sources array")
 
     sources = []
     for index, raw in enumerate(records, 1):
@@ -174,7 +174,7 @@ def _event_from_data(raw: dict[str, Any], index: int, source_ids: set[str]) -> E
             raise ValueError(f"Event {index} starts after it ends")
     uncertain = raw.get("event_date_uncertain", False)
     if not isinstance(uncertain, bool):
-        raise ValueError(f"Event {index} event_date_uncertain must be true or false")
+        raise TypeError(f"Event {index} event_date_uncertain must be true or false")
     return Event(
         id=str(raw.get("id") or f"event-{index}"),
         description=description,
@@ -194,7 +194,7 @@ def timeline_from_dict(data: Any) -> Timeline:
     raw_sources = data.get("sources")
     raw_events = data.get("events")
     if not isinstance(raw_sources, list) or not isinstance(raw_events, list):
-        raise ValueError("Review file must contain sources and events arrays")
+        raise TypeError("Review file must contain sources and events arrays")
     sources = [
         TimelineSource(
             id=str(raw.get("id") or ""),
@@ -248,13 +248,13 @@ _SENTENCES = re.compile(r"(?<=[.!?])\s+|\n+")
 
 def _date_value(value: str) -> str:
     value = re.sub(r"\s+", " ", value.strip().rstrip(","))
-    month_day = re.fullmatch(rf"({_MONTH_PATTERN})\s+(\d{{1,2}}),?\s+(\d{{4}})", value, re.I)
+    month_day = re.fullmatch(rf"({_MONTH_PATTERN})\s+(\d{{1,2}}),?\s+(\d{{4}})", value, re.IGNORECASE)
     if month_day:
         month = _MONTHS[month_day.group(1).lower()]
         normalized = f"{month_day.group(3)}-{month:02d}-{int(month_day.group(2)):02d}"
         _date_key(normalized)
         return normalized
-    month_year = re.fullmatch(rf"({_MONTH_PATTERN})\s+(\d{{4}})", value, re.I)
+    month_year = re.fullmatch(rf"({_MONTH_PATTERN})\s+(\d{{4}})", value, re.IGNORECASE)
     if month_year:
         month = _MONTHS[month_year.group(1).lower()]
         return f"{month_year.group(2)}-{month:02d}"
@@ -279,7 +279,7 @@ def _local_events(run: SavedRun) -> list[Event]:
                     re.search(
                         r"\b(?:about|around|circa|approximately|possibly|perhaps|uncertain|estimated)\b",
                         sentence,
-                        re.I,
+                        re.IGNORECASE,
                     )
                 )
             else:
@@ -304,7 +304,7 @@ def _local_events(run: SavedRun) -> list[Event]:
                     re.search(
                         r"\b(?:about|around|circa|approximately|possibly|perhaps|uncertain|estimated)\b",
                         sentence,
-                        re.I,
+                        re.IGNORECASE,
                     )
                 )
             events.append(
@@ -378,7 +378,7 @@ def _model_events(run: SavedRun, model: str | None) -> list[Event]:
     extracted = json.loads(content)
     raw_events = extracted.get("events") if isinstance(extracted, dict) else None
     if not isinstance(raw_events, list):
-        raise ValueError("The model response must be a JSON object with an events array")
+        raise TypeError("The model response must be a JSON object with an events array")
     source_ids = {source.id for source in run.sources}
     return [
         _event_from_data(event, index, source_ids)
