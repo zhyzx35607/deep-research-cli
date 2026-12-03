@@ -1,0 +1,22 @@
+{
+  "sources": [
+    {
+      "id": "card-krueger-1993",
+      "title": "Minimum Wages and Employment: A Case Study of the Fast Food Industry in New Jersey and Pennsylvania",
+      "url": "https://www.nber.org/papers/w4509",
+      "authors": ["David Card", "Alan B. Krueger"],
+      "publication": "NBER Working Paper 4509",
+      "date": "1993-10",
+      "text": "On April 1, 1992 New Jersey's minimum wage increased from $4.25 to $5.05 per hour. To evaluate the impact of the law we surveyed 410 fast food restaurants in New Jersey and Pennsylvania before and after the rise in the minimum. Comparisons of the changes in wages, employment, and prices at stores in New Jersey relative to stores in Pennsylvania (where the minimum wage remained fixed at $4.25 per hour) yield simple estimates of the effect of the higher minimum wage. Our empirical findings challenge the prediction that a rise in the minimum reduces employment. Relative to stores in Pennsylvania, fast food restaurants in New Jersey increased employment by 13 percent. We also compare employment growth at stores in New Jersey that were initially paying high wages (and were unaffected by the new law) to employment changes at lower-wage stores. Stores that were unaffected by the minimum wage had the same employment growth as stores in Pennsylvania, while stores that had to increase their wages increased their employment."
+    },
+    {
+      "id": "neumark-wascher-1993",
+      "title": "Employment Effects of Minimum and Subminimum Wages: Reply to Card, Katz and Krueger",
+      "url": "https://www.nber.org/papers/w4570",
+      "authors": ["David Neumark", "William Wascher"],
+      "publication": "NBER Working Paper 4570",
+      "date": "1993-12",
+      "text": "In Neumark and Wascher (1992), we present findings supporting the earlier consensus that minimum wages reduce employment for teens and young adults, with elasticities in the range -0.1 to -0.2. Card, Katz and Krueger (1993) criticize numerous aspects of our analysis, and contest our conclusions. This reply presents an assessment of their arguments, as well as additional evidence related to some of the criticisms that they raise."
+    }
+  ]
+}

@@ -1,2 +1,49 @@
 # deep-research-cli
-Autonomous multi-hop web research CLI generating verified cited reports
+
+Compare a claim with the sources already stored in a research run. Claim comparison reads saved source text and does not refresh the research.
+
+## Install
+
+```sh
+python -m pip install -e .
+```
+
+The provider uses an OpenAI-compatible chat-completions endpoint. Set `OPENAI_API_KEY` and, when needed, `OPENAI_BASE_URL`. `OPENAI_MODEL` is optional and defaults to `gpt-6-luna`.
+
+## Compare a claim
+
+Saved runs are JSON objects with a `sources` array. Each source needs string fields for `id`, `title`, `url`, and `text`. See [the example saved run](examples/claim_comparison/run.json).
+
+```sh
+deep-research claims path/to/run.json --claim "Do minimum-wage increases reduce employment?"
+```
+
+The command prints each source assessment and its exact excerpts with line references. It saves the comparison as `run.claims.json` beside the saved run by default. Source assessments use four labels:
+
+- `supports` when quoted material supports the claim.
+- `disputes` when quoted material conflicts with the claim.
+- `mixed` when cited passages support and dispute the claim.
+- `not-addressed` when the source does not address the claim. Absence of evidence does not count as disagreement.
+
+## Review and export
+
+Reopen the comparison using the same saved run so each character reference can be checked against its source text. Review works offline and does not call the provider.
+
+```sh
+deep-research claims path/to/run.json --open path/to/run.claims.json \
+  --label source-id=disputes --note 'source-id=Scope caveat reviewed' \
+  --comparison path/to/reviewed.json --export path/to/reviewed.md
+```
+
+Repeat `--label` or `--note` to review multiple sources. The JSON comparison preserves exact quotes and character/line references. Character offsets are zero-based, with the end offset excluded. The Markdown export includes source titles, links, labels, notes, passages, and references.
+
+## Example sources
+
+The openly available Card–Krueger and Neumark–Wascher abstracts report opposing findings on minimum-wage employment effects. The example README records citations and the differences in study populations and design. Run the comparison with the claim shown in the example README.
+
+## Development checks
+
+```sh
+ruff check .
+python -m pytest -q
+```
