@@ -1,0 +1,12 @@
+{
+  "run_id": "westhaven-library-energy-options",
+  "topic": "Compare energy-upgrade options for the fictional Westhaven Library",
+  "sources": [
+    {
+      "id": "westhaven-energy-assessment",
+      "title": "Westhaven Library energy assessment",
+      "url": "https://example.org/westhaven/energy-assessment",
+      "text": "This synthetic energy report compares two proposals for the fictional Westhaven Library. Installing the rooftop solar array is estimated to reduce the annual utility bill by $46,000. The installed project cost is estimated at $310,000, and design, permitting, and installation are expected to take about five months after approval. The community solar subscription is estimated to reduce the library's first-year bill by $18,000. It requires no equipment installation or upfront project cost, and provider enrollment is expected to take three weeks. The report does not assess whether the rooftop array or community solar subscription supplies electricity during a grid outage."
+    }
+  ]
+}

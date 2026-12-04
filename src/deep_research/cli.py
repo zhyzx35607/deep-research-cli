@@ -90,6 +90,46 @@ def _parser() -> argparse.ArgumentParser:
         "--edits", type=Path, help="previously downloaded decision edits JSON to restore"
     )
 
+    matrix = commands.add_parser(
+        "decision-matrix",
+        help="compare named options against criteria using cited saved-run evidence",
+    )
+    matrix_actions = matrix.add_subparsers(dest="decision_matrix_action", required=True)
+    matrix_create = matrix_actions.add_parser(
+        "create", help="create an editable cited decision matrix from a saved run"
+    )
+    matrix_create.add_argument("run", type=Path, help="saved research-run JSON file")
+    matrix_create.add_argument(
+        "--criteria", type=Path, required=True, help="JSON file containing a criteria array"
+    )
+    matrix_create.add_argument(
+        "--option",
+        action="append",
+        required=True,
+        metavar="NAME",
+        help="option to compare (repeat for each option)",
+    )
+    matrix_create.add_argument(
+        "--matrix", type=Path, help="editable matrix JSON path (defaults beside the saved run)"
+    )
+    matrix_create.add_argument(
+        "--markdown", type=Path, help="Markdown table path (defaults beside the matrix JSON)"
+    )
+    matrix_create.add_argument(
+        "--html", type=Path, help="HTML view path (defaults beside the matrix JSON)"
+    )
+
+    matrix_render = matrix_actions.add_parser(
+        "render", help="render an edited matrix JSON file as Markdown and HTML"
+    )
+    matrix_render.add_argument("matrix", type=Path, help="editable matrix JSON file")
+    matrix_render.add_argument(
+        "--markdown", type=Path, help="Markdown output path (defaults beside the matrix JSON)"
+    )
+    matrix_render.add_argument(
+        "--html", type=Path, help="HTML output path (defaults beside the matrix JSON)"
+    )
+
     timeline = commands.add_parser(
         "timeline",
         help="review and export a cited event timeline from a saved research run",
@@ -489,6 +529,65 @@ def _decision(args: argparse.Namespace) -> int:
     return 0
 
 
+def _decision_matrix(args: argparse.Namespace) -> int:
+    from . import decision_matrix
+    from .providers import analyze_source
+
+    if args.decision_matrix_action == "create":
+        if not configured():
+            raise ValueError("Set OPENAI_API_KEY to use the configured research provider")
+
+        criteria_value = json.loads(args.criteria.read_text(encoding="utf-8"))
+        criteria = (
+            criteria_value.get("criteria")
+            if isinstance(criteria_value, dict)
+            else criteria_value
+        )
+        if not isinstance(criteria, list) or not criteria:
+            raise ValueError("criteria file must contain a non-empty criteria array")
+        options = [option.strip() for option in args.option]
+        if any(not option for option in options):
+            raise ValueError("option names must contain text")
+
+        run = load_saved_run(args.run)
+        matrix = decision_matrix.build_matrix(run, options, criteria, analyze_source)
+        matrix_path = args.matrix or args.run.with_name(
+            f"{args.run.stem}.decision-matrix.json"
+        )
+        markdown_path = args.markdown or matrix_path.with_suffix(".md")
+        html_path = args.html or matrix_path.with_suffix(".html")
+        output_paths = {matrix_path.resolve(), markdown_path.resolve(), html_path.resolve()}
+        if len(output_paths) != 3:
+            raise ValueError("matrix, Markdown, and HTML paths must be different files")
+        if output_paths & {args.run.resolve(), args.criteria.resolve()}:
+            raise ValueError("output paths must not overwrite the saved run or criteria file")
+
+        decision_matrix.save_matrix(matrix_path, matrix)
+        markdown_path.parent.mkdir(parents=True, exist_ok=True)
+        html_path.parent.mkdir(parents=True, exist_ok=True)
+        markdown_path.write_text(decision_matrix.render_markdown(matrix), encoding="utf-8")
+        html_path.write_text(decision_matrix.render_html(matrix), encoding="utf-8")
+        print(f"Saved editable matrix: {matrix_path}")
+        print(f"Wrote Markdown table: {markdown_path}")
+        print(f"Wrote HTML view: {html_path}")
+        return 0
+
+    matrix_path = args.matrix
+    matrix = decision_matrix.load_matrix(matrix_path)
+    markdown_path = args.markdown or matrix_path.with_suffix(".md")
+    html_path = args.html or matrix_path.with_suffix(".html")
+    output_paths = {matrix_path.resolve(), markdown_path.resolve(), html_path.resolve()}
+    if len(output_paths) != 3:
+        raise ValueError("matrix, Markdown, and HTML paths must be different files")
+    markdown_path.parent.mkdir(parents=True, exist_ok=True)
+    html_path.parent.mkdir(parents=True, exist_ok=True)
+    markdown_path.write_text(decision_matrix.render_markdown(matrix), encoding="utf-8")
+    html_path.write_text(decision_matrix.render_html(matrix), encoding="utf-8")
+    print(f"Wrote Markdown table: {markdown_path}")
+    print(f"Wrote HTML view: {html_path}")
+    return 0
+
+
 def _show_answer(answer: Answer) -> None:
     print(render_answer(answer))
 
@@ -561,6 +660,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _bibliography(args)
         if args.command == "decision":
             return _decision(args)
+        if args.command == "decision-matrix":
+            return _decision_matrix(args)
         if args.command == "timeline":
             from .event_timeline.cli import run_timeline
 

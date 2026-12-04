@@ -1,0 +1,12 @@
+{
+  "criteria": [
+    {
+      "id": "annual-savings",
+      "name": "Estimated annual bill savings"
+    },
+    {
+      "id": "outage-operation",
+      "name": "Continues operating during a grid outage"
+    }
+  ]
+}
