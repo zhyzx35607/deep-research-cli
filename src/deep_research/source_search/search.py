@@ -7,7 +7,7 @@ import shlex
 from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
 
-from deep_research.saved_runs import load_saved_run
+from ..saved_runs import load_saved_run
 
 
 def _run_id(run: dict, path: Path) -> str:

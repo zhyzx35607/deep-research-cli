@@ -5,14 +5,28 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 from .bibliography import export_run, preview_run
 from .briefing import render_briefing
+from .claim_comparison import (
+    build_comparison,
+    edit_comparison,
+    export_markdown,
+    load_comparison,
+    resolve_passage,
+    save_comparison,
+)
 from .claim_matrix import compare_run, render_html, render_markdown
 from .decision_board import build_board
 from .followup import Answer, load_followup_session, load_followup_transcript, render_answer
 from .retrieval import fetch_source, search_wikipedia
+from .saved_runs import load_saved_run
+from .source_search import open_saved_match, resolve_run_paths, search_saved_runs
+from .source_search.search import render_json as render_search_json
+from .source_search.search import render_markdown as render_search_markdown
 from .synthesis import configured, synthesize
 
 
@@ -130,7 +144,206 @@ def _parser() -> argparse.ArgumentParser:
     ask.add_argument("--question", help="question to answer (omit for interactive mode)")
     ask.add_argument("--resume", type=Path, help="resume a Markdown transcript for this saved run")
     ask.add_argument("--export", type=Path, help="write the Markdown transcript to this path")
+
+    search = commands.add_parser(
+        "search", help="search source text saved in previous research runs"
+    )
+    search.add_argument("query", nargs="?", help="phrase to find in saved source text")
+    run_selection = search.add_mutually_exclusive_group()
+    run_selection.add_argument("--run", help="saved-run ID or JSON file path")
+    run_selection.add_argument(
+        "--all-runs", action="store_true", help="search every JSON run in --runs-dir"
+    )
+    search.add_argument(
+        "--runs-dir",
+        type=Path,
+        default=Path("runs"),
+        help="directory used to resolve run IDs and --all-runs (default: runs)",
+    )
+    search.add_argument(
+        "--source",
+        action="append",
+        default=[],
+        metavar="SOURCE_ID",
+        help="source ID filter, repeatable",
+    )
+    search.add_argument(
+        "--domain",
+        action="append",
+        default=[],
+        metavar="DOMAIN",
+        help="domain filter, repeatable",
+    )
+    search.add_argument(
+        "--limit",
+        type=int,
+        default=50,
+        help="maximum ranked hits to display or export (default: 50)",
+    )
+    search.add_argument(
+        "--format", choices=("markdown", "json"), default="markdown", help="output format"
+    )
+    search.add_argument("--out", type=Path, help="write selected hits to this file")
+    search.add_argument(
+        "--open", metavar="REFERENCE", help="open a full saved source at a search-hit reference"
+    )
+
+    claims = commands.add_parser(
+        "claims", help="compare a claim against sources in a saved research run"
+    )
+    claims.add_argument("saved_run", help="path to a saved research run JSON file")
+    claims.add_argument("--claim", help="claim to compare against the saved sources")
+    claims.add_argument(
+        "--open", metavar="COMPARISON", help="open a saved comparison for offline review"
+    )
+    claims.add_argument("--comparison", help="path for the reviewed comparison JSON file")
+    claims.add_argument(
+        "--label",
+        action="append",
+        default=[],
+        metavar="SOURCE_ID=LABEL",
+        help="correct a source label, repeatable",
+    )
+    claims.add_argument(
+        "--note",
+        action="append",
+        default=[],
+        metavar="SOURCE_ID=TEXT",
+        help="set a source note, repeatable",
+    )
+    claims.add_argument("--export", metavar="MARKDOWN", help="export reviewed Markdown")
     return parser
+
+
+def _assignments(values: list[str], option: str) -> list[tuple[str, str]]:
+    assignments = []
+    for value in values:
+        source_id, separator, content = value.partition("=")
+        if not separator or not source_id:
+            raise ValueError(f"{option} must use SOURCE_ID=VALUE")
+        assignments.append((source_id, content))
+    return assignments
+
+
+def _canonical_label(label: str) -> str:
+    if label == "not-addressed":
+        return "not_addressed"
+    if label not in {"supports", "disputes", "mixed", "not_addressed"}:
+        raise ValueError("labels must be supports, disputes, mixed, or not-addressed")
+    return label
+
+
+def _print_comparison(comparison: dict[str, Any], sources: list[dict[str, str]]) -> None:
+    source_text = {source["id"]: source["text"] for source in sources}
+    print(f"Claim: {comparison['claim']}\n")
+
+    for item in comparison["sources"]:
+        label = item["label"].replace("_", "-")
+        print(f"[{label}] {item['title']} (source id: {item['id']})")
+        print(f"  {item['url']}")
+        if item.get("notes"):
+            print(f"  Note: {item['notes']}")
+        for passage in item["passages"]:
+            excerpt = resolve_passage(source_text[item["id"]], passage)
+            reference = passage["reference"]
+            lines = f"lines {reference['line_start']}-{reference['line_end']}"
+            characters = f"characters [{reference['start']}, {reference['end']})"
+            print(f"  {passage['stance']} | {lines} | {characters}")
+            print(f"    {excerpt}")
+        if not item["passages"]:
+            print("  No passage addresses the claim.")
+        print()
+
+
+def _claims(args: argparse.Namespace) -> int:
+    if bool(args.open) == bool(args.claim):
+        raise ValueError("provide exactly one of --claim or --open COMPARISON")
+
+    run = load_saved_run(args.saved_run)
+    if args.open:
+        comparison = load_comparison(args.open)
+        output_path = Path(args.comparison) if args.comparison else Path(args.open)
+    else:
+        claim = args.claim.strip()
+        if not claim:
+            raise ValueError("--claim must contain text")
+        from .providers import analyze_source
+
+        comparison = build_comparison(
+            claim,
+            run["sources"],
+            lambda user_claim, source: analyze_source(user_claim, source),
+        )
+        default_name = Path(args.saved_run).stem + ".claims.json"
+        output_path = (
+            Path(args.comparison)
+            if args.comparison
+            else Path(args.saved_run).with_name(default_name)
+        )
+
+    for source_id, label in _assignments(args.label, "--label"):
+        comparison = edit_comparison(
+            comparison, source_id, label=_canonical_label(label)
+        )
+    for source_id, notes in _assignments(args.note, "--note"):
+        comparison = edit_comparison(comparison, source_id, notes=notes)
+
+    _print_comparison(comparison, run["sources"])
+    save_comparison(output_path, comparison)
+    print(f"Saved comparison: {output_path}")
+
+    if args.export:
+        export_path = Path(args.export)
+        export_path.write_text(export_markdown(comparison), encoding="utf-8")
+        print(f"Exported Markdown: {export_path}")
+    return 0
+
+
+def _search(args: argparse.Namespace) -> int:
+    if args.open:
+        if args.query:
+            raise ValueError("provide a query or --open, not both")
+        if not args.run:
+            raise ValueError("--open requires --run")
+        if args.out:
+            raise ValueError("--out cannot be used with --open")
+        run_path = resolve_run_paths(args.run, False, args.runs_dir)[0]
+        opened = open_saved_match(run_path, args.open)
+        source_label = opened["title"]
+        if opened["url"]:
+            source_label += f" — {opened['url']}"
+        print(source_label)
+        print(f"Run `{opened['run_id']}` · source `{opened['source_id']}`")
+        print(f"Reference `{opened['reference']}` · match shown in bold")
+        print()
+        print(opened["highlighted_text"])
+        return 0
+
+    if not args.query:
+        raise ValueError("provide a search phrase or --open REFERENCE")
+    if bool(args.run) == args.all_runs:
+        raise ValueError("provide exactly one of --run RUN or --all-runs")
+
+    run_paths = resolve_run_paths(args.run, args.all_runs, args.runs_dir)
+    result = search_saved_runs(
+        args.query,
+        run_paths,
+        source_ids=args.source,
+        domains=args.domain,
+        limit=args.limit,
+    )
+    markdown = render_search_markdown(result)
+    if args.out:
+        rendered = render_search_json(result) if args.format == "json" else markdown
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(rendered, encoding="utf-8")
+        print(markdown, end="")
+        print(f"Exported {args.format} to {args.out}")
+    elif args.format == "json":
+        print(render_search_json(result), end="")
+    else:
+        print(markdown, end="")
+    return 0
 
 
 def _research(args: argparse.Namespace) -> int:
@@ -241,7 +454,7 @@ def _ask(args: argparse.Namespace) -> int:
     return 0
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
         if args.command == "research":
@@ -258,8 +471,20 @@ def main(argv: list[str] | None = None) -> int:
             return run_timeline(args)
         if args.command == "ask":
             return _ask(args)
+        if args.command == "search":
+            return _search(args)
+        if args.command == "claims":
+            return _claims(args)
         return 2
-    except (OSError, ValueError, TypeError, KeyError, IndexError, RuntimeError, EOFError) as error:
+    except (
+        OSError,
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        RuntimeError,
+        EOFError,
+    ) as error:
         print(f"deep-research: {error}", file=sys.stderr)
         return 1
 

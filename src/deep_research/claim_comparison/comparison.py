@@ -73,11 +73,20 @@ def build_comparison(
                 raise ValueError(f"source {source_id} has invalid passage stance: {stance!r}")
             if not isinstance(quote, str) or not quote:
                 raise ValueError(f"source {source_id} passage quote must be a non-empty string")
-            start = source_text.find(quote, next_occurrence.get(quote, 0))
+            requested_quote = quote
+            search_from = next_occurrence.get(requested_quote, 0)
+            start = source_text.find(quote, search_from)
+            if start < 0:
+                match = re.compile(re.escape(quote), re.IGNORECASE).search(
+                    source_text, search_from
+                )
+                if match:
+                    start = match.start()
+                    quote = source_text[match.start() : match.end()]
             if start < 0:
                 raise ValueError(f"quoted passage is not present in source {source_id}: {quote!r}")
             end = start + len(quote)
-            next_occurrence[quote] = end
+            next_occurrence[requested_quote] = end
             found_stances.add(stance)
             resolved_passages.append(
                 {
