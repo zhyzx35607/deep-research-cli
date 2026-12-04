@@ -7,11 +7,11 @@ Install the project, then import the packet and search its saved sources from th
 ```sh
 python -m pip install -e .
 deep-research import examples/local_import --name willow-creek
-deep-research search willow-creek "willow creek cooling network"
+deep-research search "willow creek cooling network" --run willow-creek.json
 ```
 
-The phrase appears in `cooling-pilot.pdf` on page 1. Open the local source path and page reference returned by search to inspect it. Import and search run locally and do not require an API key.
+The phrase appears in `cooling-pilot.pdf` on page 1. Search returns a local file link, a matching excerpt, and a stable reference. Use the printed `--open` command to inspect the full saved source and its PDF page link. Import and search run locally and do not require an API key.
 
-Import previews supported files, lists the readable and skipped documents, and saves `willow-creek.json` in the current directory. Add `--recursive` to include supported files in subfolders. Search shows matching source links, PDF page anchors, and excerpts.
+Import previews supported files, lists the readable and skipped documents, and saves `willow-creek.json` in the current directory. Add `--recursive` to include supported files in subfolders. Search saved collections with `--run` and the JSON file path.
 
 The documents are fictional examples written for this walkthrough.

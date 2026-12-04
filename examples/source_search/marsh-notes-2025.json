@@ -1,0 +1,17 @@
+{
+  "run_id": "marsh-notes-2025",
+  "topic": "Observations from Lantern Marsh",
+  "sources": [
+    {
+      "id": "marsh-journal",
+      "title": "Lantern Marsh Field Journal",
+      "url": "https://fieldnotes.example.org/lantern-marsh",
+      "text": "The tide leaves a silver line along the reed beds at dawn. We mark it each morning because small changes matter.\n\nThe footpath follows an old stone wall to the observation hut. A hand-drawn map is more useful than a precise schedule when the water turns.\n\nThe ferry café opens at 6:30, and the keeper records each storm in a blue notebook."
+    },
+    {
+      "id": "marsh-map-index",
+      "title": "Lantern Marsh Map Index",
+      "url": "https://archive.example.net/maps/lantern-marsh"
+    }
+  ]
+}

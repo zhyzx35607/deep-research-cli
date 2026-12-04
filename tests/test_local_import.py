@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+from deep_research.cli import main
 from deep_research.local_import import discover_files, import_folder
 from deep_research.saved_runs import load_saved_run
 
@@ -51,3 +52,31 @@ def test_recursive_import_lists_unreadable_files(tmp_path):
     assert summary["readable"] == ["notes/meeting.txt", "readme.md"]
     assert summary["skipped"][0]["path"] == "notes/broken.md"
     assert summary["skipped"][0]["reason"]
+
+
+def test_cli_imports_and_searches_a_local_collection_offline(tmp_path, capsys):
+    folder = tmp_path / "documents"
+    folder.mkdir()
+    (folder / "notes.md").write_text("A quiet valley keeps the spring water cool.", encoding="utf-8")
+    collection = tmp_path / "valley.json"
+    results = tmp_path / "results.json"
+
+    assert main(["import", str(folder), "--name", "valley", "--output", str(collection)]) == 0
+    assert "Imported 1 readable file(s), skipped 0." in capsys.readouterr().out
+
+    assert main(
+        [
+            "search",
+            "spring water",
+            "--run",
+            str(collection),
+            "--format",
+            "json",
+            "--out",
+            str(results),
+        ]
+    ) == 0
+    hit = json.loads(results.read_text(encoding="utf-8"))["hits"][0]
+    assert hit["source_id"] == "local-1"
+    assert hit["match"] == "spring water"
+    assert hit["url"].startswith("file://")

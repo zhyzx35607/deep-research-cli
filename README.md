@@ -12,7 +12,7 @@ The provider uses an OpenAI-compatible chat-completions endpoint. Set `OPENAI_AP
 
 ## Compare a claim
 
-Saved runs are JSON objects with a `sources` array. Each source needs string fields for `id`, `title`, `url`, and `text`. See [the example saved run](examples/claim_comparison/run.json).
+Saved runs are JSON objects with a `sources` array. Claim comparison expects string fields for `id`, `title`, `url`, and `text`. Search also accepts sources with metadata but no saved text and reports them separately. See [the example saved run](examples/claim_comparison/run.json).
 
 ```sh
 deep-research claims path/to/run.json --claim "Do minimum-wage increases reduce employment?"
@@ -40,6 +40,20 @@ Repeat `--label` or `--note` to review multiple sources. The JSON comparison pre
 ## Example sources
 
 The openly available Card–Krueger and Neumark–Wascher abstracts report opposing findings on minimum-wage employment effects. The example README records citations and the differences in study populations and design. Run the comparison with the claim shown in the example README.
+
+## Search saved source text
+
+Search prior research material offline with phrase matching, source/domain filters, and Markdown or JSON export. See the [complete offline search example](examples/source_search/README.md) for two original saved runs, including a source without saved text.
+
+## Export a cited brief
+
+Turn a saved research run into a shareable Markdown or standalone HTML brief without fetching sources again:
+
+```sh
+deep-research brief-export examples/brief_export/run.json --format html --output research-brief.html
+```
+
+Use `--title` to set the heading, repeat `--section` with `question`, `findings`, `caveats`, or `sources` to select sections, and repeat `--source SOURCE_ID` to limit the cited excerpts. The source appendix is always included so inline citations resolve in the exported file.
 
 ## Development checks
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import socket
@@ -70,31 +71,55 @@ def main() -> None:
         if "Imported 5 readable file(s), skipped 0." not in imported.stdout:
             raise AssertionError("The import summary did not report all example documents")
 
-        searched = subprocess.run(
-            [executable, "search", "willow-creek", KNOWN_PHRASE],
+        search_results = temporary / "search-results.json"
+        subprocess.run(
+            [
+                executable,
+                "search",
+                KNOWN_PHRASE,
+                "--run",
+                "willow-creek.json",
+                "--format",
+                "json",
+                "--out",
+                str(search_results),
+            ],
             cwd=temporary,
             env=environment,
             check=True,
             capture_output=True,
             text=True,
         )
-        output = searched.stdout
-        if KNOWN_PHRASE not in output or "PDF page 1" not in output:
-            raise AssertionError("Search did not return the known PDF phrase and page reference")
-
-        page_link = next(
-            (line.strip() for line in output.splitlines() if "Reference: PDF page 1 — " in line),
-            None,
+        result_data = json.loads(search_results.read_text(encoding="utf-8"))
+        pdf_hit = next(
+            hit for hit in result_data["hits"] if hit["title"].startswith("cooling-pilot.pdf")
         )
-        if page_link is None or "#page=1" not in page_link:
-            raise AssertionError("Search output did not preserve the PDF page anchor")
-        source_url = page_link.split("—", maxsplit=1)[1].strip()
-        source_file_url = source_url.split("#", maxsplit=1)[0]
-        if f"Source: {source_file_url}" not in output:
-            raise AssertionError("Search output did not preserve the PDF's local source link")
+        if KNOWN_PHRASE not in pdf_hit["match"].casefold():
+            raise AssertionError("Search did not return the known phrase from the local PDF")
+        source_url = pdf_hit["url"]
+        if not source_url.startswith("file://"):
+            raise AssertionError("Search did not preserve the PDF's local source link")
         source_path = Path(unquote(urlparse(source_url).path))
         if not source_path.is_file() or source_path.suffix.lower() != ".pdf":
             raise AssertionError(f"The preserved source link did not open a PDF: {source_url}")
+
+        opened = subprocess.run(
+            [
+                executable,
+                "search",
+                "--run",
+                "willow-creek.json",
+                "--open",
+                pdf_hit["reference"],
+            ],
+            cwd=temporary,
+            env=environment,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        if "PDF page 1" not in opened.stdout or "#page=1" not in opened.stdout:
+            raise AssertionError("Opening the saved PDF source did not show its page anchor")
 
         with source_path.open("rb") as pdf_file:
             pdf_page = PdfReader(pdf_file).pages[0]

@@ -1,0 +1,18 @@
+{
+  "run_id": "estuary-notes-2025",
+  "topic": "Ferry observations at the estuary",
+  "sources": [
+    {
+      "id": "estuary-log",
+      "title": "A Ferry Keeper's Estuary Log",
+      "url": "https://notes.example.net/estuary-log",
+      "text": "The tide leaves a silver line beside the eastern mudflat. The ferry café opens after the first crossing.\n\nAfter rain, the tide leaves a silver line around the eelgrass, though the gauge reads lower than yesterday. At noon, Māori students mapped the shore."
+    },
+    {
+      "id": "sandbar-report",
+      "title": "Sandbar Survey Notes",
+      "url": "https://surveys.example.net/sandbar",
+      "text": "The survey team counted 18 shorebirds on Tuesday. Their handwritten chart records wind direction and cloud cover."
+    }
+  ]
+}

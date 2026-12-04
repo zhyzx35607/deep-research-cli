@@ -1,0 +1,22 @@
+{
+  "run_id": "home-battery-costs-and-grid-flexibility",
+  "question": "How do home batteries affect household electricity costs and grid reliability?",
+  "sources": [
+    {
+      "id": "utility-tariff-study",
+      "title": "Household Battery Economics Under Time-of-Use Rates",
+      "authors": ["Mina Patel", "Jonas Reed"],
+      "publication_date": "2025-03-14",
+      "url": "https://example.org/research/battery-tariffs",
+      "text": "Household batteries can shift electricity use away from peak hours and lower bills for customers on time-of-use tariffs. Battery installation costs and replacement expenses can offset those savings for some households."
+    },
+    {
+      "id": "grid-flexibility-report",
+      "title": "Distributed Storage and Local Grid Flexibility",
+      "authors": ["Leah Kim"],
+      "publication_date": "2024-11-02",
+      "url": "https://example.org/reports/grid-flexibility",
+      "text": "Aggregated home batteries can discharge during local demand peaks and provide flexibility to the grid. Battery use can lower household electricity bills under some time-of-use tariffs, but total savings depend on battery costs and cycling."
+    }
+  ]
+}
