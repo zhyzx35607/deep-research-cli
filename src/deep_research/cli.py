@@ -5,14 +5,25 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 from .bibliography import export_run, preview_run
 from .briefing import render_briefing
+from .claim_comparison import (
+    build_comparison,
+    edit_comparison,
+    export_markdown,
+    load_comparison,
+    resolve_passage,
+    save_comparison,
+)
 from .claim_matrix import compare_run, render_html, render_markdown
 from .decision_board import build_board
 from .followup import Answer, load_followup_session, load_followup_transcript, render_answer
 from .retrieval import fetch_source, search_wikipedia
+from .saved_runs import load_saved_run
 from .synthesis import configured, synthesize
 
 
@@ -130,7 +141,116 @@ def _parser() -> argparse.ArgumentParser:
     ask.add_argument("--question", help="question to answer (omit for interactive mode)")
     ask.add_argument("--resume", type=Path, help="resume a Markdown transcript for this saved run")
     ask.add_argument("--export", type=Path, help="write the Markdown transcript to this path")
+
+    claims = commands.add_parser(
+        "claims", help="compare a claim against sources in a saved research run"
+    )
+    claims.add_argument("saved_run", help="path to a saved research run JSON file")
+    claims.add_argument("--claim", help="claim to compare against the saved sources")
+    claims.add_argument(
+        "--open", metavar="COMPARISON", help="open a saved comparison for offline review"
+    )
+    claims.add_argument("--comparison", help="path for the reviewed comparison JSON file")
+    claims.add_argument(
+        "--label",
+        action="append",
+        default=[],
+        metavar="SOURCE_ID=LABEL",
+        help="correct a source label, repeatable",
+    )
+    claims.add_argument(
+        "--note",
+        action="append",
+        default=[],
+        metavar="SOURCE_ID=TEXT",
+        help="set a source note, repeatable",
+    )
+    claims.add_argument("--export", metavar="MARKDOWN", help="export reviewed Markdown")
     return parser
+
+
+def _assignments(values: list[str], option: str) -> list[tuple[str, str]]:
+    assignments = []
+    for value in values:
+        source_id, separator, content = value.partition("=")
+        if not separator or not source_id:
+            raise ValueError(f"{option} must use SOURCE_ID=VALUE")
+        assignments.append((source_id, content))
+    return assignments
+
+
+def _canonical_label(label: str) -> str:
+    if label == "not-addressed":
+        return "not_addressed"
+    if label not in {"supports", "disputes", "mixed", "not_addressed"}:
+        raise ValueError("labels must be supports, disputes, mixed, or not-addressed")
+    return label
+
+
+def _print_comparison(comparison: dict[str, Any], sources: list[dict[str, str]]) -> None:
+    source_text = {source["id"]: source["text"] for source in sources}
+    print(f"Claim: {comparison['claim']}\n")
+
+    for item in comparison["sources"]:
+        label = item["label"].replace("_", "-")
+        print(f"[{label}] {item['title']} (source id: {item['id']})")
+        print(f"  {item['url']}")
+        if item.get("notes"):
+            print(f"  Note: {item['notes']}")
+        for passage in item["passages"]:
+            excerpt = resolve_passage(source_text[item["id"]], passage)
+            reference = passage["reference"]
+            lines = f"lines {reference['line_start']}-{reference['line_end']}"
+            characters = f"characters [{reference['start']}, {reference['end']})"
+            print(f"  {passage['stance']} | {lines} | {characters}")
+            print(f"    {excerpt}")
+        if not item["passages"]:
+            print("  No passage addresses the claim.")
+        print()
+
+
+def _claims(args: argparse.Namespace) -> int:
+    if bool(args.open) == bool(args.claim):
+        raise ValueError("provide exactly one of --claim or --open COMPARISON")
+
+    run = load_saved_run(args.saved_run)
+    if args.open:
+        comparison = load_comparison(args.open)
+        output_path = Path(args.comparison) if args.comparison else Path(args.open)
+    else:
+        claim = args.claim.strip()
+        if not claim:
+            raise ValueError("--claim must contain text")
+        from .providers import analyze_source
+
+        comparison = build_comparison(
+            claim,
+            run["sources"],
+            lambda user_claim, source: analyze_source(user_claim, source),
+        )
+        default_name = Path(args.saved_run).stem + ".claims.json"
+        output_path = (
+            Path(args.comparison)
+            if args.comparison
+            else Path(args.saved_run).with_name(default_name)
+        )
+
+    for source_id, label in _assignments(args.label, "--label"):
+        comparison = edit_comparison(
+            comparison, source_id, label=_canonical_label(label)
+        )
+    for source_id, notes in _assignments(args.note, "--note"):
+        comparison = edit_comparison(comparison, source_id, notes=notes)
+
+    _print_comparison(comparison, run["sources"])
+    save_comparison(output_path, comparison)
+    print(f"Saved comparison: {output_path}")
+
+    if args.export:
+        export_path = Path(args.export)
+        export_path.write_text(export_markdown(comparison), encoding="utf-8")
+        print(f"Exported Markdown: {export_path}")
+    return 0
 
 
 def _research(args: argparse.Namespace) -> int:
@@ -241,7 +361,7 @@ def _ask(args: argparse.Namespace) -> int:
     return 0
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
         if args.command == "research":
@@ -258,8 +378,18 @@ def main(argv: list[str] | None = None) -> int:
             return run_timeline(args)
         if args.command == "ask":
             return _ask(args)
+        if args.command == "claims":
+            return _claims(args)
         return 2
-    except (OSError, ValueError, TypeError, KeyError, IndexError, RuntimeError, EOFError) as error:
+    except (
+        OSError,
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        RuntimeError,
+        EOFError,
+    ) as error:
         print(f"deep-research: {error}", file=sys.stderr)
         return 1
 

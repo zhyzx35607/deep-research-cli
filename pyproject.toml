@@ -18,6 +18,7 @@ dev = ["pytest>=8", "ruff>=0.6"]
 deep-research = "deep_research.cli:main"
 
 [tool.setuptools.packages.find]
+where = ["src"]
 include = ["deep_research*"]
 
 [tool.ruff]

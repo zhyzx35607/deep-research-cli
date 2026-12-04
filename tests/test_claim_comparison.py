@@ -1,3 +1,6 @@
+import argparse
+from importlib.metadata import distribution
+
 import pytest
 
 from deep_research.claim_comparison import (
@@ -8,6 +11,25 @@ from deep_research.claim_comparison import (
     resolve_passage,
     save_comparison,
 )
+
+
+def test_installed_entry_point_loads_unified_cli():
+    entrypoint = next(
+        point
+        for point in distribution("deep-research-cli").entry_points
+        if point.group == "console_scripts" and point.name == "deep-research"
+    )
+    main = entrypoint.load()
+
+    assert main.__module__ == "deep_research.cli"
+    from deep_research import cli
+
+    subcommands = next(
+        action.choices
+        for action in cli._parser()._actions
+        if isinstance(action, argparse._SubParsersAction)
+    )
+    assert {"research", "claims"} <= set(subcommands)
 
 
 def test_exact_passage_reference_and_rejects_invented_excerpt():
@@ -64,6 +86,73 @@ def test_exact_passage_reference_and_rejects_invented_excerpt():
         "supports",
         "disputes",
     }
+
+
+def test_comparison_accepts_all_four_source_labels_with_exact_passages():
+    sources = [
+        {"id": "support", "text": "The trial found lower risk."},
+        {"id": "dispute", "text": "The trial found higher risk."},
+        {
+            "id": "mixed",
+            "text": "Adults had lower risk. Adolescents had higher risk.",
+        },
+        {"id": "not-addressed", "text": "The report lists enrollment dates."},
+    ]
+    analyses = {
+        "support": {
+            "label": "supports",
+            "passages": [{"stance": "supports", "quote": "The trial found lower risk."}],
+        },
+        "dispute": {
+            "label": "disputes",
+            "passages": [{"stance": "disputes", "quote": "The trial found higher risk."}],
+        },
+        "mixed": {
+            "label": "mixed",
+            "passages": [
+                {"stance": "supports", "quote": "Adults had lower risk."},
+                {"stance": "disputes", "quote": "Adolescents had higher risk."},
+            ],
+        },
+        "not-addressed": {"label": "not_addressed", "passages": []},
+    }
+
+    comparison = build_comparison(
+        "Did risk decline?", sources, lambda claim, source: analyses[source["id"]]
+    )
+
+    assert {source["label"] for source in comparison["sources"]} == {
+        "supports",
+        "disputes",
+        "mixed",
+        "not_addressed",
+    }
+    for source, compared in zip(sources, comparison["sources"], strict=True):
+        assert all(
+            resolve_passage(source["text"], passage) == passage["quote"]
+            for passage in compared["passages"]
+        )
+
+
+def test_provider_case_variation_resolves_to_exact_source_text():
+    source = {
+        "id": "study",
+        "text": "The paper concludes that stores that raised wages increased employment.",
+    }
+    comparison = build_comparison(
+        "Did employment rise?",
+        [source],
+        lambda claim, item: {
+            "label": "supports",
+            "passages": [
+                {"stance": "supports", "quote": "Stores that raised wages increased employment."}
+            ],
+        },
+    )
+
+    passage = comparison["sources"][0]["passages"][0]
+    assert passage["quote"] == "stores that raised wages increased employment."
+    assert resolve_passage(source["text"], passage) == passage["quote"]
 
 
 def test_review_label_and_notes_persist_and_export(tmp_path):
