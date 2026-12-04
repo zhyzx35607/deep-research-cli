@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 import argparse
+import importlib.util
+import json
+import re
+import sys
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -15,6 +19,17 @@ from deep_research.claim_comparison import (
     save_comparison,
 )
 from deep_research.saved_runs import load_saved_run
+
+_PDF_PAGE_REFERENCE = re.compile(r"\[PDF page (\d+): ([^\]]+)\]")
+_SOURCE_TREE_COMMANDS = {
+    "research",
+    "compare",
+    "bibliography",
+    "decision",
+    "timeline",
+    "ask",
+}
+_SOURCE_TREE_CLI = Path(__file__).resolve().parent.parent / "src" / "deep_research" / "cli.py"
 
 
 def _assignments(values: list[str], option: str) -> list[tuple[str, str]]:
@@ -59,9 +74,102 @@ def _print_comparison(comparison: dict, sources: list[dict]) -> None:
         print()
 
 
+def _import_documents(args: argparse.Namespace) -> int:
+    from deep_research.local_import import discover_files, import_folder
+
+    folder = Path(args.path)
+    files = discover_files(folder, recursive=args.recursive)
+    print(f"Supported files ({len(files)}):")
+    for file_path in files:
+        print(f"  {file_path.relative_to(folder)}")
+
+    saved_run, summary = import_folder(folder, args.name, recursive=args.recursive)
+    output_path = args.output or Path(f"{args.name}.json")
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_text(
+        json.dumps(saved_run, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+
+    readable = summary["readable"]
+    skipped = summary["skipped"]
+    print(f"\nImported {len(readable)} readable file(s), skipped {len(skipped)}.")
+    for relative_name in readable:
+        print(f"  Read: {relative_name}")
+    for item in skipped:
+        print(f"  Skipped: {item['path']} ({item['reason']})")
+    print(f"Saved collection: {output_path}")
+    return 0
+
+
+def _collection_path(collection: str) -> Path:
+    path = Path(collection)
+    if path.is_file() or path.suffix.lower() == ".json":
+        return path
+    named_path = path.with_suffix(".json")
+    return named_path if named_path.is_file() else path
+
+
+def _search_saved_run(args: argparse.Namespace) -> int:
+    query = args.query.strip()
+    if not query:
+        raise ValueError("search query must contain text")
+
+    run = load_saved_run(_collection_path(args.collection))
+    folded_query = query.casefold()
+    matches = 0
+    for source in run["sources"]:
+        text = source["text"]
+        position = text.casefold().find(folded_query)
+        if position < 0:
+            continue
+
+        matches += 1
+        print(f"{source['title']} (source id: {source['id']})")
+        print(f"  Source: {source['url']}")
+
+        page_match = None
+        for candidate in _PDF_PAGE_REFERENCE.finditer(text, 0, position):
+            page_match = candidate
+        if page_match is not None:
+            print(f"  Reference: PDF page {page_match.group(1)} — {page_match.group(2)}")
+
+        start = max(0, position - 90)
+        end = min(len(text), position + len(query) + 90)
+        excerpt = " ".join(text[start:end].split())
+        if start:
+            excerpt = "…" + excerpt
+        if end < len(text):
+            excerpt += "…"
+        print(f"  {excerpt}\n")
+
+    if not matches:
+        print(f"No matches for {query!r}.")
+    return 0
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="deep-research")
     commands = parser.add_subparsers(dest="command", required=True)
+    import_command = commands.add_parser(
+        "import", help="import local documents into a saved source collection"
+    )
+    import_command.add_argument("path", help="folder containing local documents")
+    import_command.add_argument("--name", required=True, help="saved collection name")
+    import_command.add_argument(
+        "--recursive", action="store_true", help="discover supported files in subfolders"
+    )
+    import_command.add_argument(
+        "--output", type=Path, help="saved JSON path (default: <name>.json)"
+    )
+
+    search = commands.add_parser(
+        "search", help="search source text in an existing saved research run"
+    )
+    search.add_argument(
+        "collection", help="saved run JSON path or collection name from import"
+    )
+    search.add_argument("query", help="case-insensitive phrase to find in source text")
+
     claims = commands.add_parser(
         "claims", help="compare a claim against sources in a saved research run"
     )
@@ -91,14 +199,39 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    parser = _parser()
-    args = parser.parse_args(argv)
+def _source_tree_cli(arguments: Sequence[str]) -> int:
+    module_name = "deep_research._source_tree_cli"
+    module = sys.modules.get(module_name)
+    if module is None:
+        spec = importlib.util.spec_from_file_location(module_name, _SOURCE_TREE_CLI)
+        if spec is None or spec.loader is None:
+            raise ImportError(f"Cannot load source-tree CLI from {_SOURCE_TREE_CLI}")
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[module_name] = module
+        spec.loader.exec_module(module)
+    return module.main(list(arguments))
 
-    if bool(args.open) == bool(args.claim):
-        parser.error("provide exactly one of --claim or --open COMPARISON")
+
+def main(argv: Sequence[str] | None = None) -> int:
+    arguments = list(argv) if argv is not None else sys.argv[1:]
+    if arguments and arguments[0] in _SOURCE_TREE_COMMANDS:
+        if _SOURCE_TREE_CLI.is_file():
+            return _source_tree_cli(arguments)
+
+    parser = _parser()
+    args = parser.parse_args(arguments)
 
     try:
+        if args.command == "import":
+            if not args.name.strip():
+                raise ValueError("--name must contain text")
+            return _import_documents(args)
+        if args.command == "search":
+            return _search_saved_run(args)
+
+        if bool(args.open) == bool(args.claim):
+            parser.error("provide exactly one of --claim or --open COMPARISON")
+
         run = load_saved_run(args.saved_run)
         if args.open:
             comparison = load_comparison(args.open)
