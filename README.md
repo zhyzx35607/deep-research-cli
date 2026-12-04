@@ -45,6 +45,16 @@ The openly available Card–Krueger and Neumark–Wascher abstracts report oppos
 
 Search prior research material offline with phrase matching, source/domain filters, and Markdown or JSON export. See the [complete offline search example](examples/source_search/README.md) for two original saved runs, including a source without saved text.
 
+## Export a cited brief
+
+Turn a saved research run into a shareable Markdown or standalone HTML brief without fetching sources again:
+
+```sh
+deep-research brief-export examples/brief_export/run.json --format html --output research-brief.html
+```
+
+Use `--title` to set the heading, repeat `--section` with `question`, `findings`, `caveats`, or `sources` to select sections, and repeat `--source SOURCE_ID` to limit the cited excerpts. The source appendix is always included so inline citations resolve in the exported file.
+
 ## Development checks
 
 ```sh

@@ -212,6 +212,42 @@ def _parser() -> argparse.ArgumentParser:
         help="set a source note, repeatable",
     )
     claims.add_argument("--export", metavar="MARKDOWN", help="export reviewed Markdown")
+
+    brief_export = commands.add_parser(
+        "brief-export",
+        help="turn a saved research run into a cited Markdown or HTML brief",
+    )
+    brief_export.add_argument("run", type=Path, help="saved research-run JSON file")
+    brief_export.add_argument(
+        "--format",
+        choices=("markdown", "html"),
+        default="markdown",
+        help="brief format (default: markdown)",
+    )
+    brief_export.add_argument(
+        "--output",
+        "--out",
+        dest="output",
+        type=Path,
+        help="write the brief to this path (otherwise write it to stdout)",
+    )
+    brief_export.add_argument(
+        "--title", help="brief title (defaults to the saved research question)"
+    )
+    brief_export.add_argument(
+        "--section",
+        action="append",
+        choices=("question", "findings", "caveats", "sources"),
+        help="include a brief section (repeatable; defaults to all sections)",
+    )
+    brief_export.add_argument(
+        "--source",
+        "--source-id",
+        dest="source_ids",
+        action="append",
+        metavar="ID",
+        help="include only this saved source (repeatable; defaults to all sources)",
+    )
     return parser
 
 
@@ -454,6 +490,28 @@ def _ask(args: argparse.Namespace) -> int:
     return 0
 
 
+def _brief_export(args: argparse.Namespace) -> int:
+    from .brief_export import compose_brief, render_html, render_markdown
+
+    run_data = json.loads(args.run.read_text(encoding="utf-8"))
+    brief = compose_brief(
+        run_data,
+        title=args.title,
+        sections=args.section,
+        source_ids=args.source_ids,
+    )
+    rendered = render_html(brief) if args.format == "html" else render_markdown(brief)
+    if args.output:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(rendered, encoding="utf-8")
+        print(f"Wrote {args.format} research brief to {args.output}", file=sys.stderr)
+    else:
+        sys.stdout.write(rendered)
+        if rendered and not rendered.endswith("\n"):
+            sys.stdout.write("\n")
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
@@ -475,6 +533,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _search(args)
         if args.command == "claims":
             return _claims(args)
+        if args.command == "brief-export":
+            return _brief_export(args)
         return 2
     except (
         OSError,
