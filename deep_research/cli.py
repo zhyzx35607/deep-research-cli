@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import importlib.util
+import sys
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -15,6 +17,22 @@ from deep_research.claim_comparison import (
     save_comparison,
 )
 from deep_research.saved_runs import load_saved_run
+from deep_research.source_search import open_saved_match, resolve_run_paths, search_saved_runs
+from deep_research.source_search.search import render_json, render_markdown
+
+
+def _source_cli_main(arguments: list[str]) -> int:
+    module_name = "deep_research._source_cli"
+    module = sys.modules.get(module_name)
+    if module is None:
+        source_cli = Path(__file__).resolve().parents[1] / "src" / "deep_research" / "cli.py"
+        spec = importlib.util.spec_from_file_location(module_name, source_cli)
+        if spec is None or spec.loader is None:
+            raise RuntimeError(f"could not load the source-layout CLI at {source_cli}")
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[module_name] = module
+        spec.loader.exec_module(module)
+    return module.main(arguments)
 
 
 def _assignments(values: list[str], option: str) -> list[tuple[str, str]]:
@@ -88,12 +106,119 @@ def _parser() -> argparse.ArgumentParser:
         help="set a source note, repeatable",
     )
     claims.add_argument("--export", metavar="MARKDOWN", help="export reviewed Markdown")
+
+    search = commands.add_parser(
+        "search", help="search source text saved in previous research runs"
+    )
+    search.add_argument("query", nargs="?", help="phrase to find in saved source text")
+    run_selection = search.add_mutually_exclusive_group()
+    run_selection.add_argument("--run", help="saved-run ID or JSON file path")
+    run_selection.add_argument(
+        "--all-runs", action="store_true", help="search every JSON run in --runs-dir"
+    )
+    search.add_argument(
+        "--runs-dir",
+        type=Path,
+        default=Path("runs"),
+        help="directory used to resolve run IDs and --all-runs (default: runs)",
+    )
+    search.add_argument(
+        "--source",
+        action="append",
+        default=[],
+        metavar="SOURCE_ID",
+        help="source ID filter, repeatable",
+    )
+    search.add_argument(
+        "--domain",
+        action="append",
+        default=[],
+        metavar="DOMAIN",
+        help="domain filter, repeatable",
+    )
+    search.add_argument(
+        "--limit",
+        type=int,
+        default=50,
+        help="maximum ranked hits to display or export (default: 50)",
+    )
+    search.add_argument(
+        "--format", choices=("markdown", "json"), default="markdown", help="output format"
+    )
+    search.add_argument("--out", type=Path, help="write selected hits to this file")
+    search.add_argument(
+        "--open", metavar="REFERENCE", help="open a full saved source at a search-hit reference"
+    )
     return parser
 
 
+def _search(args: argparse.Namespace) -> int:
+    if args.open:
+        if args.query:
+            raise ValueError("provide a query or --open, not both")
+        if not args.run:
+            raise ValueError("--open requires --run")
+        if args.out:
+            raise ValueError("--out cannot be used with --open")
+        run_path = resolve_run_paths(args.run, False, args.runs_dir)[0]
+        opened = open_saved_match(run_path, args.open)
+        source_label = opened["title"]
+        if opened["url"]:
+            source_label += f" — {opened['url']}"
+        print(source_label)
+        print(f"Run `{opened['run_id']}` · source `{opened['source_id']}`")
+        print(f"Reference `{opened['reference']}` · match shown in bold")
+        print()
+        print(opened["highlighted_text"])
+        return 0
+
+    if not args.query:
+        raise ValueError("provide a search phrase or --open REFERENCE")
+    if bool(args.run) == args.all_runs:
+        raise ValueError("provide exactly one of --run RUN or --all-runs")
+
+    run_paths = resolve_run_paths(args.run, args.all_runs, args.runs_dir)
+    result = search_saved_runs(
+        args.query,
+        run_paths,
+        source_ids=args.source,
+        domains=args.domain,
+        limit=args.limit,
+    )
+    markdown = render_markdown(result)
+    if args.out:
+        rendered = render_json(result) if args.format == "json" else markdown
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(rendered, encoding="utf-8")
+        print(markdown, end="")
+        print(f"Exported {args.format} to {args.out}")
+    elif args.format == "json":
+        print(render_json(result), end="")
+    else:
+        print(markdown, end="")
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
+    arguments = list(argv) if argv is not None else sys.argv[1:]
+    if arguments and arguments[0] in {
+        "research",
+        "compare",
+        "bibliography",
+        "decision",
+        "timeline",
+        "ask",
+    }:
+        return _source_cli_main(arguments)
+
     parser = _parser()
-    args = parser.parse_args(argv)
+    args = parser.parse_args(arguments)
+
+    if args.command == "search":
+        try:
+            return _search(args)
+        except (OSError, TypeError, ValueError, KeyError) as error:
+            parser.error(str(error))
 
     if bool(args.open) == bool(args.claim):
         parser.error("provide exactly one of --claim or --open COMPARISON")

@@ -1,0 +1,110 @@
+import json
+from pathlib import Path
+from unittest.mock import patch
+
+from deep_research.cli import main
+
+
+def _write_run(path: Path, run_id: str, sources: list[dict[str, str]]) -> None:
+    path.write_text(
+        json.dumps({"run_id": run_id, "sources": sources}, ensure_ascii=False),
+        encoding="utf-8",
+    )
+
+
+def test_search_filters_unicode_repetitions_exports_and_opens_saved_text(tmp_path, capsys):
+    run_one = tmp_path / "run-one.json"
+    run_two = tmp_path / "run-two.json"
+    passage = "A naïve café can support offline search."
+    source_text = f"Before the passage. {passage} After the passage. {passage}"
+    _write_run(
+        run_one,
+        "run-one",
+        [
+            {"id": "alpha", "title": "Café notes", "url": "https://docs.example.org/alpha", "text": source_text},
+            {"id": "other-domain", "title": "Other domain", "url": "https://example.net/page", "text": passage},
+            {"id": "metadata-only", "title": "Metadata only", "url": "https://example.org/empty"},
+        ],
+    )
+    _write_run(
+        run_two,
+        "run-two",
+        [{"id": "beta", "title": "Archive", "url": "https://archive.example.org/beta", "text": passage}],
+    )
+
+    export = tmp_path / "hits.json"
+    with patch.dict("os.environ", {}, clear=True):
+        assert main(["search", "NAÏVE CAFÉ", "--run", str(run_one), "--format", "json", "--out", str(export)]) == 0
+    data = json.loads(export.read_text(encoding="utf-8"))
+    assert len(data["hits"]) == 3
+    assert {hit["run_id"] for hit in data["hits"]} == {"run-one"}
+    repeated = [hit for hit in data["hits"] if hit["source_id"] == "alpha"]
+    assert len(repeated) == 2
+    assert len({hit["reference"] for hit in repeated}) == 2
+    assert data["summary"]["sources_without_text"] == [
+        {"run_id": "run-one", "source_id": "metadata-only", "title": "Metadata only"}
+    ]
+
+    opening = data["hits"][0]
+    assert main(["search", "--run", str(run_one), "--open", opening["reference"]]) == 0
+    opened = capsys.readouterr().out
+    assert "Before the passage" in opened
+    assert passage in opened
+    assert "After the passage" in opened
+
+    markdown = tmp_path / "hits.md"
+    assert main(
+        [
+            "search",
+            "naïve café",
+            "--all-runs",
+            "--runs-dir",
+            str(tmp_path),
+            "--source",
+            "alpha",
+            "--domain",
+            "docs.example.org",
+            "--limit",
+            "1",
+            "--format",
+            "markdown",
+            "--out",
+            str(markdown),
+        ]
+    ) == 0
+    rendered = markdown.read_text(encoding="utf-8")
+    assert "Café notes" in rendered
+    assert "https://docs.example.org/alpha" in rendered
+    assert "**naïve café**" in rendered
+    assert "run-one/alpha@" in rendered
+
+
+def test_search_all_runs_and_empty_results_report_text_availability(tmp_path, capsys):
+    run_one = tmp_path / "run-one.json"
+    run_two = tmp_path / "run-two.json"
+    phrase = "The archived passage remains searchable offline."
+    _write_run(
+        run_one,
+        "run-one",
+        [
+            {"id": "first", "title": "First", "url": "https://example.org/first", "text": phrase},
+            {"id": "empty", "title": "Empty", "url": "https://example.org/empty"},
+        ],
+    )
+    _write_run(run_two, "run-two", [{"id": "second", "title": "Second", "url": "https://example.net/second", "text": phrase}])
+
+    assert main(["search", phrase, "--all-runs", "--runs-dir", str(tmp_path)]) == 0
+    all_runs = capsys.readouterr().out
+    assert "run-one" in all_runs and "run-two" in all_runs
+
+    no_match_export = tmp_path / "none.json"
+    assert main(
+        ["search", "missing phrase", "--run", str(run_one), "--format", "json", "--out", str(no_match_export)]
+    ) == 0
+    result = json.loads(no_match_export.read_text(encoding="utf-8"))
+    output = capsys.readouterr().out.lower()
+    assert result["hits"] == []
+    assert result["summary"]["searched_sources"] == 1
+    assert result["summary"]["sources_without_text"][0]["source_id"] == "empty"
+    assert "no match" in output
+    assert "saved text" in output
