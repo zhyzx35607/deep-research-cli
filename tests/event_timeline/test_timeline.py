@@ -24,8 +24,9 @@ def saved_run(tmp_path):
                         "url": "https://example.org/archive",
                         "publication_date": "2023-08-10",
                         "text": (
-                            "The pilot launched in 2016. The expansion ran between "
-                            "2018 and 2020. The project team later shared an undated update."
+                            "The pilot launched in 2016. The expansion possibly ran "
+                            "sometime between 2018 and 2020. The project team later "
+                            "shared an undated update."
                         ),
                     }
                 ],
@@ -45,7 +46,8 @@ def test_extracts_event_ranges_separately_from_publication_dates(tmp_path):
         ("2018", "2020"),
     ]
     assert dated[1].event_date_text == "between 2018 and 2020"
-    assert dated[1].event_date_uncertain is False
+    assert dated[1].event_date_uncertain is True
+    assert "### 2018 – 2020 (uncertain)" in render_markdown(timeline)
     assert timeline.sources[0].publication_date == "2023-08-10"
     assert all("2023-08-10" not in event.quote for event in timeline.events)
     assert any(event.event_date_start is None for event in timeline.events)

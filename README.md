@@ -55,6 +55,20 @@ deep-research brief-export examples/brief_export/run.json --format html --output
 
 Use `--title` to set the heading, repeat `--section` with `question`, `findings`, `caveats`, or `sources` to select sections, and repeat `--source SOURCE_ID` to limit the cited excerpts. The source appendix is always included so inline citations resolve in the exported file.
 
+## Review an event timeline
+
+Turn a saved research run into dated events with supporting quotations. The review file keeps event dates separate from source publication dates and can be corrected before export, without fetching sources again. See the [timeline example](examples/event_timeline/README.md).
+
+```sh
+deep-research timeline examples/event_timeline/saved-run.json --review timeline-review.json
+```
+
+Edit the review JSON, then export the corrected timeline as Markdown or standalone HTML:
+
+```sh
+deep-research timeline --review timeline-review.json --out timeline.html --format html
+```
+
 ## Development checks
 
 ```sh
