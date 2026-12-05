@@ -55,6 +55,19 @@ deep-research brief-export examples/brief_export/run.json --format html --output
 
 Use `--title` to set the heading, repeat `--section` with `question`, `findings`, `caveats`, or `sources` to select sections, and repeat `--source SOURCE_ID` to limit the cited excerpts. The source appendix is always included so inline citations resolve in the exported file.
 
+## Export citations
+
+Preview saved source metadata, then export BibTeX, RIS for Zotero, or Markdown without rerunning research:
+
+```sh
+deep-research bibliography preview examples/bibliography/run.json
+deep-research bibliography export examples/bibliography/run.json --format bibtex --out sources.bib
+deep-research bibliography export examples/bibliography/run.json --format ris --out sources.ris
+deep-research bibliography export examples/bibliography/run.json --format markdown --out sources.md
+```
+
+Each export includes a companion Markdown mapping from citation keys to source IDs. Use `--overrides metadata.json` on `preview` or `export` to fill in known metadata. See the [bibliography example](examples/bibliography/README.md).
+
 ## Review an event timeline
 
 Turn a saved research run into dated events with supporting quotations. The review file keeps event dates separate from source publication dates and can be corrected before export, without fetching sources again. See the [timeline example](examples/event_timeline/README.md).

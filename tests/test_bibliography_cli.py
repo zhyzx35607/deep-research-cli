@@ -129,6 +129,30 @@ class BibliographyCliTest(unittest.TestCase):
         self.assertIn("year = {1650}", content)
         self.assertIn("Source1650AnOlderStudy-", content)
 
+    def test_export_does_not_overwrite_the_saved_run(self):
+        self.write_run()
+        original = self.run_path.read_text(encoding="utf-8")
+        command = [CLI] if CLI else [sys.executable, "-m", "deep_research.cli"]
+        result = subprocess.run(
+            [
+                *command,
+                "bibliography",
+                "export",
+                str(self.run_path),
+                "--format",
+                "bibtex",
+                "--out",
+                str(self.run_path),
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("must not overwrite", result.stderr)
+        self.assertEqual(self.run_path.read_text(encoding="utf-8"), original)
+
 
 if __name__ == "__main__":
     unittest.main()

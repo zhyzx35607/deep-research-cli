@@ -354,8 +354,15 @@ def export_run(run_path: Path, export_format: str, output_path: Path, overrides_
     formatters = {"bibtex": _bibtex, "ris": _ris, "markdown": _markdown}
     if export_format not in formatters:
         raise ValueError(f"unsupported export format: {export_format}")
+    run_path = Path(run_path)
+    output_path = Path(output_path)
+    companion = Path(str(output_path) + ".sources.md")
+    protected_paths = {run_path.resolve()}
+    if overrides_path:
+        protected_paths.add(Path(overrides_path).resolve())
+    if output_path.resolve() in protected_paths or companion.resolve() in protected_paths:
+        raise ValueError("bibliography outputs must not overwrite the saved run or overrides file")
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(formatters[export_format](sources), encoding="utf-8")
-    companion = Path(str(output_path) + ".sources.md")
     companion.write_text(_source_listing(run_id, sources), encoding="utf-8")
     return companion
