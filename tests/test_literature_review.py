@@ -90,8 +90,10 @@ def test_review_citations_require_exact_readable_evidence() -> None:
     markdown = render_review_markdown(review)
     assert "只有题录的论文" in markdown
     assert "[@readable](#ref-readable)" in markdown
+    assert "[[@readable]" not in markdown
     assert '<a id="ref-readable"></a>' in markdown
     assert "（摘要）" in markdown
+    assert markdown.endswith("\n") and not markdown.endswith("\n\n")
     invalid = {
         **valid,
         "themes": [
@@ -109,8 +111,9 @@ def test_review_citations_require_exact_readable_evidence() -> None:
         _validate_review(invalid, entries, "树荫是否降温？")
 
 
+@pytest.mark.parametrize("command", ["literature", "literature-review"])
 def test_cli_preview_lists_chinese_entry_and_missing_abstract(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    command: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     bib = tmp_path / "library.bib"
     bib.write_text(
@@ -123,7 +126,7 @@ def test_cli_preview_lists_chinese_entry_and_missing_abstract(
 
     assert main(
         [
-            "literature-review",
+            command,
             "preview",
             str(bib),
             "--attachment",

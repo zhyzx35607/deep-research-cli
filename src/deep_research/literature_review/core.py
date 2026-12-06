@@ -275,7 +275,8 @@ def _evidence_sources(entries: list[dict]) -> list[dict]:
 
 def _validate_item(item: dict, sources: dict[str, list[dict]]) -> dict:
     if not isinstance(item, dict) or not isinstance(item.get("claim"), str) or not item["claim"].strip():
-        raise ValueError("The model returned a review item without a claim")
+        fields = sorted(item) if isinstance(item, dict) else type(item).__name__
+        raise ValueError(f"The model returned a review item without a claim (received {fields})")
     evidence = item.get("evidence")
     citations = item.get("citations")
     if not isinstance(evidence, list) or not evidence or not isinstance(citations, list):
@@ -399,8 +400,10 @@ def generate_review(question: str, entries: list[dict]) -> dict:
         "摘要证据只能描述为摘要所报告的内容。用户提供的本地文本附件是否覆盖全文未核实，"
         "只能描述附件中的内容，不得声称已阅读全文。每条事实或综合结论必须附上"
         "至少一个引文键和逐字、连续的原文证据。没有支持时省略该结论。按主题分组，并分别整理共识与分歧。"
-        "输出严格 JSON，格式为 {themes:[{name,summary,claims}],consensus:[item],disagreements:[item]}。"
-        "每个 item 格式为 {claim:string,citations:[key],evidence:[{key,quote}]}。引文键必须来自输入，"
+        "输出严格 JSON 对象，结构必须与此示例一致："
+        "{themes:[{name:主题名,summary:{claim:结论,citations:[key],evidence:[{key:key,quote:逐字摘录}]},claims:[]}],"
+        "consensus:[],disagreements:[]}。summary、claims、consensus 和 disagreements 中的每个 item "
+        "都必须是包含 claim、citations、evidence 的对象，不得用字符串代替。引文键必须来自输入，"
         "quote 必须逐字取自对应摘要或正文。不得补写研究发现、作者、数据或全文内容。"
     )
     request_body = {
@@ -416,7 +419,11 @@ def generate_review(question: str, entries: list[dict]) -> dict:
     request = Request(
         f"{base_url}/chat/completions",
         data=json.dumps(request_body, ensure_ascii=False).encode("utf-8"),
-        headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+            "User-Agent": "deep-research-cli/0.1",
+        },
         method="POST",
     )
     with urlopen(request, timeout=90) as response:
@@ -437,7 +444,7 @@ def render_review_markdown(review: dict) -> str:
         citations = ", ".join(
             f"[@{key}](#ref-{reference_anchors[key]})" for key in item["citations"]
         )
-        lines.extend([f"{item['claim']} [{citations}]", ""])
+        lines.extend([f"{item['claim']} {citations}", ""])
         for evidence in item["evidence"]:
             source_type = "摘要" if evidence["content_level"] == "abstract" else "本地文本附件"
             lines.append(
@@ -481,7 +488,6 @@ def render_review_markdown(review: dict) -> str:
             "",
         ]
     )
-    lines.append("")
     return "\n".join(lines)
 
 

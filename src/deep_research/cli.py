@@ -92,8 +92,8 @@ def _parser() -> argparse.ArgumentParser:
     preview.add_argument("--overrides", type=Path, help="按来源 ID 设置元数据覆盖值的 JSON 文件")
 
     literature = commands.add_parser(
-        "literature-review",
-        aliases=["literature"],
+        "literature",
+        aliases=["literature-review"],
         help="导入 BibTeX 文献并生成可核对的综述",
         description="只分析摘要和用户明确指定的本地文本附件；附件完整性未核实。",
     )
