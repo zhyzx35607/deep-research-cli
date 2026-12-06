@@ -70,6 +70,47 @@ class _ReadableHTML(HTMLParser):
         self.current.clear()
 
 
+class _SourceDate(HTMLParser):
+    """Read publication or update dates explicitly exposed in page metadata."""
+
+    _DATE_NAMES = frozenset({"date", "datepublished", "datemodified", "pubdate"})
+    _DATE_PROPERTIES = frozenset(
+        {
+            "article:published_time",
+            "article:modified_time",
+            "og:published_time",
+            "og:updated_time",
+        }
+    )
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.value: str | None = None
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        attributes = {key.casefold(): (value or "").strip() for key, value in attrs}
+        if tag == "meta" and not self.value:
+            name = attributes.get("name", "").casefold()
+            property_name = attributes.get("property", "").casefold()
+            itemprop = attributes.get("itemprop", "").casefold()
+            if (
+                name in self._DATE_NAMES
+                or property_name in self._DATE_PROPERTIES
+                or itemprop in self._DATE_NAMES
+            ):
+                self.value = attributes.get("content") or None
+        elif tag == "time" and not self.value:
+            self.value = attributes.get("datetime") or None
+
+
+def extract_source_date(document: str) -> str | None:
+    """Return a date the publisher declared, without substituting fetch time."""
+    parser = _SourceDate()
+    parser.feed(document)
+    value = (parser.value or "").strip()
+    return value or None
+
+
 def _clean(value: str) -> str:
     return re.sub(r"\s+", " ", html.unescape(value)).strip()
 
@@ -120,7 +161,11 @@ def fetch_source(url: str) -> dict[str, str]:
     if not text:
         raise ValueError(f"No readable text found at {url}")
     quote = choose_quote(text)
-    return {"title": title, "url": url, "text": text, "quote": quote, "snippet": quote}
+    source = {"title": title, "url": url, "text": text, "quote": quote, "snippet": quote}
+    source_date = extract_source_date(document)
+    if source_date:
+        source["source_date"] = source_date
+    return source
 
 
 def search_wikipedia(topic: str, limit: int = 3) -> list[dict[str, str]]:
