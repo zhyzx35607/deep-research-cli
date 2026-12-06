@@ -34,19 +34,47 @@ def test_search_filters_unicode_repetitions_exports_and_opens_saved_text(tmp_pat
 
     export = tmp_path / "hits.json"
     with patch.dict("os.environ", {}, clear=True):
-        assert main(["search", "NAÏVE CAFÉ", "--run", str(run_one), "--format", "json", "--out", str(export)]) == 0
+        assert main(
+            [
+                "search",
+                "NAÏVE CAFÉ",
+                "--run",
+                "run-one",
+                "--runs-dir",
+                str(tmp_path),
+                "--format",
+                "json",
+                "--out",
+                str(export),
+            ]
+        ) == 0
     data = json.loads(export.read_text(encoding="utf-8"))
     assert len(data["hits"]) == 3
     assert {hit["run_id"] for hit in data["hits"]} == {"run-one"}
     repeated = [hit for hit in data["hits"] if hit["source_id"] == "alpha"]
     assert len(repeated) == 2
-    assert len({hit["reference"] for hit in repeated}) == 2
+    first_match = source_text.index("naïve café")
+    second_match = source_text.index("naïve café", first_match + 1)
+    assert [hit["reference"] for hit in repeated] == [
+        f"run-one/alpha@{first_match}-{first_match + len('naïve café')}",
+        f"run-one/alpha@{second_match}-{second_match + len('naïve café')}",
+    ]
     assert data["summary"]["sources_without_text"] == [
         {"run_id": "run-one", "source_id": "metadata-only", "title": "Metadata only"}
     ]
 
     opening = data["hits"][0]
-    assert main(["search", "--run", str(run_one), "--open", opening["reference"]]) == 0
+    assert main(
+        [
+            "search",
+            "--run",
+            "run-one",
+            "--runs-dir",
+            str(tmp_path),
+            "--open",
+            opening["reference"],
+        ]
+    ) == 0
     opened = capsys.readouterr().out
     assert "Before the passage" in opened
     assert passage in opened

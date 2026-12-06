@@ -1,0 +1,38 @@
+{
+  "run_id": "transformer-paper-and-reference-page",
+  "question": "What paper introduced the Transformer architecture?",
+  "sources": [
+    {
+      "id": "vaswani-2017",
+      "type": "article",
+      "title": "Attention Is All You Need",
+      "authors": [
+        "Ashish Vaswani",
+        "Noam Shazeer",
+        "Niki Parmar",
+        "Jakob Uszkoreit",
+        "Llion Jones",
+        "Aidan N. Gomez",
+        "Łukasz Kaiser",
+        "Illia Polosukhin"
+      ],
+      "publication_date": "2017-06-12",
+      "access_date": "2025-04-02",
+      "url": "https://arxiv.org/abs/1706.03762",
+      "identifiers": {
+        "arxiv": "1706.03762",
+        "doi": "10.48550/arXiv.1706.03762"
+      }
+    },
+    {
+      "id": "openalex-works-docs",
+      "type": "webpage",
+      "title": "OpenAlex API: Works endpoint",
+      "accessed_at": "2025-04-03",
+      "url": "https://docs.openalex.org/api-entities/works"
+    },
+    {
+      "id": "uncatalogued-source"
+    }
+  ]
+}
