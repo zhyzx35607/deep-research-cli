@@ -33,8 +33,22 @@ from .synthesis import configured, synthesize
 from .topic_updates import compare_sources, create_topic, list_topics, load_topic, update_topic
 
 
+class _ChineseArgumentParser(argparse.ArgumentParser):
+    def format_help(self) -> str:
+        return (
+            super().format_help()
+            .replace("usage:", "用法：")
+            .replace("positional arguments:", "位置参数：")
+            .replace("optional arguments:", "选项：")
+            .replace("options:", "选项：")
+            .replace("show this help message and exit", "显示此帮助信息并退出")
+        )
+
+
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="deep-research", description="检索资料并撰写带来源引用的研究简报。")
+    parser = _ChineseArgumentParser(
+        prog="deep-research", description="检索资料并撰写带来源引用的研究简报。"
+    )
     commands = parser.add_subparsers(dest="command", required=True)
     research = commands.add_parser("research", help="从来源链接或维基百科研究问题")
     research.add_argument("topic", help="研究问题或主题")
@@ -94,7 +108,9 @@ def _parser() -> argparse.ArgumentParser:
     export = bibliography_actions.add_parser("export", help="导出来源引文")
     export.add_argument("run", type=Path, help="已保存的研究运行 JSON 文件")
     export.add_argument("--format", choices=("bibtex", "ris", "markdown"), required=True)
-    export.add_argument("--out", type=Path, required=True, help="输出文件路径")
+    export.add_argument(
+        "--out", type=Path, help="输出文件路径（省略时打印到标准输出）"
+    )
     export.add_argument("--overrides", type=Path, help="按来源 ID 设置元数据覆盖值的 JSON 文件")
 
     decision = commands.add_parser(
