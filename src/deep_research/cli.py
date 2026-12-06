@@ -6,6 +6,7 @@ import argparse
 import json
 import sys
 from collections.abc import Sequence
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -29,269 +30,292 @@ from .source_search import open_saved_match, resolve_run_paths, search_saved_run
 from .source_search.search import render_json as render_search_json
 from .source_search.search import render_markdown as render_search_markdown
 from .synthesis import configured, synthesize
+from .topic_updates import compare_sources, create_topic, list_topics, load_topic, update_topic
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="deep-research", description="Fetch sources and write a cited research briefing.")
+    parser = argparse.ArgumentParser(prog="deep-research", description="检索资料并撰写带来源引用的研究简报。")
     commands = parser.add_subparsers(dest="command", required=True)
-    research = commands.add_parser("research", help="research a question from source URLs or Wikipedia")
-    research.add_argument("topic", help="research question or topic")
-    research.add_argument("--source", action="append", default=[], metavar="URL", help="source URL (repeat for multiple sources); Wikipedia is searched when omitted")
-    research.add_argument("--out", default="briefing.md", help="briefing output path (default: briefing.md)")
-    research.add_argument("--format", choices=("markdown", "html"), help="output format (defaults from --out extension)")
-    research.add_argument("--bundle", help="source bundle JSON path (default: <out>.sources.json)")
+    research = commands.add_parser("research", help="从来源链接或维基百科研究问题")
+    research.add_argument("topic", help="研究问题或主题")
+    research.add_argument("--source", action="append", default=[], metavar="URL", help="来源链接（可重复指定）；省略时搜索维基百科")
+    research.add_argument("--out", default="briefing.md", help="简报输出路径（默认：briefing.md）")
+    research.add_argument("--format", choices=("markdown", "html"), help="输出格式（默认根据 --out 扩展名推断）")
+    research.add_argument("--bundle", help="来源集合 JSON 路径（默认：<out>.sources.json）")
+
+    topic = commands.add_parser("topic", help="创建、查看和更新持续追踪的研究主题")
+    topic_actions = topic.add_subparsers(dest="topic_action", required=True)
+    topic_create = topic_actions.add_parser("create", help="从已有研究或新检索创建追踪主题")
+    topic_create.add_argument("name", help="主题名称")
+    topic_create.add_argument("--run", type=Path, help="已有研究运行 JSON 文件")
+    topic_create.add_argument("--question", help="追踪问题（默认使用已有研究的问题）")
+    topic_create.add_argument("--source", action="append", default=[], metavar="URL", help="来源链接（可重复指定；省略时搜索维基百科）")
+    topic_create.add_argument("--since", help="来源日期起点，格式 YYYY-MM-DD")
+    topic_create.add_argument("--until", help="来源日期终点，格式 YYYY-MM-DD")
+    topic_create.add_argument("--dir", type=Path, default=Path(".deep-research/topics"), help="主题数据目录（默认：.deep-research/topics）")
+
+    topic_list = topic_actions.add_parser("list", help="列出已保存的追踪主题")
+    topic_list.add_argument("--dir", type=Path, default=Path(".deep-research/topics"), help="主题数据目录（默认：.deep-research/topics）")
+
+    topic_update = topic_actions.add_parser("update", help="检索主题进展并保存增量简报")
+    topic_update.add_argument("id", help="主题 ID，可通过 topic list 查看")
+    topic_update.add_argument("--question", help="调整追踪问题")
+    topic_update.add_argument("--source", action="append", default=[], metavar="URL", help="本次抓取的来源链接（可重复指定；省略时搜索维基百科）")
+    topic_update.add_argument("--since", help="来源日期起点，格式 YYYY-MM-DD")
+    topic_update.add_argument("--until", help="来源日期终点，格式 YYYY-MM-DD")
+    topic_update.add_argument("--dir", type=Path, default=Path(".deep-research/topics"), help="主题数据目录（默认：.deep-research/topics）")
+    topic_update.add_argument("--out", type=Path, help="简报 Markdown 路径（默认保存到主题目录）")
+    topic_update.add_argument("--limit", type=int, default=3, help="维基百科最多检索的文章数（默认：3）")
 
     compare = commands.add_parser(
         "compare",
-        help="compare claims across sources in a saved research run",
-        description="Build a cited claim matrix from a saved research-run JSON file.",
+        help="比较已保存研究中的来源观点",
+        description="根据已保存研究运行 JSON 文件生成带引用的观点矩阵。",
     )
-    compare.add_argument("run", type=Path, help="saved research-run JSON file")
+    compare.add_argument("run", type=Path, help="已保存的研究运行 JSON 文件")
     compare.add_argument(
         "--format",
         choices=("markdown", "md", "html"),
         default="markdown",
-        help="report format (default: markdown)",
+        help="报告格式（默认：markdown）",
     )
     compare.add_argument(
-        "--out", type=Path, help="write the report to this path (otherwise write it to stdout)"
+        "--out", type=Path, help="将报告写入此路径（否则输出到标准输出）"
     )
 
     bibliography = commands.add_parser(
-        "bibliography", help="preview and export citations from a saved research run"
+        "bibliography", help="预览并导出已保存研究的引文"
     )
     bibliography_actions = bibliography.add_subparsers(dest="bibliography_action", required=True)
-    preview = bibliography_actions.add_parser("preview", help="show available source metadata")
-    preview.add_argument("run", type=Path, help="saved research-run JSON file")
-    preview.add_argument("--overrides", type=Path, help="metadata overrides JSON keyed by source ID")
+    preview = bibliography_actions.add_parser("preview", help="查看可用的来源元数据")
+    preview.add_argument("run", type=Path, help="已保存的研究运行 JSON 文件")
+    preview.add_argument("--overrides", type=Path, help="按来源 ID 设置元数据覆盖值的 JSON 文件")
 
-    export = bibliography_actions.add_parser("export", help="export source citations")
-    export.add_argument("run", type=Path, help="saved research-run JSON file")
+    export = bibliography_actions.add_parser("export", help="导出来源引文")
+    export.add_argument("run", type=Path, help="已保存的研究运行 JSON 文件")
     export.add_argument("--format", choices=("bibtex", "ris", "markdown"), required=True)
-    export.add_argument("--out", type=Path, required=True, help="output file path")
-    export.add_argument("--overrides", type=Path, help="metadata overrides JSON keyed by source ID")
+    export.add_argument("--out", type=Path, required=True, help="输出文件路径")
+    export.add_argument("--overrides", type=Path, help="按来源 ID 设置元数据覆盖值的 JSON 文件")
 
     decision = commands.add_parser(
         "decision",
-        help="build an editable decision board from a saved research run",
-        description="Create a local scorecard with weighted criteria and linked research evidence.",
+        help="根据已保存研究创建可编辑决策看板",
+        description="创建包含加权标准和研究证据链接的本地评分表。",
     )
-    decision.add_argument("run", type=Path, help="saved research-run JSON file")
+    decision.add_argument("run", type=Path, help="已保存的研究运行 JSON 文件")
     decision.add_argument(
-        "--criteria", type=Path, required=True, help="decision criteria JSON file"
+        "--criteria", type=Path, required=True, help="决策标准 JSON 文件"
     )
     decision.add_argument(
         "--out",
         type=Path,
         default=Path("decision-board.html"),
-        help="HTML board path (default: decision-board.html)",
+        help="HTML 看板路径（默认：decision-board.html）",
     )
     decision.add_argument(
-        "--edits", type=Path, help="previously downloaded decision edits JSON to restore"
+        "--edits", type=Path, help="用于恢复先前下载的决策编辑 JSON 文件"
     )
 
     matrix = commands.add_parser(
         "decision-matrix",
-        help="compare named options against criteria using cited saved-run evidence",
+        help="根据带引用的已保存研究证据对比命名选项",
     )
     matrix_actions = matrix.add_subparsers(dest="decision_matrix_action", required=True)
     matrix_create = matrix_actions.add_parser(
-        "create", help="create an editable cited decision matrix from a saved run"
+        "create", help="根据已保存研究创建可编辑的引用决策矩阵"
     )
-    matrix_create.add_argument("run", type=Path, help="saved research-run JSON file")
+    matrix_create.add_argument("run", type=Path, help="已保存的研究运行 JSON 文件")
     matrix_create.add_argument(
-        "--criteria", type=Path, required=True, help="JSON file containing a criteria array"
+        "--criteria", type=Path, required=True, help="包含标准数组的 JSON 文件"
     )
     matrix_create.add_argument(
         "--option",
         action="append",
         required=True,
         metavar="NAME",
-        help="option to compare (repeat for each option)",
+        help="要比较的选项（每个选项重复指定）",
     )
     matrix_create.add_argument(
-        "--matrix", type=Path, help="editable matrix JSON path (defaults beside the saved run)"
+        "--matrix", type=Path, help="可编辑矩阵 JSON 路径（默认与研究文件放在一起）"
     )
     matrix_create.add_argument(
-        "--markdown", type=Path, help="Markdown table path (defaults beside the matrix JSON)"
+        "--markdown", type=Path, help="Markdown 表格路径（默认与矩阵 JSON 放在一起）"
     )
     matrix_create.add_argument(
-        "--html", type=Path, help="HTML view path (defaults beside the matrix JSON)"
+        "--html", type=Path, help="HTML 视图路径（默认与矩阵 JSON 放在一起）"
     )
 
     matrix_render = matrix_actions.add_parser(
-        "render", help="render an edited matrix JSON file as Markdown and HTML"
+        "render", help="将已编辑的矩阵 JSON 文件渲染为 Markdown 和 HTML"
     )
-    matrix_render.add_argument("matrix", type=Path, help="editable matrix JSON file")
+    matrix_render.add_argument("matrix", type=Path, help="可编辑矩阵 JSON 文件")
     matrix_render.add_argument(
-        "--markdown", type=Path, help="Markdown output path (defaults beside the matrix JSON)"
+        "--markdown", type=Path, help="Markdown 输出路径（默认与矩阵 JSON 放在一起）"
     )
     matrix_render.add_argument(
-        "--html", type=Path, help="HTML output path (defaults beside the matrix JSON)"
+        "--html", type=Path, help="HTML 输出路径（默认与矩阵 JSON 放在一起）"
     )
 
     timeline = commands.add_parser(
         "timeline",
-        help="review and export a cited event timeline from a saved research run",
+        help="审阅并导出已保存研究中的引用事件时间线",
         description=(
-            "Create or resume an editable timeline review file. Edit that file, then run "
-            "the command again with --out to export Markdown or HTML."
+            "创建或继续编辑时间线审阅文件。编辑后再次运行此命令，并通过 --out 导出 Markdown 或 HTML。"
         ),
     )
     timeline.add_argument(
         "run_path",
         nargs="?",
         type=Path,
-        help="saved research-run JSON file, omitted when resuming a review",
+        help="已保存的研究运行 JSON 文件；继续审阅时可省略",
     )
     timeline.add_argument(
         "--review",
         dest="review_path",
         type=Path,
         required=True,
-        help="editable review JSON file to create or resume",
+        help="要创建或继续编辑的审阅 JSON 文件",
     )
     timeline.add_argument(
         "--model",
-        help="model name used for event extraction",
+        help="用于提取事件的模型名称",
     )
     timeline.add_argument(
         "--offline",
         action="store_true",
-        help="extract dated source sentences locally without a model API call",
+        help="在本地提取带日期的来源句子，不调用模型接口",
     )
     timeline.add_argument(
         "--out",
         "--output",
         dest="output_path",
         type=Path,
-        help="export the reviewed timeline to this HTML or Markdown file",
+        help="将审阅后的时间线导出到此 HTML 或 Markdown 文件",
     )
     timeline.add_argument(
         "--format",
         choices=("markdown", "html"),
-        help="export format, inferred from --out when omitted",
+        help="导出格式；省略时根据 --out 推断",
     )
 
     ask = commands.add_parser(
         "ask",
-        help="ask follow-up questions using only sources in a saved research run",
+        help="仅根据已保存研究中的来源回答后续问题",
         description=(
-            "Answer from saved source text without refreshing research. Omit --question to "
-            "start an interactive session."
+            "根据已保存的来源文本作答，不会重新检索。省略 --question 可进入交互模式。"
         ),
     )
-    ask.add_argument("run", type=Path, help="saved research-run JSON file")
-    ask.add_argument("--question", help="question to answer (omit for interactive mode)")
-    ask.add_argument("--resume", type=Path, help="resume a Markdown transcript for this saved run")
-    ask.add_argument("--export", type=Path, help="write the Markdown transcript to this path")
+    ask.add_argument("run", type=Path, help="已保存的研究运行 JSON 文件")
+    ask.add_argument("--question", help="要回答的问题（交互模式下可省略）")
+    ask.add_argument("--resume", type=Path, help="继续查看此研究运行对应的 Markdown 对话记录")
+    ask.add_argument("--export", type=Path, help="将 Markdown 对话记录写入此路径")
 
     local_import = commands.add_parser(
-        "import", help="import local documents into a saved source collection"
+        "import", help="将本地文档导入已保存的来源集合"
     )
-    local_import.add_argument("path", help="folder containing local documents")
-    local_import.add_argument("--name", required=True, help="saved collection name")
+    local_import.add_argument("path", help="包含本地文档的文件夹")
+    local_import.add_argument("--name", required=True, help="已保存集合的名称")
     local_import.add_argument(
-        "--recursive", action="store_true", help="discover supported files in subfolders"
+        "--recursive", action="store_true", help="同时查找子文件夹中的受支持文件"
     )
     local_import.add_argument(
-        "--output", type=Path, help="saved JSON path (default: <name>.json)"
+        "--output", type=Path, help="保存的 JSON 路径（默认：<name>.json）"
     )
 
     search = commands.add_parser(
-        "search", help="search source text saved in previous research runs"
+        "search", help="搜索以前研究任务中保存的来源文本"
     )
-    search.add_argument("query", nargs="?", help="phrase to find in saved source text")
+    search.add_argument("query", nargs="?", help="要在已保存来源文本中查找的词句")
     run_selection = search.add_mutually_exclusive_group()
-    run_selection.add_argument("--run", help="saved-run ID or JSON file path")
+    run_selection.add_argument("--run", help="已保存研究的 ID 或 JSON 文件路径")
     run_selection.add_argument(
-        "--all-runs", action="store_true", help="search every JSON run in --runs-dir"
+        "--all-runs", action="store_true", help="搜索 --runs-dir 中的所有 JSON 研究记录"
     )
     search.add_argument(
         "--runs-dir",
         type=Path,
         default=Path("runs"),
-        help="directory used to resolve run IDs and --all-runs (default: runs)",
+        help="用于查找研究 ID 和执行 --all-runs 的目录（默认：runs）",
     )
     search.add_argument(
         "--source",
         action="append",
         default=[],
         metavar="SOURCE_ID",
-        help="source ID filter, repeatable",
+        help="来源 ID 筛选条件，可重复指定",
     )
     search.add_argument(
         "--domain",
         action="append",
         default=[],
         metavar="DOMAIN",
-        help="domain filter, repeatable",
+        help="域名筛选条件，可重复指定",
     )
     search.add_argument(
         "--limit",
         type=int,
         default=50,
-        help="maximum ranked hits to display or export (default: 50)",
+        help="最多显示或导出的排序结果数（默认：50）",
     )
     search.add_argument(
-        "--format", choices=("markdown", "json"), default="markdown", help="output format"
+        "--format", choices=("markdown", "json"), default="markdown", help="输出格式"
     )
-    search.add_argument("--out", type=Path, help="write selected hits to this file")
+    search.add_argument("--out", type=Path, help="将筛选结果写入此文件")
     search.add_argument(
-        "--open", metavar="REFERENCE", help="open a full saved source at a search-hit reference"
+        "--open", metavar="REFERENCE", help="根据搜索命中引用打开完整的已保存来源"
     )
 
     claims = commands.add_parser(
-        "claims", help="compare a claim against sources in a saved research run"
+        "claims", help="对照已保存研究中的来源核查一项主张"
     )
-    claims.add_argument("saved_run", help="path to a saved research run JSON file")
-    claims.add_argument("--claim", help="claim to compare against the saved sources")
+    claims.add_argument("saved_run", help="已保存的研究运行 JSON 文件路径")
+    claims.add_argument("--claim", help="要与已保存来源进行对照的主张")
     claims.add_argument(
-        "--open", metavar="COMPARISON", help="open a saved comparison for offline review"
+        "--open", metavar="COMPARISON", help="打开已有对照结果以便离线审阅"
     )
-    claims.add_argument("--comparison", help="path for the reviewed comparison JSON file")
+    claims.add_argument("--comparison", help="审阅结果 JSON 文件路径")
     claims.add_argument(
         "--label",
         action="append",
         default=[],
         metavar="SOURCE_ID=LABEL",
-        help="correct a source label, repeatable",
+        help="修正来源标签，可重复指定",
     )
     claims.add_argument(
         "--note",
         action="append",
         default=[],
         metavar="SOURCE_ID=TEXT",
-        help="set a source note, repeatable",
+        help="设置来源备注，可重复指定",
     )
-    claims.add_argument("--export", metavar="MARKDOWN", help="export reviewed Markdown")
+    claims.add_argument("--export", metavar="MARKDOWN", help="导出审阅后的 Markdown")
 
     brief_export = commands.add_parser(
         "brief-export",
-        help="turn a saved research run into a cited Markdown or HTML brief",
+        help="将已保存的研究运行转换为带引用的 Markdown 或 HTML 简报",
     )
-    brief_export.add_argument("run", type=Path, help="saved research-run JSON file")
+    brief_export.add_argument("run", type=Path, help="已保存的研究运行 JSON 文件")
     brief_export.add_argument(
         "--format",
         choices=("markdown", "html"),
         default="markdown",
-        help="brief format (default: markdown)",
+        help="简报格式（默认：markdown）",
     )
     brief_export.add_argument(
         "--output",
         "--out",
         dest="output",
         type=Path,
-        help="write the brief to this path (otherwise write it to stdout)",
+        help="将简报写入此路径（否则输出到标准输出）",
     )
     brief_export.add_argument(
-        "--title", help="brief title (defaults to the saved research question)"
+        "--title", help="简报标题（默认使用已保存的研究问题）"
     )
     brief_export.add_argument(
         "--section",
         action="append",
         choices=("question", "findings", "caveats", "sources"),
-        help="include a brief section (repeatable; defaults to all sections)",
+        help="要包含的简报栏目，可重复指定（默认包含全部栏目）",
     )
     brief_export.add_argument(
         "--source",
@@ -299,7 +323,7 @@ def _parser() -> argparse.ArgumentParser:
         dest="source_ids",
         action="append",
         metavar="ID",
-        help="include only this saved source (repeatable; defaults to all sources)",
+        help="仅包含此已保存来源，可重复指定（默认包含全部来源）",
     )
     return parser
 
@@ -498,6 +522,204 @@ def _research(args: argparse.Namespace) -> int:
     return 0
 
 
+def _topic_sources(question: str, urls: list[str], limit: int) -> list[dict[str, Any]]:
+    sources = [fetch_source(url) for url in urls] if urls else search_wikipedia(question, limit=limit)
+    return sources
+
+
+def _within_source_dates(
+    sources: list[dict[str, Any]], since: str | None, until: str | None
+) -> list[dict[str, Any]]:
+    """Filter only publisher-dated sources; keep undated results visible."""
+    start = date.fromisoformat(since) if since else None
+    end = date.fromisoformat(until) if until else None
+    if start and end and start > end:
+        raise ValueError("--since 不能晚于 --until")
+    selected = []
+    for source in sources:
+        published = source.get("source_date") or source.get("publication_date") or source.get("date")
+        if published:
+            try:
+                published_day = date.fromisoformat(str(published)[:10])
+            except ValueError:
+                # Keep a publisher-provided date whose format is not ISO; do not guess its meaning.
+                selected.append(source)
+                continue
+            if start and published_day < start:
+                continue
+            if end and published_day > end:
+                continue
+        selected.append(source)
+    return selected
+
+
+def _topic_create(args: argparse.Namespace) -> int:
+    if args.run and args.source:
+        raise ValueError("--run 不能与 --source 同时使用")
+    if args.run:
+        try:
+            run = json.loads(args.run.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as error:
+            raise ValueError(f"研究来源文件不是有效的 JSON：{args.run}") from error
+        if not isinstance(run, dict) or not isinstance(run.get("sources"), list):
+            raise ValueError("研究来源文件必须包含 sources 列表")
+        if not all(isinstance(source, dict) for source in run["sources"]):
+            raise ValueError("研究来源列表的每一项都必须是对象")
+        question = str(args.question or run.get("topic") or run.get("question") or "").strip()
+        if not question:
+            raise ValueError("已有研究文件不含研究问题，请通过 --question 指定")
+        sources = run["sources"]
+        run_id = str(run.get("run_id") or args.run.stem)
+    else:
+        question = (args.question or args.name).strip()
+        sources = _topic_sources(question, args.source, 3)
+        run_id = None
+    sources = _within_source_dates(sources, args.since, args.until)
+    topic = create_topic(
+        args.dir,
+        args.name,
+        question,
+        sources,
+        since=args.since,
+        until=args.until,
+        run_id=run_id,
+    )
+    print(f"已创建追踪主题：{topic['name']}（ID：{topic['id']}）")
+    print(f"追踪问题：{topic['question']}")
+    print(f"已保存 {len(topic['sources'])} 个基准来源：{args.dir / (topic['id'] + '.json')}")
+    return 0
+
+
+def _topic_list(args: argparse.Namespace) -> int:
+    topics = list_topics(args.dir)
+    if not topics:
+        print("尚无追踪主题。使用 `deep-research topic create` 创建主题。")
+        return 0
+    for topic in topics:
+        print(
+            f"{topic['id']}\t{topic['name']}\t{len(topic['sources'])} 个来源\t"
+            f"上次检查：{topic.get('last_checked_at') or '尚未检查'}"
+        )
+    return 0
+
+
+def _topic_brief_markdown(
+    topic: dict[str, Any],
+    update: dict[str, Any],
+    previous_checked: str | None,
+    new_sources: list[dict[str, Any]],
+    duplicate_count: int,
+    findings: str,
+    watch: str,
+) -> str:
+    lines = [
+        f"# 研究主题更新：{topic['name']}",
+        "",
+        f"- 追踪问题：{topic['question']}",
+        f"- 上次检查时间：{previous_checked or '尚无历史检查记录'}",
+        f"- 本次检查时间：{update['checked_at']}",
+        f"- 来源日期范围：{topic.get('since') or '未限制'} 至 {topic.get('until') or '未限制'}",
+        "",
+        "## 新增来源",
+        "",
+    ]
+    if not new_sources:
+        lines.extend(["本次没有发现新增来源。", ""])
+    else:
+        for index, source in enumerate(new_sources, 1):
+            source_date = source.get("source_date") or source.get("publication_date") or "未标注"
+            lines.extend(
+                [
+                    f"### [{index}] {source['title']}",
+                    "",
+                    f"- 来源日期：{source_date}",
+                    f"- 原文链接：[{source['url']}]({source['url']})",
+                ]
+            )
+            quote = (source.get("quote") or source.get("text") or "").strip()
+            if quote:
+                lines.extend(["", f"> {quote[:700]}" + ("…" if len(quote) > 700 else "")])
+            lines.append("")
+    lines.extend(["## 相关发现", ""])
+    if findings.strip():
+        lines.extend([findings.strip(), ""])
+    elif new_sources:
+        lines.extend(["模型未生成分析；请结合上述来源原文核对进展。", ""])
+    else:
+        lines.extend(["没有新增来源，本次没有可供分析的新发现。", ""])
+    lines.extend(["## 待继续关注", "", watch.strip() or "后续更新时继续检查该问题及来源是否出现新进展。", ""])
+    lines.extend(["## 检索记录", "", f"本次检索中有 {duplicate_count} 个来源已在主题记录中，未重复计为新增。", ""])
+    return "\n".join(lines)
+
+
+def _topic_update(args: argparse.Namespace) -> int:
+    topic = load_topic(args.dir, args.id)
+    question = args.question.strip() if args.question else topic["question"]
+    since = args.since if args.since is not None else topic.get("since")
+    until = args.until if args.until is not None else topic.get("until")
+    sources = _within_source_dates(_topic_sources(question, args.source, args.limit), since, until)
+    previous_checked = topic.get("last_checked_at")
+    # Keep a stable topic ID in each generated report for easy navigation.
+    output_path = args.out or (args.dir / f"{args.id}.最新更新.md")
+    comparison = compare_sources(topic, sources)
+    new_sources = comparison["new_sources"]
+    findings = ""
+    watch = ""
+    if new_sources:
+        if configured():
+            prompt = (
+                f"{question}\n\n请根据本次新增来源撰写简短分析，按‘相关发现’和‘待继续关注’两个小节输出。"
+                "只使用提供的来源，为事实标注 [n] 引用；未能确认的内容说明不确定性。"
+            )
+            analysis = synthesize(prompt, new_sources)
+            marker = analysis.find("待继续关注")
+            if marker >= 0:
+                findings = analysis[:marker].strip().removeprefix("## 相关发现").strip(" ：:\n#*")
+                watch = analysis[marker + len("待继续关注") :].strip(" ：:\n#*")
+            else:
+                findings = analysis
+                watch = "继续检查上述来源所述变化是否持续，并在下一次更新中核对后续证据。"
+        else:
+            findings = "本次新增来源的可核查摘录：\n\n" + "\n\n".join(
+                f"- {source['title']}：“{(source.get('quote') or source.get('text') or '')[:350]}”"
+                for source in new_sources
+            )
+            watch = "尚未配置模型服务；可阅读来源原文并在下次更新中继续核对相关变化。"
+    result = update_topic(
+        args.dir,
+        args.id,
+        sources,
+        since=args.since,
+        until=args.until,
+        question=args.question,
+        findings=findings,
+        watch=watch,
+        briefing_path=str(output_path),
+    )
+    rendered = _topic_brief_markdown(
+        result["topic"],
+        result["update"],
+        previous_checked,
+        new_sources,
+        len(comparison["duplicate_sources"]),
+        findings,
+        watch,
+    )
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_text(rendered, encoding="utf-8")
+    print(f"本次发现 {len(new_sources)} 个新增来源，{len(result['duplicate_sources'])} 个已有来源未重复计入。")
+    print(f"已保存更新简报：{output_path}")
+    return 0
+
+
+def _topic(args: argparse.Namespace) -> int:
+    if args.topic_action == "create":
+        return _topic_create(args)
+    if args.topic_action == "list":
+        return _topic_list(args)
+    return _topic_update(args)
+
+
 def _compare(args: argparse.Namespace) -> int:
     run_data = json.loads(args.run.read_text(encoding="utf-8"))
     matrix = compare_run(run_data)
@@ -654,6 +876,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         if args.command == "research":
             return _research(args)
+        if args.command == "topic":
+            return _topic(args)
         if args.command == "compare":
             return _compare(args)
         if args.command == "bibliography":

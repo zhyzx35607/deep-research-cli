@@ -1,77 +1,90 @@
 # deep-research-cli
 
-Compare a claim with the sources already stored in a research run. Claim comparison reads saved source text and does not refresh the research.
+一个面向命令行的资料研究工具：抓取公开来源、生成带引用的研究简报，并可搜索和复核已保存的研究材料。研究主题可以保存为追踪条目；之后只检查新增来源，并生成增量简报。
 
-## Install
+## 功能亮点
+
+- 从 Wikipedia 搜索资料，或直接抓取指定网页并保存来源原文。
+- 生成带来源链接和引用的 Markdown/HTML 研究简报。
+- 保存主题的问题、检索时间范围、来源和上次检查时间；手动执行更新时比较来源并突出新增来源。
+- 对已保存的研究运行进行全文搜索、引用核对、事件时间线、文献导出、决策矩阵和后续问答。
+- 所有资料和简报保存在本地；主题更新由用户手动触发，不会建立后台定时任务。
+
+## 安装与一键运行
+
+需要 Python 3.10 或更高版本。
 
 ```sh
 python -m pip install -e .
+deep-research research "海上风电技术进展" --out 海上风电简报.md
 ```
 
-The provider uses an OpenAI-compatible chat-completions endpoint. Set `OPENAI_API_KEY` and, when needed, `OPENAI_BASE_URL`. `OPENAI_MODEL` is optional and defaults to `gpt-6-luna`.
-
-## Compare a claim
-
-Saved runs are JSON objects with a `sources` array. Claim comparison expects string fields for `id`, `title`, `url`, and `text`. Search also accepts sources with metadata but no saved text and reports them separately. See [the example saved run](examples/claim_comparison/run.json).
+默认从 Wikipedia 检索。也可以指定一个或多个网页：
 
 ```sh
-deep-research claims path/to/run.json --claim "Do minimum-wage increases reduce employment?"
+deep-research research "热泵市场动态" \
+  --source https://example.org/report.html \
+  --out 热泵简报.md
 ```
 
-The command prints each source assessment and its exact excerpts with line references. It saves the comparison as `run.claims.json` beside the saved run by default. Source assessments use four labels:
-
-- `supports` when quoted material supports the claim.
-- `disputes` when quoted material conflicts with the claim.
-- `mixed` when cited passages support and dispute the claim.
-- `not-addressed` when the source does not address the claim. Absence of evidence does not count as disagreement.
-
-## Review and export
-
-Reopen the comparison using the same saved run so each character reference can be checked against its source text. Review works offline and does not call the provider.
+配置 OpenAI 兼容服务后，研究简报会调用模型综合来源；未配置时仍会生成包含原文摘录和链接的资料摘要。
 
 ```sh
-deep-research claims path/to/run.json --open path/to/run.claims.json \
-  --label source-id=disputes --note 'source-id=Scope caveat reviewed' \
-  --comparison path/to/reviewed.json --export path/to/reviewed.md
+export OPENAI_API_KEY="你的密钥"
+export OPENAI_BASE_URL="https://api.openai.com/v1"  # 可选
+export OPENAI_MODEL="gpt-4o-mini"                  # 可选
 ```
 
-Repeat `--label` or `--note` to review multiple sources. The JSON comparison preserves exact quotes and character/line references. Character offsets are zero-based, with the end offset excluded. The Markdown export includes source titles, links, labels, notes, passages, and references.
+## 持续追踪研究主题
 
-## Example sources
-
-The openly available Card–Krueger and Neumark–Wascher abstracts report opposing findings on minimum-wage employment effects. The example README records citations and the differences in study populations and design. Run the comparison with the claim shown in the example README.
-
-## Search saved source text
-
-Search prior research material offline with phrase matching, source/domain filters, and Markdown or JSON export. See the [complete offline search example](examples/source_search/README.md) for two original saved runs, including a source without saved text.
-
-## Export a cited brief
-
-Turn a saved research run into a shareable Markdown or standalone HTML brief without fetching sources again:
+把已有研究运行保存为主题，或直接创建一个问题。主题默认保存在 `.deep-research/topics/`，每次更新都会记录检查时间、来源日期和原文链接，并在 Markdown 简报中列出新增来源、相关发现及待继续关注事项。
 
 ```sh
-deep-research brief-export examples/brief_export/run.json --format html --output research-brief.html
+# 从已有研究运行创建主题
+deep-research topic create heat-pumps --run 热泵简报.md.sources.json
+
+# 或从问题开始追踪；不传 --source 时使用内置 Wikipedia 检索
+deep-research topic create heat-pumps --question "热泵技术与市场的新增进展"
+
+# 列出本地主题并手动检查更新
+deep-research topic list
+deep-research topic update heat-pumps --since 2026-01-01 --until 2026-12-06
 ```
 
-Use `--title` to set the heading, repeat `--section` with `question`, `findings`, `caveats`, or `sources` to select sections, and repeat `--source SOURCE_ID` to limit the cited excerpts. The source appendix is always included so inline citations resolve in the exported file.
+更新时可调整追踪问题、检索起止日期，或提供明确的来源网址。日期范围按来源公开标注的发布日期筛选；未标注日期的来源仍会保留，并在简报中标明。命令会把已见过的来源识别为重复项；没有新来源时也会在简报中明确说明。它不会自动定时运行。
 
-## Review an event timeline
-
-Turn a saved research run into dated events with supporting quotations. The review file keeps event dates separate from source publication dates and can be corrected before export, without fetching sources again. See the [timeline example](examples/event_timeline/README.md).
+可以用随仓库提供的原创资料站快速体验主题追踪：
 
 ```sh
-deep-research timeline examples/event_timeline/saved-run.json --review timeline-review.json
+python examples/topic_updates/site.py --port 8765
+deep-research topic create 示例主题 --question "本地资料站的技术进展" \
+  --source http://localhost:8765/articles/edge-cache-2026-01.html
+# 将另一篇 HTML 文章放入 examples/topic_updates/articles/ 后再更新
+deep-research topic update 示例主题 \
+  --source http://localhost:8765/articles/edge-cache-2026-01.html \
+  --source http://localhost:8765/articles/new-article.html
 ```
 
-Edit the review JSON, then export the corrected timeline as Markdown or standalone HTML:
+## 其他常用命令
 
 ```sh
-deep-research timeline --review timeline-review.json --out timeline.html --format html
+# 搜索以前保存的来源文本
+deep-research search "储能成本" --run runs/energy.json
+
+# 将研究运行导出为可分享的简报
+deep-research brief-export runs/energy.json --format html --out energy.html
+
+# 从保存的研究运行生成事件时间线
+deep-research timeline runs/energy.json --review timeline-review.json
 ```
 
-## Development checks
+运行 `deep-research --help` 或 `deep-research topic --help` 查看命令帮助。更完整的离线搜索示例见 [examples/source_search](examples/source_search/README.md)，时间线示例见 [examples/event_timeline](examples/event_timeline/README.md)。
+
+## 开发检查
 
 ```sh
+python -m pip install -e ".[dev]"
 ruff check .
 python -m pytest -q
+python scripts/smoke_topic_updates.py
 ```
