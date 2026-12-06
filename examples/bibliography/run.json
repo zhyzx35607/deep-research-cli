@@ -17,6 +17,7 @@
         "Illia Polosukhin"
       ],
       "publication_date": "2017-06-12",
+      "access_date": "2025-04-02",
       "url": "https://arxiv.org/abs/1706.03762",
       "identifiers": {
         "arxiv": "1706.03762",
@@ -27,7 +28,11 @@
       "id": "openalex-works-docs",
       "type": "webpage",
       "title": "OpenAlex API: Works endpoint",
+      "accessed_at": "2025-04-03",
       "url": "https://docs.openalex.org/api-entities/works"
+    },
+    {
+      "id": "uncatalogued-source"
     }
   ]
 }

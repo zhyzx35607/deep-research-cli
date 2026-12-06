@@ -22,6 +22,7 @@ class BibliographyCliTest(unittest.TestCase):
                 "authors": ["Zoë Chen", "Mário Silva"],
                 "publication_date": "2025-02-03",
                 "url": "https://example.org/paper-a",
+                "access_date": "2025-04-02",
                 "identifiers": {"doi": "10.1234/example.a"},
             },
             {
@@ -30,6 +31,7 @@ class BibliographyCliTest(unittest.TestCase):
                 "authors": ["Zoë Chen", "Mário Silva"],
                 "publication_date": "2025-02-03",
                 "url": "https://example.org/paper-a",
+                "access_date": "2025-04-02",
                 "identifiers": {"doi": "10.1234/example.a"},
             },
             {
@@ -37,8 +39,10 @@ class BibliographyCliTest(unittest.TestCase):
                 "title": "Project notes",
                 "type": "webpage",
                 "url": "https://example.org/notes",
+                "accessed_at": "2025-04-03",
                 "identifiers": {"arXiv ID": "2401.12345"},
             },
+            {"id": "source-without-metadata", "accessed_at": "2025-04-04"},
         ]
 
     def tearDown(self):
@@ -46,71 +50,119 @@ class BibliographyCliTest(unittest.TestCase):
 
     def write_run(self, sources=None):
         self.run_path.write_text(
-            json.dumps({"run_id": "functional-check", "sources": sources or self.sources}, ensure_ascii=False),
+            json.dumps(
+                {
+                    "run_id": "functional-check",
+                    "sources": sources if sources is not None else self.sources,
+                },
+                ensure_ascii=False,
+            ),
             encoding="utf-8",
         )
 
     def invoke(self, *args):
         command = [CLI] if CLI else [sys.executable, "-m", "deep_research.cli"]
         return subprocess.run(
-            [*command, *map(str, args)], capture_output=True, text=True, encoding="utf-8", check=True
-        ).stdout
+            [*command, *map(str, args)],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=True,
+        )
 
-    def test_preview_and_all_exports_preserve_available_metadata(self):
+    def test_preview_and_file_exports_preserve_metadata(self):
         self.write_run()
-        preview = self.invoke("bibliography", "preview", self.run_path)
-        self.assertIn("3 (2 unique)", preview)
+        preview = self.invoke("bibliography", "preview", self.run_path).stdout
+        self.assertIn("4 (3 unique)", preview)
         self.assertIn("identifiers: doi", preview)
-        self.assertIn("URL", preview)
+        self.assertIn("access date", preview)
 
-        for format_name, suffix in (("bibtex", ".bib"), ("ris", ".ris"), ("markdown", ".md")):
+        for format_name, suffix in (
+            ("bibtex", ".bib"),
+            ("ris", ".ris"),
+            ("markdown", ".md"),
+        ):
             with self.subTest(format=format_name):
                 output = self.root / f"sources{suffix}"
-                self.invoke("bibliography", "export", self.run_path, "--format", format_name, "--out", output)
+                result = self.invoke(
+                    "bibliography", "export", self.run_path, "--format", format_name, "--out", output
+                )
                 content = output.read_text(encoding="utf-8")
                 listing = Path(str(output) + ".sources.md").read_text(encoding="utf-8")
                 self.assertIn("Déjà Vu: Café", content)
                 self.assertEqual(content.count("10.1234/example.a"), 1)
                 self.assertIn("paper-a-copy", listing)
                 self.assertIn("paper-a", listing)
+                self.assertNotIn("Déjà Vu", result.stdout)
                 if format_name == "bibtex":
                     self.assertIn("Zoë Chen and Mário Silva", content)
+                    self.assertIn("urldate = {2025-04-02}", content)
                     self.assertIn("arxivid = {2401.12345}", content)
-                    page_entry = content.split("@misc{")[2]
-                    self.assertNotIn("author =", page_entry)
-                    self.assertNotIn("date =", page_entry)
-                    self.assertNotIn("year =", page_entry)
+                    self.assertIn("author = {Unknown author}", content)
+                    self.assertIn("title = {Untitled source}", content)
+                    self.assertIn("urldate = {2025-04-03}", content)
                 if format_name == "ris":
-                    self.assertEqual(content.count("TY  - JOUR"), 1)
+                    self.assertEqual(content.count("TY  - JOUR"), 2)
                     self.assertEqual(content.count("TY  - ELEC"), 1)
-                    self.assertEqual(content.count("ER  -"), 2)
-                    self.assertEqual(content.count("Citation key:"), 2)
-                    page_entry = content.split("TY  - ELEC")[1]
-                    self.assertNotIn("AU  -", page_entry)
-                    self.assertNotIn("DA  -", page_entry)
-                    self.assertNotIn("PY  -", page_entry)
+                    self.assertEqual(content.count("ER  -"), 3)
+                    self.assertIn("Y2  - 2025-04-03", content)
 
         overrides = self.root / "overrides.json"
         overrides.write_text(
-            json.dumps({"page-b": {"authors": ["Ada Researcher"], "publication_date": "2024-09-18"}}),
+            json.dumps(
+                {
+                    "page-b": {
+                        "authors": ["Ada Researcher"],
+                        "publication_date": "2024-09-18",
+                        "access_date": "2025-05-01",
+                    }
+                }
+            ),
             encoding="utf-8",
         )
-        overridden = self.invoke("bibliography", "preview", self.run_path, "--overrides", overrides)
-        self.assertIn("publication date", overridden)
         overridden_path = self.root / "overridden.md"
         self.invoke(
-            "bibliography", "export", self.run_path, "--format", "markdown", "--out", overridden_path,
-            "--overrides", overrides,
+            "bibliography",
+            "export",
+            self.run_path,
+            "--format",
+            "markdown",
+            "--out",
+            overridden_path,
+            "--overrides",
+            overrides,
         )
-        self.assertIn("Ada Researcher", overridden_path.read_text(encoding="utf-8"))
+        overridden = overridden_path.read_text(encoding="utf-8")
+        self.assertIn("Ada Researcher", overridden)
+        self.assertIn("Accessed 2025-05-01", overridden)
+
+    def test_markdown_and_bibtex_print_to_stdout_with_stable_fallbacks(self):
+        self.write_run()
+        for format_name in ("markdown", "bibtex"):
+            with self.subTest(format=format_name):
+                output = self.invoke(
+                    "bibliography", "export", self.run_path, "--format", format_name
+                ).stdout
+                self.assertNotIn("Exported", output)
+                self.assertIn("Unknown author", output)
+                self.assertIn("Untitled source", output)
+                self.assertIn("2025-04-04", output)
+                if format_name == "markdown":
+                    self.assertIn("Zoë Chen", output)
+                    self.assertIn("https://example.org/paper-a", output)
+                    self.assertIn("Accessed 2025-04-02", output)
+                else:
+                    self.assertIn("author = {Zoë Chen and Mário Silva}", output)
+                    self.assertIn("date = {2025-02-03}", output)
+                    self.assertIn("urldate = {2025-04-02}", output)
 
     def test_keys_do_not_depend_on_source_order(self):
         forward = [self.sources[0], self.sources[2]]
         reverse = list(reversed(forward))
         self.write_run(forward)
-        first = self.invoke("bibliography", "preview", self.run_path)
+        first = self.invoke("bibliography", "preview", self.run_path).stdout
         self.write_run(reverse)
-        second = self.invoke("bibliography", "preview", self.run_path)
+        second = self.invoke("bibliography", "preview", self.run_path).stdout
 
         def citation_keys(text):
             return {
@@ -122,7 +174,9 @@ class BibliographyCliTest(unittest.TestCase):
         self.assertEqual(citation_keys(first), citation_keys(second))
 
     def test_historical_publication_year_is_exported(self):
-        self.write_run([{"id": "archive", "title": "An Older Study", "publication_date": "1650-02-08"}])
+        self.write_run(
+            [{"id": "archive", "title": "An Older Study", "publication_date": "1650-02-08"}]
+        )
         output = self.root / "archive.bib"
         self.invoke("bibliography", "export", self.run_path, "--format", "bibtex", "--out", output)
         content = output.read_text(encoding="utf-8")

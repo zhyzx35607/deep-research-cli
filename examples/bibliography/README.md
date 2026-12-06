@@ -1,16 +1,26 @@
 # Export a saved run's sources
 
-This saved run contains a scholarly article with authors, date, DOI, and arXiv ID, plus a documentation page whose author and date are unknown. The preview reports available metadata; exports leave those unknown page fields absent.
+The example contains a scholarly article, a documentation page with no author or publication date, and an uncatalogued source with no metadata. Missing authors and titles use stable `Unknown author` and `Untitled source` labels. Missing dates are omitted.
 
-After installing the package with `python -m pip install -e .`, run:
+Install the CLI from the repository root:
+
+```sh
+python3 -m pip install -e .
+```
+
+Preview the available metadata, then print either bibliography format to standard output:
 
 ```sh
 deep-research bibliography preview examples/bibliography/run.json
-deep-research bibliography export examples/bibliography/run.json --format bibtex --out sources.bib
-deep-research bibliography export examples/bibliography/run.json --format ris --out sources.ris
-deep-research bibliography export examples/bibliography/run.json --format markdown --out sources.md
+deep-research bibliography export examples/bibliography/run.json --format markdown
+deep-research bibliography export examples/bibliography/run.json --format bibtex
 ```
 
-Each export also writes a companion `sources.<extension>.sources.md` file mapping citation keys to source IDs, titles, and URLs or identifiers. For example, `sources.ris.sources.md` accompanies `sources.ris`.
+Use `--out` to write a format to a chosen path:
 
-To add metadata without rerunning research, create an overrides JSON file with verified values, then pass it to either command with `--overrides path/to/overrides.json`. Override entries are keyed by saved source ID and may supply a title, authors, publication date, URL, or identifiers; unknown author and date values remain absent unless you provide them.
+```sh
+deep-research bibliography export examples/bibliography/run.json --format markdown --out sources.md
+deep-research bibliography export examples/bibliography/run.json --format bibtex --out sources.bib
+```
+
+File exports also write a Markdown mapping from citation keys to source IDs. Use `--overrides metadata.json` to add verified titles, authors, publication or access dates, URLs, and identifiers without rerunning research. The existing RIS export remains available with `--format ris`.
