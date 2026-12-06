@@ -109,7 +109,7 @@ def _parser() -> argparse.ArgumentParser:
     export.add_argument("run", type=Path, help="已保存的研究运行 JSON 文件")
     export.add_argument("--format", choices=("bibtex", "ris", "markdown"), required=True)
     export.add_argument(
-        "--out", type=Path, help="输出文件路径（省略时打印到标准输出）"
+        "--out", type=Path, help="输出文件路径（省略时输出到标准输出）"
     )
     export.add_argument("--overrides", type=Path, help="按来源 ID 设置元数据覆盖值的 JSON 文件")
 
