@@ -8,6 +8,7 @@
 - 生成带来源链接和引用的 Markdown/HTML 研究简报。
 - 保存主题的问题、检索时间范围、来源和上次检查时间；手动执行更新时比较来源并突出新增来源。
 - 对已保存的研究运行进行全文搜索、引用核对、事件时间线、文献导出、决策矩阵和后续问答。
+- 输入 3–8 个候选方案及其资料网址和比较项，生成逐格附原文摘录与来源链接的可编辑选型表；确认事实后填写权重和评分，单独导出排序报告。
 - 所有资料和简报保存在本地；主题更新由用户手动触发，不会建立后台定时任务。
 
 ## 安装与一键运行
@@ -76,6 +77,29 @@ deep-research brief-export runs/energy.json --format html --out energy.html
 
 # 从保存的研究运行生成事件时间线
 deep-research timeline runs/energy.json --review timeline-review.json
+```
+
+## 带来源的候选方案选型表
+
+先在 JSON 输入文件中列出 3–8 个候选方案、各自的资料网址和比较项。`examples/decision_tables/input.json` 是可直接修改的完整示例。每个比较项可以是名称字符串，也可以是带 `name` 和可选 `description` 的对象。
+
+配置 OpenAI 兼容模型服务后，执行抓取和逐项核对。命令只抓取输入文件里指定的网址，不会自行扩展候选或持续追踪资料；模型生成的摘录会与抓取文本逐字核对。找不到支持内容的单元格会标为“未找到”。
+
+```sh
+deep-research compare-options examples/decision_tables/input.json \
+  --out 三种数据库选型.json
+```
+
+生成的 JSON 是可编辑的决策文件：先核对或修正事实，再为每个候选方案和比较项填写 1–5 分，并在比较项中填写权重（非负数）。默认权重为 0、评分为空，因此事实整理不会自动替用户评分。完成后单独导出决策报告：
+
+```sh
+deep-research export-decision 三种数据库选型.json --out 三种数据库选型.md
+```
+
+报告会分别呈现来源事实、用户填写的权重和评分，并按已填写的权重计算排序及说明计算方式。未评分的项目和权重为 0 的项目不会参与加权平均。真实抓取、模型核对和导出流程可用以下精简冒烟脚本验证；模型凭据未配置时，脚本会明确报告模型验收未完成：
+
+```sh
+python scripts/smoke_decision_tables.py
 ```
 
 运行 `deep-research --help` 或 `deep-research topic --help` 查看命令帮助。更完整的离线搜索示例见 [examples/source_search](examples/source_search/README.md)，时间线示例见 [examples/event_timeline](examples/event_timeline/README.md)。
