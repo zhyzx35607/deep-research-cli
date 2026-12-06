@@ -1,4 +1,4 @@
-# deep-research-cli
+# deep-research-cli：命令行深度研究工具
 
 一个面向命令行的资料研究工具：抓取公开来源、生成带引用的研究简报，并可搜索和复核已保存的研究材料。研究主题可以保存为追踪条目；之后只检查新增来源，并生成增量简报。
 
@@ -65,6 +65,25 @@ deep-research topic update 示例主题 \
   --source http://localhost:8765/articles/edge-cache-2026-01.html \
   --source http://localhost:8765/articles/new-article.html
 ```
+
+## 从 BibTeX 生成可核对的文献综述
+
+将 Zotero 等工具导出的 BibTeX 文件交给 `literature-review`，先查看每条文献目前可读的摘要或本地附件，再围绕明确问题生成主题分组、共识、分歧和待补资料清单。综述中的稳定引文键可回到原始条目。只有题录的条目会提示缺少可供分析的内容，不会被当作已阅读全文。命令只读取 BibTeX 的摘要字段和通过 `--attachment KEY=PATH` 明确提供的本地文本，不会下载全文。
+
+```sh
+# 查看题录、摘要、附件和缺失内容
+deep-research literature-review preview examples/literature_review/library.bib \
+  --attachment liu2024shadeexposure=examples/literature_review/attachments/liu2024shadeexposure.txt
+
+# 使用已配置的模型生成综述，并导出本次选中的 BibTeX 条目
+deep-research literature-review create examples/literature_review/library.bib \
+  --question "城市街区增加树荫能否降低夏季居民热暴露？" \
+  --attachment liu2024shadeexposure=examples/literature_review/attachments/liu2024shadeexposure.txt \
+  --out 夏季树荫文献综述.md \
+  --bibtex-out 夏季树荫选中文献.bib
+```
+
+示例目录包含原创的模拟题录和本地文本附件，仅用于演示，不代表真实发表的研究。预览无需模型凭据；生成综述需要 `OPENAI_API_KEY`，`OPENAI_BASE_URL` 和 `OPENAI_MODEL` 可继续使用现有默认值或按需设置。模型仅依据实际读取的附件文本，不推断文件之外的内容。详见 [examples/literature_review](examples/literature_review/README.md)。
 
 ## 其他常用命令
 
