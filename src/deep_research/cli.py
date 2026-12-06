@@ -739,9 +739,15 @@ def _bibliography(args: argparse.Namespace) -> int:
     if args.bibliography_action == "preview":
         print(preview_run(args.run, args.overrides))
         return 0
-    companion = export_run(args.run, args.format, args.out, args.overrides)
+    result = export_run(args.run, args.format, args.out, args.overrides)
+    if args.out is None:
+        sys.stdout.write(result)
+        if result and not result.endswith("\n"):
+            sys.stdout.write("\n")
+        return 0
+
     print(f"Exported {args.format} to {args.out}")
-    print(f"Citation key listing: {companion}")
+    print(f"Citation key listing: {result}")
     return 0
 
 

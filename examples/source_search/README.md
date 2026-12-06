@@ -1,38 +1,49 @@
 # Search saved source text offline
 
-This example uses two original saved-run JSON files with a small set of short source documents. The `example.org` and `example.net` URLs are illustrative references. The command reads the files on disk and makes no web or model requests.
+This folder contains two original saved research runs with four short source records. The documents are original field notes, and their `example.org` and `example.net` URLs are illustrative references. One record has metadata but no saved text. Run the commands from the repository root.
 
-Install the CLI from the repository, then search one saved run by its file path:
+Install the CLI once:
 
 ```sh
-python -m pip install -e .
-deep-research search "the tide leaves a silver line" --run examples/source_search/marsh-notes-2025.json
+python3 -m pip install -e .
 ```
 
-`--run` also accepts a run ID. The filename or JSON `run_id` can identify a run in `--runs-dir`, which defaults to `runs`:
+Every `deep-research search` command below reads the JSON files on disk. Search needs no API key, model call, or network request.
+
+Search a saved run by its file path:
+
+```sh
+deep-research search "the tide leaves a silver line" \
+  --run examples/source_search/marsh-notes-2025.json
+```
+
+You can also select a run by its `run_id`. Use `--runs-dir` to locate IDs, and use `--all-runs` to search the JSON runs in that directory:
 
 ```sh
 deep-research search "the tide leaves a silver line" \
   --run estuary-notes-2025 --runs-dir examples/source_search
+
+deep-research search "the tide leaves a silver line" \
+  --all-runs --runs-dir examples/source_search
 ```
 
-Use `--all-runs` to search the JSON files in a saved-run directory. Filters can be repeated, and domain filters accept a host or its parent domain:
+Filter the collection by source ID and domain. Both filters can be repeated:
 
 ```sh
 deep-research search "the tide leaves a silver line" \
-  --all-runs --runs-dir examples/source_search --source estuary-log --domain example.net
+  --all-runs --runs-dir examples/source_search \
+  --source estuary-log --domain example.net
 ```
 
-Hits include the saved run ID, source ID, title, URL, matching excerpt, and a stable reference. Use that reference with `--open` to read the full saved source with the match highlighted:
+Results show ranked excerpts with the saved run ID, source ID, title, URL, highlighted match, and stable source reference. Each hit includes a ready-to-run `--open` command. This reference opens the full saved source with the matched characters highlighted:
 
 ```sh
-deep-research search --run estuary-notes-2025 --runs-dir examples/source_search \
+deep-research search --run estuary-notes-2025 \
+  --runs-dir examples/source_search \
   --open 'estuary-notes-2025/estuary-log@0-29'
 ```
 
-References use zero-based, end-exclusive character offsets. Each hit also prints a ready-to-run command with the saved-run file path.
-
-Select a bounded set of hits and export them as Markdown or JSON:
+References use zero-based, end-exclusive character offsets. Search the full estuary note to see both occurrences of the phrase as separate hits. Search and export a bounded selection as Markdown or JSON:
 
 ```sh
 deep-research search "the tide leaves a silver line" \
@@ -44,4 +55,9 @@ deep-research search "the tide leaves a silver line" \
   --format json --out /tmp/phrase-hits.json
 ```
 
-For phrase search, enclose the words in quotes as shown. Unicode in source text is searched directly. The estuary log repeats the phrase, so separate occurrences can appear as separate ranked hits. The marsh map index has a title and URL but no saved text, and is reported as a source without searchable text. A query such as `"glacier measurement"` has no matches in the saved text and is reported as an empty result.
+The marsh map index is reported under “Sources without saved text.” A phrase absent from saved text reports zero matches while still showing how many text-bearing sources were searched:
+
+```sh
+deep-research search "glacier measurement" \
+  --run examples/source_search/marsh-notes-2025.json
+```

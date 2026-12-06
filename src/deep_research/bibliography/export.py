@@ -24,6 +24,7 @@ class Source:
     identifiers: dict[str, str] = field(default_factory=dict)
     citation_key: str = ""
     source_refs: list[str] = field(default_factory=list)
+    access_date: str = ""
 
 
 def _text(value: Any) -> str:
@@ -64,11 +65,17 @@ def _source_from_dict(raw: dict[str, Any], index: int) -> Source:
             identifiers.setdefault(field_name, value)
     return Source(
         source_id=source_id,
-        identity_id=_text(raw.get("id") or raw.get("source_id")),
+        identity_id=_text(raw.get("id") or raw.get("source_id")) or source_id,
         reference_type=_text(raw.get("type") or raw.get("source_type")).lower(),
         title=_text(raw.get("title")),
         authors=_authors(raw.get("authors")),
-        publication_date=_text(raw.get("publication_date") or raw.get("date") or raw.get("published")),
+        publication_date=_text(
+            raw.get("publication_date")
+            or raw.get("published_at")
+            or raw.get("date")
+            or raw.get("published")
+        ),
+        access_date=_text(raw.get("access_date") or raw.get("accessed_at")),
         url=_text(raw.get("url")),
         identifiers=identifiers,
         source_refs=[source_id],
@@ -105,6 +112,8 @@ def _load_run(path: Path, overrides_path: Path | None = None) -> tuple[str, list
             source.authors = _authors(override["authors"])
         if "publication_date" in override or "date" in override:
             source.publication_date = _text(override.get("publication_date") or override.get("date"))
+        if "access_date" in override or "accessed_at" in override:
+            source.access_date = _text(override.get("access_date") or override.get("accessed_at"))
         if "url" in override:
             source.url = _text(override["url"])
         if isinstance(override.get("identifiers"), dict):
@@ -161,7 +170,7 @@ def _deduplicate(sources: list[Source]) -> list[Source]:
             reference_type=reference_types[0] if reference_types else "",
         )
         merged.source_refs = list(dict.fromkeys(ref for source in duplicates for ref in source.source_refs))
-        for attr in ("title", "publication_date", "url"):
+        for attr in ("title", "publication_date", "access_date", "url"):
             values = sorted({getattr(source, attr) for source in duplicates if getattr(source, attr)}, key=lambda value: (-len(value), value.casefold(), value))
             setattr(merged, attr, values[0] if values else "")
         author_lists = sorted(
@@ -249,11 +258,11 @@ def _bibtex(sources: list[Source]) -> str:
     entries = []
     for source in sources:
         fields: dict[str, str] = {}
-        if source.title:
-            fields["title"] = source.title
-        if source.authors:
-            fields["author"] = " and ".join(source.authors)
+        fields["title"] = source.title or "Untitled source"
+        fields["author"] = " and ".join(source.authors) if source.authors else "Unknown author"
         fields.update(_date_fields(source.publication_date))
+        if source.access_date:
+            fields["urldate"] = source.access_date
         if source.url:
             fields["url"] = source.url
         fields.update(_bibtex_identifier_fields(source.identifiers))
@@ -292,6 +301,8 @@ def _ris(sources: list[Source]) -> str:
                 lines.append(f"PY  - {year}")
         if source.url:
             lines.append(f"UR  - {source.url}")
+        if source.access_date:
+            lines.append(f"Y2  - {source.access_date}")
         tag_names = {"doi": "DO", "isbn": "SN", "issn": "SN", "pmid": "AN"}
         for name, value in sorted(source.identifiers.items()):
             tag = tag_names.get(name, "N1")
@@ -307,14 +318,19 @@ def _markdown(sources: list[Source]) -> str:
     for source in sources:
         title = source.title or "Untitled source"
         title_text = f"[{title}]({source.url})" if source.url else title
-        details = []
-        if source.authors:
-            details.append(", ".join(source.authors))
+        authors = ", ".join(source.authors) if source.authors else "Unknown author"
+        citation = f"{authors}."
         if source.publication_date:
-            details.append(source.publication_date)
-        details.extend(f"{name.upper()}: {value}" for name, value in sorted(source.identifiers.items()))
-        suffix = f" ({'; '.join(details)})" if details else ""
-        lines.append(f"- {title_text}{suffix} [@{source.citation_key}]")
+            citation += f" ({source.publication_date})."
+        citation += f" {title_text}."
+        if source.access_date:
+            citation += f" Accessed {source.access_date}."
+        if source.identifiers:
+            identifiers = ", ".join(
+                f"{name.upper()}: {value}" for name, value in sorted(source.identifiers.items())
+            )
+            citation += f" {identifiers}."
+        lines.append(f"- {citation} [@{source.citation_key}]")
     return "\n".join(lines) + "\n"
 
 
@@ -340,6 +356,7 @@ def preview_run(run_path: Path, overrides_path: Path | None = None) -> str:
         available = ["title"] if source.title else []
         available += ["authors"] if source.authors else []
         available += ["publication date"] if source.publication_date else []
+        available += ["access date"] if source.access_date else []
         available += ["URL"] if source.url else []
         available += ["type"] if source.reference_type else []
         available += ["identifiers: " + ", ".join(sorted(source.identifiers))] if source.identifiers else []
@@ -348,14 +365,29 @@ def preview_run(run_path: Path, overrides_path: Path | None = None) -> str:
     return "\n".join(lines)
 
 
-def export_run(run_path: Path, export_format: str, output_path: Path, overrides_path: Path | None = None) -> Path:
+def export_run(
+    run_path: Path,
+    export_format: str,
+    output_path: Path | None = None,
+    overrides_path: Path | None = None,
+) -> Path | str:
     run_id, sources = _load_run(run_path, overrides_path)
     _assign_keys(sources)
     formatters = {"bibtex": _bibtex, "ris": _ris, "markdown": _markdown}
     if export_format not in formatters:
         raise ValueError(f"unsupported export format: {export_format}")
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.write_text(formatters[export_format](sources), encoding="utf-8")
+    rendered = formatters[export_format](sources)
+    if output_path is None:
+        return rendered
+    run_path = Path(run_path)
+    output_path = Path(output_path)
     companion = Path(str(output_path) + ".sources.md")
+    protected_paths = {run_path.resolve()}
+    if overrides_path:
+        protected_paths.add(Path(overrides_path).resolve())
+    if output_path.resolve() in protected_paths or companion.resolve() in protected_paths:
+        raise ValueError("bibliography outputs must not overwrite the saved run or overrides file")
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_text(rendered, encoding="utf-8")
     companion.write_text(_source_listing(run_id, sources), encoding="utf-8")
     return companion
