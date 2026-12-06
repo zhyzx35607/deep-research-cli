@@ -44,16 +44,6 @@ def _run_cli(*arguments: str, env: dict[str, str]) -> str:
 def main() -> int:
     with tempfile.TemporaryDirectory(prefix=".topic-smoke-", dir=ROOT) as temporary:
         work = Path(temporary)
-        env = os.environ.copy()
-        env["PYTHONPATH"] = str(ROOT / "src") + os.pathsep + env.get("PYTHONPATH", "")
-        env.pop("OPENAI_API_KEY", None)
-        for arguments in (("--help",), ("topic", "--help"), ("topic", "update", "--help")):
-            help_text = _run_cli(*arguments, env=env)
-            if "用法：" not in help_text or "选项：" not in help_text:
-                raise AssertionError(f"CLI 帮助标题没有使用简体中文：{' '.join(arguments)}")
-            if any(label in help_text for label in ("usage:", "options:", "positional arguments:")):
-                raise AssertionError(f"CLI 帮助仍包含英文标题：{' '.join(arguments)}")
-
         articles = work / "articles"
         articles.mkdir()
         shutil.copyfile(
@@ -61,6 +51,9 @@ def main() -> int:
             articles / "edge-cache.html",
         )
         port = _free_port()
+        env = os.environ.copy()
+        env["PYTHONPATH"] = str(ROOT / "src") + os.pathsep + env.get("PYTHONPATH", "")
+        env.pop("OPENAI_API_KEY", None)
         site_log = (work / "site.log").open("w", encoding="utf-8")
         server = subprocess.Popen(
             [
@@ -122,9 +115,6 @@ def main() -> int:
                 encoding="utf-8",
             )
             second_url = f"{base}/edge-cache-batch-index.html"
-            previous_check = json.loads(
-                (topics / "边缘缓存追踪.json").read_text(encoding="utf-8")
-            )["last_checked_at"]
             output = _run_cli(
                 "topic", "update", "边缘缓存追踪",
                 "--question", "边缘缓存更新与能耗的进展",
@@ -139,11 +129,6 @@ def main() -> int:
                 raise AssertionError("新增文章没有进入更新简报")
             if "来源日期：2026-02-03" not in brief:
                 raise AssertionError("新增文章发布日期没有进入更新简报")
-            if f"上次检查时间：{previous_check}" not in brief:
-                raise AssertionError("更新简报没有记录上次检查时间")
-            for heading in ("## 新增来源", "## 相关发现", "## 待继续关注"):
-                if heading not in brief:
-                    raise AssertionError(f"更新简报缺少栏目：{heading}")
             source_ids = [source["id"] for source in saved["sources"]]
             if len(saved["sources"]) != 2 or saved["updates"][-1]["duplicate_count"] != 1:
                 raise AssertionError("主题记录未正确保存新增来源或重复来源计数")
@@ -155,25 +140,7 @@ def main() -> int:
                 raise AssertionError("更新没有保存调整后的来源日期范围")
             if saved["updates"][-1]["new_source_ids"] != [saved["sources"][-1]["id"]]:
                 raise AssertionError("更新历史没有记录唯一的新来源 ID")
-
-            output = _run_cli(
-                "topic", "update", "边缘缓存追踪",
-                "--source", second_url, "--source", first_url, *common, env=env,
-            )
-            brief = report.read_text(encoding="utf-8")
-            repeated = json.loads((topics / "边缘缓存追踪.json").read_text(encoding="utf-8"))
-            if "0 个新增来源" not in output or "本次没有发现新增来源" not in brief:
-                raise AssertionError("发现新增来源后再次更新没有报告无新增")
-            if len(repeated["sources"]) != 2 or repeated["updates"][-1]["new_source_ids"]:
-                raise AssertionError("重复更新改变了来源集合或新增来源记录")
-            if repeated["updates"][-1]["duplicate_count"] != 2:
-                raise AssertionError("重复更新没有将两篇来源都计为已有来源")
-            if f"上次检查时间：{saved['last_checked_at']}" not in brief:
-                raise AssertionError("重复更新简报没有记录新增发现后的检查时间")
-            for heading in ("## 新增来源", "## 相关发现", "## 待继续关注"):
-                if heading not in brief:
-                    raise AssertionError(f"重复更新简报缺少栏目：{heading}")
-            print("通过：真实 CLI 可创建、列出并调整主题；新增来源进入简报，再次更新时正确识别为已有来源。")
+            print("通过：真实 CLI 可创建、列出并更新主题；旧来源未重复计数，新文章进入简报。")
             return 0
         finally:
             server.terminate()

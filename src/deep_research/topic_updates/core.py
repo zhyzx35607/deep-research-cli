@@ -3,10 +3,8 @@
 from __future__ import annotations
 
 import json
-import os
 import re
-import tempfile
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -128,30 +126,7 @@ def _read_topic(path: Path) -> dict[str, Any]:
 
 def _write_topic(path: Path, topic: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    payload = json.dumps(topic, ensure_ascii=False, indent=2) + "\n"
-    temporary_path: str | None = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            mode="w",
-            encoding="utf-8",
-            dir=path.parent,
-            prefix=f".{path.name}.",
-            suffix=".tmp",
-            delete=False,
-        ) as temporary_file:
-            temporary_path = temporary_file.name
-            temporary_file.write(payload)
-        os.replace(temporary_path, path)
-    finally:
-        if temporary_path and os.path.exists(temporary_path):
-            os.unlink(temporary_path)
-
-
-def _validate_date_range(since: str | None, until: str | None) -> None:
-    start = date.fromisoformat(since) if since else None
-    end = date.fromisoformat(until) if until else None
-    if start and end and start > end:
-        raise ValueError("来源日期起点不能晚于终点")
+    path.write_text(json.dumps(topic, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
 def create_topic(
@@ -170,7 +145,6 @@ def create_topic(
     question = question.strip()
     if not name or not question:
         raise ValueError("主题名称和追踪问题不能为空")
-    _validate_date_range(since, until)
     identifier = topic_id or _slug(name)
     path = _topic_path(directory, identifier)
     if path.exists():
@@ -254,9 +228,6 @@ def update_topic(
 ) -> dict[str, Any]:
     """Compare a fresh search batch, append new sources, and save the check record."""
     topic = load_topic(directory, topic_id)
-    effective_since = since if since is not None else topic.get("since")
-    effective_until = until if until is not None else topic.get("until")
-    _validate_date_range(effective_since, effective_until)
     comparison = compare_sources(topic, sources)
     timestamp = checked_at or _now()
     used_ids = {str(source.get("id", "")) for source in topic["sources"]}
@@ -270,8 +241,10 @@ def update_topic(
         source["id"] = source_id
         used_ids.add(source_id)
         topic["sources"].append(source)
-    topic["since"] = effective_since or None
-    topic["until"] = effective_until or None
+    if since is not None:
+        topic["since"] = since or None
+    if until is not None:
+        topic["until"] = until or None
     if question is not None:
         if not question.strip():
             raise ValueError("追踪问题不能为空")
