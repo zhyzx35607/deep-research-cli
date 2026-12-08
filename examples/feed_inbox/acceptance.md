@@ -18,7 +18,7 @@ PYTHONPATH=src ${TMPDIR:-/tmp}/venv/bin/python scripts/smoke_feed_inbox.py
 
 ## 公开订阅源
 
-同一烟测通过真实 CLI 添加并读取 NASA RSS `https://www.nasa.gov/feed/`。本次请求成功，读取到 10 篇文章，首篇标题为“Webb’s Near-infrared View Highlights Heavyweight Stars”。
+同一烟测通过真实 CLI 添加并读取 NASA RSS `https://www.nasa.gov/feed/`。本次请求成功，读取到 10 篇文章，首篇标题为“NASA’s Perseverance Views Layered Slopes of ‘Singing Canyon’”。
 
 ## 自动检查
 
@@ -29,4 +29,4 @@ ruff check .
 ${TMPDIR:-/tmp}/venv/bin/python -m pytest -q
 ```
 
-测试结果为 45 passed、5 subtests passed。端到端烟测退出码为 0，覆盖 RSS 与 Atom 解析、重复更新、服务端追加文章、历史查看、关键词筛选、指定条目导入、来源编号和引用链接。
+测试结果为 46 passed。端到端烟测退出码为 0，本地 RSS/Atom 流程和公开订阅源联网冒烟均通过。验收覆盖 RSS 与 Atom 解析、重复更新、服务端追加文章、历史查看、关键词筛选、指定条目导入、来源编号和引用链接。
