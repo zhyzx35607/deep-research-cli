@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from deep_research.cli import main
-from deep_research.feed_inbox import parse_feed
+from deep_research.feed_inbox import parse_feed, select_entries
 
 
 def test_rss_atom_parsing_and_article_keyword_selection():
@@ -29,6 +29,19 @@ def test_rss_atom_parsing_and_article_keyword_selection():
     assert atom_title == "能源观察"
     assert atom_entries[0]["url"] == "https://feed.example.org/updates/storage"
     assert "储能" in atom_entries[0]["summary"]
+    entries = [
+        {"id": str(index), **entry}
+        for index, entry in enumerate(rss_entries + atom_entries)
+    ]
+    selected = select_entries(
+        {
+            "subscriptions": [],
+            "entries": entries,
+            "latest_new_ids": [],
+        },
+        keywords=["成本变化"],
+    )
+    assert [entry["title"] for entry in selected] == ["储能进展"]
 
 
 @pytest.mark.parametrize(
