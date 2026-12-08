@@ -173,6 +173,10 @@ def test_cli_updates_history_filters_and_imports_selected_article(tmp_path, caps
         assert main(["feed", "update", "--run", str(project_path)]) == 0
         first_update = capsys.readouterr().out
         assert "新增 2 篇文章" in first_update
+        assert "本地研究订阅 · 潮汐观测" in first_update
+        assert "发布日期：Mon, 07 Dec 2026 10:00:00 GMT" in first_update
+        assert "摘要：河口的水位观察" in first_update
+        assert f"原链接：{base_url}/tide.html" in first_update
 
         Site.feed = _rss(
             base_url,
@@ -190,6 +194,21 @@ def test_cli_updates_history_filters_and_imports_selected_article(tmp_path, caps
         assert main(["feed", "entries", "--run", str(project_path)]) == 0
         history = capsys.readouterr().out
         assert all(title in history for title in ("潮汐观测", "风场变化", "储能研究动态"))
+
+        # A feed may revise its GUID while keeping the same article URL. It is still
+        # the same article for this subscription and must not appear as new.
+        Site.feed = _rss(
+            base_url,
+            [
+                ("tide-1", "潮汐观测", "tide.html", "河口的水位观察"),
+                ("wind-1", "风场变化", "wind.html", "沿岸风速与季节"),
+                ("storage-revised", "储能研究动态（修订）", "storage.html", "电池储能材料与成本"),
+            ],
+        )
+        assert main(["feed", "update", "--run", str(project_path)]) == 0
+        same_link_update = capsys.readouterr().out
+        assert "新增 0 篇文章" in same_link_update
+        assert "储能研究动态（修订）" not in same_link_update
 
         assert main(["feed", "import", "--run", str(project_path), "--keyword", "储能"]) == 0
         imported = capsys.readouterr().out
