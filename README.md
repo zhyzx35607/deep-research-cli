@@ -185,7 +185,7 @@ python -m deep_research.number_evidence --run /tmp/数字示例.json --out /tmp/
 ## 开发检查
 
 ```sh
-. .venv/bin/activate
+. "${TMPDIR:-/tmp}/venv/bin/activate"
 python -m pip install -e ".[dev]"
 ruff check .
 python -m pytest -q
