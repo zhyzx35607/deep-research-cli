@@ -15,7 +15,7 @@ import tempfile
 import time
 from pathlib import Path
 from urllib.error import URLError
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 PUBLIC_FEED = "https://www.nasa.gov/feed/"
@@ -176,6 +176,12 @@ def _local_acceptance(work: Path, env: dict[str, str]) -> None:
         )
         if "丘陵公交换电场站的年度运行记录" not in title_match:
             raise AssertionError(f"标题关键词未命中：{title_match}")
+        if (
+            "Thu, 19 Nov 2026 13:30:00 GMT" not in title_match
+            or "班次、充电窗口和维护安排" not in title_match
+            or f"{base}/articles/hillside-transit.html" not in title_match
+        ):
+            raise AssertionError(f"订阅条目未展示发布日期、摘要和原链接：{title_match}")
         if "河湾储能站完成首轮电网调峰观察" not in summary_match:
             raise AssertionError(f"摘要关键词未命中：{summary_match}")
         if "更新时未读取链接全文" not in title_match:
@@ -209,6 +215,10 @@ def _local_acceptance(work: Path, env: dict[str, str]) -> None:
             updated_feed.replace("http://127.0.0.1:8766/", f"{base}/"),
             encoding="utf-8",
         )
+        with urlopen(f"{base}/research.rss", timeout=5) as response:
+            served_feed = response.read().decode("utf-8")
+        if "储能电池回收成本研究补充拆解数据" not in served_feed:
+            raise AssertionError("HTTP 服务未提供追加文章后的 RSS 内容")
         appended = _command(
             "feed",
             "update",
@@ -238,7 +248,7 @@ def _local_acceptance(work: Path, env: dict[str, str]) -> None:
             raise AssertionError(f"--new 未限制为本次新增条目：{newest}")
         selected_entry = re.search(r"^\[(entry-\d+)\]", newest, re.MULTILINE)
         if selected_entry is None:
-            raise AssertionError(f"--new 输出缺少可选中的条目标识：{newest}")
+            raise AssertionError(f"--new 输出缺少可导入的条目标识：{newest}")
         history = _command(
             "feed",
             "entries",
@@ -248,12 +258,15 @@ def _local_acceptance(work: Path, env: dict[str, str]) -> None:
             "feed-1",
             env=env,
         )
-        if (
-            "储能电池回收成本研究补充拆解数据" not in history
-            or "河湾储能站完成首轮电网调峰观察" not in history
-            or "丘陵公交换电场站的年度运行记录" not in history
+        if not all(
+            title in history
+            for title in (
+                "河湾储能站完成首轮电网调峰观察",
+                "丘陵公交换电场站的年度运行记录",
+                "储能电池回收成本研究补充拆解数据",
+            )
         ):
-            raise AssertionError(f"更新后历史条目不可查看：{history}")
+            raise AssertionError(f"二次更新后历史条目未保留：{history}")
 
         removed_atom = _command(
             "feed", "remove", "feed-2", "--run", str(project_path), env=env
@@ -323,20 +336,35 @@ def _local_acceptance(work: Path, env: dict[str, str]) -> None:
 
 
 def _public_acceptance(work: Path, env: dict[str, str]) -> None:
+    request = Request(
+        PUBLIC_FEED,
+        headers={"User-Agent": "deep-research-feed-inbox-smoke/1.0"},
+    )
+    try:
+        with urlopen(request, timeout=25) as response:
+            if response.status != 200:
+                print(
+                    f"公开订阅源联网验证未完成：{PUBLIC_FEED} 返回 HTTP {response.status}。"
+                )
+                return
+            response.read(1024)
+    except (OSError, URLError) as error:
+        print(f"公开订阅源联网验证未完成：无法访问 {PUBLIC_FEED}（{error}）。")
+        return
+
     project_path = work / "public-feed.json"
     project_path.write_text(
         json.dumps({"topic": "公开订阅源联网冒烟", "sources": []}, ensure_ascii=False),
         encoding="utf-8",
     )
-    try:
-        _command("feed", "add", PUBLIC_FEED, "--run", str(project_path), env=env)
-        output = _command("feed", "update", "--run", str(project_path), env=env)
-    except (RuntimeError, OSError) as error:
-        raise RuntimeError(f"公开订阅源联网冒烟未通过：{PUBLIC_FEED}；原因：{error}") from error
+    _command(
+        "feed", "add", PUBLIC_FEED, "--run", str(project_path), env=env
+    )
+    output = _command("feed", "update", "--run", str(project_path), env=env)
     state = json.loads(Path(f"{project_path}.feeds.json").read_text(encoding="utf-8"))
     entries = state["entries"]
     if not entries:
-        raise AssertionError(f"公开订阅源联网冒烟未通过：{PUBLIC_FEED}；更新结果：{output}")
+        raise AssertionError(f"公开订阅源没有返回可读条目：{output}")
     title = entries[0]["title"]
     print(
         f"公开订阅源联网冒烟通过：{PUBLIC_FEED}，读取 {len(entries)} 篇文章，"
