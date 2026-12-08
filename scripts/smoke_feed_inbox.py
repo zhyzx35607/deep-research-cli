@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import shutil
 import socket
 import subprocess
@@ -28,6 +29,7 @@ def _free_port() -> int:
 def _command(*arguments: str, env: dict[str, str]) -> str:
     executable = shutil.which("deep-research", path=env.get("PATH"))
     command = [executable] if executable else [sys.executable, "-m", "deep_research"]
+    print(f"$ {shlex.join([*command, *arguments])}")
     result = subprocess.run(
         [*command, *arguments],
         cwd=ROOT,
@@ -41,6 +43,7 @@ def _command(*arguments: str, env: dict[str, str]) -> str:
         raise RuntimeError(
             f"CLI 命令失败：{' '.join(arguments)}\n{result.stdout}\n{result.stderr}"
         )
+    print(result.stdout, end="")
     return result.stdout
 
 
@@ -82,6 +85,10 @@ def _local_acceptance(work: Path, env: dict[str, str]) -> None:
         stdout=site_log,
         stderr=subprocess.STDOUT,
         text=True,
+    )
+    print(
+        f"本地原创 HTTP 服务：{base}，服务目录 {site_dir}，"
+        "提供 RSS、Atom 和文章正文页面。"
     )
     try:
         _wait_for_site(server, f"{base}/research.rss")
@@ -170,8 +177,8 @@ def _local_acceptance(work: Path, env: dict[str, str]) -> None:
             raise AssertionError(f"标题关键词未命中：{title_match}")
         if "河湾储能站完成首轮电网调峰观察" not in summary_match:
             raise AssertionError(f"摘要关键词未命中：{summary_match}")
-        if "以上为订阅元数据摘要；尚未读取链接中的全文。" not in title_match:
-            raise AssertionError("CLI 未说明显示内容仅为订阅元数据摘要")
+        if "更新时未读取链接全文" not in title_match:
+            raise AssertionError("CLI 未说明更新时只读取订阅元数据")
 
         atom = _command(
             "feed",
@@ -192,6 +199,10 @@ def _local_acceptance(work: Path, env: dict[str, str]) -> None:
             site_dir / "research.rss",
         )
         updated_feed_path = site_dir / "research.rss"
+        print(
+            f"替换本地 RSS：{ROOT / 'examples/feed_inbox/site/research.after.rss'} "
+            f"-> {updated_feed_path}；将示例主机地址改写为 {base}。"
+        )
         updated_feed = updated_feed_path.read_text(encoding="utf-8")
         updated_feed_path.write_text(
             updated_feed.replace("http://127.0.0.1:8766/", f"{base}/"),
@@ -268,7 +279,14 @@ def _local_acceptance(work: Path, env: dict[str, str]) -> None:
         if "回收成本研究补充拆解数据" not in markdown or source["url"] not in markdown:
             raise AssertionError(f"研究引用未包含导入的文章与原链接：{reference}{markdown}")
 
-        _command("feed", "remove", "feed-1", "--run", str(project_path), env=env)
+        removed_rss = _command(
+            "feed", "remove", "feed-1", "--run", str(project_path), env=env
+        )
+        if "缓存条目已删除" not in removed_rss:
+            raise AssertionError(f"移除 RSS 订阅未报告删除缓存：{removed_rss}")
+        empty_listing = _command("feed", "list", "--run", str(project_path), env=env)
+        if "尚无订阅" not in empty_listing:
+            raise AssertionError(f"移除 RSS 后订阅列表应为空：{empty_listing}")
         inbox = json.loads(Path(f"{project_path}.feeds.json").read_text(encoding="utf-8"))
         saved_project = json.loads(project_path.read_text(encoding="utf-8"))
         if inbox["subscriptions"] or inbox["entries"]:
