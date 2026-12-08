@@ -50,7 +50,7 @@ def test_rss_atom_parsing_and_article_keyword_selection():
     "feed",
     [
         (
-            b"<rss><channel><title>Test</title><item><guid>missing-link</guid>"
+            b"<rss><channel><title>Test</title><item><guid isPermaLink=\"false\">missing-link</guid>"
             b"<title>No link</title><link>  </link></item></channel></rss>"
         ),
         (
