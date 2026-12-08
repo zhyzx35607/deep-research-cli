@@ -159,6 +159,60 @@ def _parser() -> argparse.ArgumentParser:
     preview.add_argument("run", type=Path, help="已保存的研究运行 JSON 文件")
     preview.add_argument("--overrides", type=Path, help="按来源 ID 设置元数据覆盖值的 JSON 文件")
 
+    literature = commands.add_parser(
+        "literature",
+        aliases=["literature-review"],
+        help="导入 BibTeX 文献并生成可核对的综述",
+        description="只分析摘要和用户明确指定的本地文本附件；附件完整性未核实。",
+    )
+    literature_actions = literature.add_subparsers(
+        dest="literature_action", required=True
+    )
+    literature_preview = literature_actions.add_parser(
+        "preview", help="预览文献题录、可读内容和缺失资料"
+    )
+    literature_preview.add_argument("bibtex", type=Path, help="BibTeX 文件路径")
+    literature_preview.add_argument(
+        "--attachment",
+        action="append",
+        default=[],
+        metavar="KEY=PATH",
+        help="指定某条文献的本地文本附件，可重复指定",
+    )
+
+    literature_create = literature_actions.add_parser(
+        "create", help="围绕研究问题生成综述并导出选中文献"
+    )
+    literature_create.add_argument("bibtex", type=Path, help="BibTeX 文件路径")
+    literature_create.add_argument(
+        "--question", required=True, help="明确的研究问题"
+    )
+    literature_create.add_argument(
+        "--attachment",
+        action="append",
+        default=[],
+        metavar="KEY=PATH",
+        help="指定某条文献的本地文本附件，可重复指定",
+    )
+    literature_create.add_argument(
+        "--out",
+        type=Path,
+        default=Path("literature-review.md"),
+        help="综述 Markdown 路径（默认输出到 literature-review.md）",
+    )
+    literature_create.add_argument(
+        "--bibtex-out",
+        type=Path,
+        help="选中文献 BibTeX 路径（默认输出到 <out 名称>.selected.bib）",
+    )
+    literature_create.add_argument(
+        "--select",
+        action="append",
+        default=[],
+        metavar="KEY",
+        help="指定要导出的文献引文键，可重复指定，省略时导出综述引用的文献",
+    )
+
     export = bibliography_actions.add_parser("export", help="导出来源引文")
     export.add_argument("run", type=Path, help="已保存的研究运行 JSON 文件")
     export.add_argument("--format", choices=("bibtex", "ris", "markdown"), required=True)
@@ -672,20 +726,28 @@ def _feed(args: argparse.Namespace) -> int:
     if not all(isinstance(source, dict) for source in sources):
         raise ValueError("研究项目的 sources 列表必须只包含对象")
     used_ids: set[str] = set()
-    # Older research bundles did not store IDs; assign stable IDs before appending.
+    # Reserve existing IDs before filling gaps so an earlier gap cannot take a later ID.
     for index, source in enumerate(sources, start=1):
         source_id = source.get("id")
         if not isinstance(source_id, str) or not source_id:
-            candidate = f"source-{index}"
-            suffix = 2
-            while candidate in used_ids:
-                candidate = f"source-{index}-{suffix}"
-                suffix += 1
-            source["id"] = candidate
-            source_id = candidate
-        elif source_id in used_ids:
+            source_id = source.get("source_id")
+            if not isinstance(source_id, str) or not source_id:
+                continue
+            source["id"] = source_id
+        if source_id in used_ids:
             raise ValueError("研究项目中的来源 ID 必须唯一")
         used_ids.add(source_id)
+
+    for index, source in enumerate(sources, start=1):
+        if isinstance(source.get("id"), str) and source["id"]:
+            continue
+        candidate = f"source-{index}"
+        suffix = 2
+        while candidate in used_ids:
+            candidate = f"source-{index}-{suffix}"
+            suffix += 1
+        source["id"] = candidate
+        used_ids.add(candidate)
 
     def source_url_key(url: str) -> str:
         try:

@@ -167,6 +167,8 @@ def _base(element: ET.Element, inherited: str) -> str:
 
 
 def _link(value: str, base_url: str) -> str:
+    if not value.strip():
+        return ""
     try:
         return _http_url(value, base_url)
     except ValueError:

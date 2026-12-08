@@ -3,6 +3,8 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import pytest
+
 from deep_research.cli import main
 from deep_research.feed_inbox import parse_feed
 
@@ -27,6 +29,27 @@ def test_rss_atom_parsing_and_article_keyword_selection():
     assert atom_title == "能源观察"
     assert atom_entries[0]["url"] == "https://feed.example.org/updates/storage"
     assert "储能" in atom_entries[0]["summary"]
+
+
+@pytest.mark.parametrize(
+    "feed",
+    [
+        (
+            b"<rss><channel><title>Test</title><item><guid>missing-link</guid>"
+            b"<title>No link</title><link>  </link></item></channel></rss>"
+        ),
+        (
+            b'<feed xmlns="http://www.w3.org/2005/Atom"><title>Test</title><entry>'
+            b"<id>missing-link</id><title>No link</title><link href=\"  \"/>"
+            b"</entry></feed>"
+        ),
+    ],
+    ids=["rss", "atom"],
+)
+def test_parse_feed_skips_entries_without_article_link(feed):
+    _, entries = parse_feed(feed, "https://feed.example.org/rss.xml")
+
+    assert entries == []
 
 
 def test_cli_updates_history_filters_and_imports_selected_article(tmp_path, capsys):
@@ -64,11 +87,22 @@ def test_cli_updates_history_filters_and_imports_selected_article(tmp_path, caps
                 "topic": "研究主题",
                 "sources": [
                     {
-                        "id": "source-1",
-                        "title": "基准来源",
+                        "title": "旧版来源（缺少编号）",
                         "url": f"{base_url}/seed.html",
                         "text": "原有正文",
-                    }
+                    },
+                    {
+                        "id": "source-1",
+                        "title": "已有编号来源",
+                        "url": f"{base_url}/seed-two.html",
+                        "text": "已有编号正文",
+                    },
+                    {
+                        "source_id": "custom-source",
+                        "title": "旧字段编号来源",
+                        "url": f"{base_url}/seed-three.html",
+                        "text": "自定义编号正文",
+                    },
                 ],
             },
             ensure_ascii=False,
@@ -122,18 +156,24 @@ def test_cli_updates_history_filters_and_imports_selected_article(tmp_path, caps
 
         assert main(["feed", "import", "--run", str(project_path), "--keyword", "储能"]) == 0
         imported = capsys.readouterr().out
-        assert "已加入来源 [source-2]" in imported
+        assert "已加入来源 [source-4]" in imported
         project = json.loads(project_path.read_text(encoding="utf-8"))
-        source = project["sources"][1]
+        source = project["sources"][3]
         assert source["url"] == f"{base_url}/storage.html"
         assert "主要发现" in source["text"]
+        assert [item["id"] for item in project["sources"]] == [
+            "source-1-2",
+            "source-1",
+            "custom-source",
+            "source-4",
+        ]
 
         assert main(["feed", "remove", "feed-1", "--run", str(project_path)]) == 0
         assert "缓存条目已删除" in capsys.readouterr().out
         inbox = json.loads(Path(f"{project_path}.feeds.json").read_text(encoding="utf-8"))
         assert inbox["subscriptions"] == []
         assert inbox["entries"] == []
-        assert len(json.loads(project_path.read_text(encoding="utf-8"))["sources"]) == 2
+        assert len(json.loads(project_path.read_text(encoding="utf-8"))["sources"]) == 4
     finally:
         server.shutdown()
         worker.join(timeout=2)

@@ -16,6 +16,8 @@
 需要 Python 3.10 或更高版本。
 
 ```sh
+python3 -m venv .venv
+. .venv/bin/activate
 python -m pip install -e .
 deep-research research "海上风电技术进展" --out 海上风电简报.md
 ```
@@ -93,11 +95,12 @@ deep-research feed list --run runs/储能研究.json
 deep-research feed update --run runs/储能研究.json
 ```
 
-首次更新会显示该订阅当前的条目。再次运行 update 时已见条目不会作为新增重复显示；用 `entries` 可随时查看历史记录，也可按标题和摘要关键词筛选。
+首次更新会显示该订阅当前的两篇文章。再次运行 update 会报告新增 0 篇；用 `entries` 可随时查看历史记录，也可按标题和摘要关键词筛选。下面的“调峰”命中标题，“光伏”仅出现在摘要中，两次筛选都选出第一篇文章。重复传入 `--keyword` 时，匹配任一关键词即可。
 
 ```sh
 deep-research feed update --run runs/储能研究.json
-deep-research feed entries --run runs/储能研究.json --keyword 储能
+deep-research feed entries --run runs/储能研究.json --keyword 调峰
+deep-research feed entries --run runs/储能研究.json --keyword 光伏
 ```
 
 现在在服务端所在终端之外执行以下命令，将订阅替换为包含一篇新文章的版本。原有两条仍在新版本中，唯一变化是多了一条带新 GUID 的文章。然后运行更新：本次只显示新增条目，历史记录仍可查询。
@@ -108,7 +111,7 @@ deep-research feed update --run runs/储能研究.json
 deep-research feed entries --run runs/储能研究.json --keyword 储能
 ```
 
-通过关键词和 `--new` 选中本次新增文章后，import 会使用现有网页抓取逻辑读取链接正文，再按来源编号追加到同一个研究项目。以下示例把“回收”命中的新文章加入来源列表，然后查看来源编号并导出引用。
+通过关键词和 `--new` 选中本次新增文章后，import 会使用现有网页抓取逻辑读取链接正文，再按来源编号追加到同一个研究项目。`--new` 指最近一次 update 的新增条目，再次更新会替换这个范围。以下示例紧接上一步，把“回收”命中的新文章加入来源列表，然后查看来源编号并导出引用。按此顺序执行时，初始文章编号为 `source-1`，回收文章沿用现有编号规则获得 `source-2`。
 
 ```sh
 deep-research feed import --run runs/储能研究.json --keyword 回收 --new
@@ -117,7 +120,9 @@ deep-research brief-export runs/储能研究.json --source source-2 \
   --out runs/回收研究引用.md
 ```
 
-也可以添加 Atom 订阅并只更新或查看其中一个订阅；`--entry` 可按稳定的条目标识点选。移除订阅会删除该订阅自己的缓存条目，已经导入项目的研究来源会保留。
+导出的 Markdown 包含正文摘录、引用锚点、原链接和来源编号。重复导入同一链接时会跳过已存在的来源。
+
+也可以添加 Atom 订阅并只更新或查看其中一个订阅；`--entry` 可按稳定的条目标识点选。顺序执行本示例时，Atom 文章为 `entry-4`；已有项目应使用 `entries` 实际显示的标识。移除订阅会删除该订阅自己的缓存条目，已经导入项目的研究来源会保留。
 
 ```sh
 deep-research feed add http://127.0.0.1:8766/research.atom --run runs/储能研究.json
@@ -126,6 +131,8 @@ deep-research feed entries --run runs/储能研究.json --subscription feed-2 --
 deep-research feed import --run runs/储能研究.json --entry entry-4
 deep-research feed remove feed-2 --run runs/储能研究.json
 ```
+
+本轮实际 CLI 验收、公开订阅源联网冒烟和开发检查结果见[订阅收件箱验收记录](examples/feed_inbox/acceptance.md)。
 
 ## 其他常用命令
 
@@ -145,8 +152,10 @@ deep-research timeline runs/energy.json --review timeline-review.json
 ## 开发检查
 
 ```sh
+. .venv/bin/activate
 python -m pip install -e ".[dev]"
 ruff check .
 python -m pytest -q
+python scripts/smoke_feed_inbox.py
 python scripts/smoke_topic_updates.py
 ```
