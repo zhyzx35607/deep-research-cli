@@ -23,6 +23,14 @@ class ChineseArgumentParser(argparse.ArgumentParser):
         )
 
 
+class FeedRequestHandler(SimpleHTTPRequestHandler):
+    extensions_map = {
+        **SimpleHTTPRequestHandler.extensions_map,
+        ".atom": "application/atom+xml; charset=utf-8",
+        ".rss": "application/rss+xml; charset=utf-8",
+    }
+
+
 def main() -> int:
     parser = ChineseArgumentParser(description="启动 RSS、Atom 和原创文章的本地示例站。")
     parser.add_argument("--host", default="127.0.0.1", help="监听地址（默认：127.0.0.1）")
@@ -35,7 +43,7 @@ def main() -> int:
     )
     args = parser.parse_args()
     args.dir.mkdir(parents=True, exist_ok=True)
-    handler = partial(SimpleHTTPRequestHandler, directory=str(args.dir))
+    handler = partial(FeedRequestHandler, directory=str(args.dir))
     server = ThreadingHTTPServer((args.host, args.port), handler)
     print(f"示例订阅站已启动：http://{args.host}:{server.server_port}/", flush=True)
     print(f"服务目录：{args.dir.resolve()}", flush=True)
