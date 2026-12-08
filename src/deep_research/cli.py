@@ -224,6 +224,20 @@ def _parser() -> argparse.ArgumentParser:
         "--html", type=Path, help="HTML 输出路径（默认与矩阵 JSON 放在一起）"
     )
 
+    options_compare = commands.add_parser(
+        "compare-options",
+        help="抓取指定候选资料并生成带原文引用的可编辑选型表",
+        description="只比较输入文件中指定的候选资料；调用配置的模型服务核对事实。",
+    )
+    options_compare.add_argument("input", type=Path, help="候选方案、网址和比较项 JSON 文件")
+    options_compare.add_argument("--out", type=Path, required=True, help="可编辑决策 JSON 输出路径")
+
+    decision_export = commands.add_parser(
+        "export-decision", help="将已编辑的选型决策文件导出为 Markdown 报告"
+    )
+    decision_export.add_argument("decision", type=Path, help="已核对事实并填写评分和权重的 JSON 文件")
+    decision_export.add_argument("--out", type=Path, required=True, help="Markdown 决策报告输出路径")
+
     timeline = commands.add_parser(
         "timeline",
         help="审阅并导出已保存研究中的引用事件时间线",
@@ -981,6 +995,104 @@ def _bibliography(args: argparse.Namespace) -> int:
     return 0
 
 
+def _literature_attachments(values: list[str]) -> dict[str, Path]:
+    attachments = {}
+    for value in values:
+        key, separator, path = value.partition("=")
+        if not separator or not key.strip() or not path.strip():
+            raise ValueError("--attachment 格式应为 KEY=PATH")
+        attachments[key.strip()] = Path(path.strip())
+    return attachments
+
+
+def _literature_content_label(value: str) -> str:
+    return {
+        "abstract": "摘要",
+        "full_text": "全文",
+        "local_text": "本地文本附件",
+        "full_text_completeness_unverified": "附件是否为全文未核实",
+        "metadata": "题录",
+    }.get(value, value)
+
+
+def _literature_preview(args: argparse.Namespace) -> int:
+    from .literature_review import load_library, preview_library
+
+    entries = load_library(args.bibtex, _literature_attachments(args.attachment))
+    preview = preview_library(entries)
+    items = preview["entries"]
+    with_abstract = sum("abstract" in item["available_content"] for item in items)
+    with_attachment = sum(
+        bool({"local_text", "full_text"} & set(item["available_content"]))
+        for item in items
+    )
+    metadata_only = sum(not item["available_content"] for item in items)
+    print(
+        f"文献条目 {len(items)} 条，含摘要 {with_abstract} 条，"
+        f"含本地文本附件 {with_attachment} 条，仅有题录 {metadata_only} 条"
+    )
+    for entry in items:
+        authors = entry["authors"]
+        if isinstance(authors, list):
+            authors = ", ".join(authors)
+        print(f"\n[{entry['key']}] {entry['title']}")
+        if authors:
+            print(f"  作者 {authors}")
+        if entry.get("year"):
+            print(f"  年份 {entry['year']}")
+        available = "、".join(
+            _literature_content_label(item) for item in entry["available_content"]
+        ) or "无可读内容"
+        missing = "、".join(
+            _literature_content_label(item) for item in entry["missing_content"]
+        ) or "无"
+        print(f"  可用内容 {available}")
+        print(f"  缺失资料 {missing}")
+    return 0
+
+
+def _literature_create(args: argparse.Namespace) -> int:
+    from .literature_review import (
+        export_bibtex,
+        generate_review,
+        load_library,
+        render_review_markdown,
+        review_citation_keys,
+    )
+
+    attachments = _literature_attachments(args.attachment)
+    entries = load_library(args.bibtex, attachments)
+    review = generate_review(args.question, entries)
+    selected_keys = list(dict.fromkeys(args.select)) or review_citation_keys(review)
+    known_keys = {entry["key"] for entry in entries}
+    unknown_keys = [key for key in selected_keys if key not in known_keys]
+    if unknown_keys:
+        raise ValueError(f"文献库中不存在这些引文键 {', '.join(unknown_keys)}")
+
+    bibtex_path = args.bibtex_out or args.out.with_name(
+        f"{args.out.stem}.selected.bib"
+    )
+    output_paths = {args.out.resolve(), bibtex_path.resolve()}
+    if len(output_paths) != 2:
+        raise ValueError("综述 Markdown 与选中文献 BibTeX 必须使用不同路径")
+    input_paths = {args.bibtex.resolve(), *(path.resolve() for path in attachments.values())}
+    if output_paths & input_paths:
+        raise ValueError("输出路径不能覆盖 BibTeX 输入文件或本地文本附件")
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    bibtex_path.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(render_review_markdown(review), encoding="utf-8")
+    bibtex_path.write_text(export_bibtex(entries, selected_keys), encoding="utf-8")
+    print(f"已生成综述 {args.out}")
+    print(f"已导出 {len(selected_keys)} 条引用文献到 {bibtex_path}")
+    return 0
+
+
+def _literature(args: argparse.Namespace) -> int:
+    if args.literature_action == "preview":
+        return _literature_preview(args)
+    return _literature_create(args)
+
+
 def _decision(args: argparse.Namespace) -> int:
     output = build_board(args.run, args.criteria, args.out, args.edits)
     print(f"Created decision board: {output}")
@@ -1043,6 +1155,41 @@ def _decision_matrix(args: argparse.Namespace) -> int:
     html_path.write_text(decision_matrix.render_html(matrix), encoding="utf-8")
     print(f"Wrote Markdown table: {markdown_path}")
     print(f"Wrote HTML view: {html_path}")
+    return 0
+
+
+def _compare_options(args: argparse.Namespace) -> int:
+    if not configured():
+        raise ValueError("请先配置 OPENAI_API_KEY；未调用模型，选型表尚未生成")
+    from .decision_tables import build_table, save_table
+    from .providers import analyze_source
+
+    try:
+        value = json.loads(args.input.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as error:
+        raise ValueError(f"输入文件不是有效的 JSON：{args.input}") from error
+    if args.input.resolve() == args.out.resolve():
+        raise ValueError("输出路径不能覆盖输入文件")
+    if not isinstance(value, dict):
+        raise TypeError("输入文件顶层必须是 JSON 对象")
+
+    table = build_table(value, fetch_source, analyze_source)
+    save_table(args.out, table)
+    print(f"已抓取并核对 {len(table['options'])} 个候选方案，共整理 {len(table['cells'])} 个资料单元格。")
+    print(f"已保存可编辑决策文件：{args.out}")
+    print("请先核对事实，再填写比较项权重和各单元格评分；权重与评分不会由模型代填。")
+    return 0
+
+
+def _export_decision(args: argparse.Namespace) -> int:
+    from .decision_tables import load_table, render_decision_report
+
+    if args.decision.resolve() == args.out.resolve():
+        raise ValueError("报告路径不能覆盖决策 JSON 文件")
+    report = render_decision_report(load_table(args.decision))
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(report, encoding="utf-8")
+    print(f"已导出 Markdown 决策报告：{args.out}")
     return 0
 
 
@@ -1120,10 +1267,16 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _compare(args)
         if args.command == "bibliography":
             return _bibliography(args)
+        if args.command in {"literature-review", "literature"}:
+            return _literature(args)
         if args.command == "decision":
             return _decision(args)
         if args.command == "decision-matrix":
             return _decision_matrix(args)
+        if args.command == "compare-options":
+            return _compare_options(args)
+        if args.command == "export-decision":
+            return _export_decision(args)
         if args.command == "timeline":
             from .event_timeline.cli import run_timeline
 

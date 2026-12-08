@@ -1,0 +1,31 @@
+{
+  "title": "三种开源关系型数据库选型",
+  "options": [
+    {
+      "name": "SQLite",
+      "url": "https://www.sqlite.org/about.html"
+    },
+    {
+      "name": "PostgreSQL",
+      "url": "https://www.postgresql.org/about/"
+    },
+    {
+      "name": "MySQL",
+      "url": "https://www.mysql.com/about/"
+    }
+  ],
+  "criteria": [
+    {
+      "name": "部署与运行方式",
+      "description": "资料如何描述安装、部署或服务运行模式。"
+    },
+    {
+      "name": "并发与扩展能力",
+      "description": "仅摘录资料明确说明的并发或扩展信息。"
+    },
+    {
+      "name": "许可证",
+      "description": "资料明确提到的许可或授权信息；没有提及就标为未找到。"
+    }
+  ]
+}
