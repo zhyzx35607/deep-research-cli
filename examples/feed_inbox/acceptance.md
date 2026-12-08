@@ -133,3 +133,21 @@ gitleaks detect --source . --redact --no-banner
 - 烟测通过 `research 社区储能研究 --source <本地 HTTP 地址>/articles/river-storage.html --out <临时目录>/research.md --bundle <临时目录>/research.json` 创建含 `source-1` 的项目，再执行 `feed import --run <临时目录>/research.json --keyword 回收 --new`。导入后保留 `source-1`，追加正文来源 `source-2`，引用导出包含文章标题与原链接。移除订阅后两个来源均保留。
 - 公开 NASA RSS `https://www.nasa.gov/feed/` 联网冒烟通过，读取 10 篇文章，首篇为《APOD: 2026 December 8 – Carina Nebula Complex from Roman Space Telescope》。
 - `ruff check .`、`git diff --check` 通过。Gitleaks 工作树和 Git 历史扫描均报告 `no leaks found`。本轮脱敏扫描覆盖 124 个已跟踪 UTF-8 文本文件，URL 凭据、私钥、非占位邮箱、RFC 1918 私网 IP 和个人 home 路径均为零命中。
+
+## 第二轮审阅反馈复验（2026 年 12 月 8 日）
+
+本轮用真实 CLI 子进程重跑本地 HTTP 与公开 NASA RSS 烟测，并把公开源请求失败或解析不到文章改为失败退出。导入流程从 `feed entries --new` 的输出中提取 `entry-N`，再把该标识传给 `feed import --entry`，验证确实按选中的条目抓取正文并加入已有研究项目。
+
+```sh
+PYTHONPATH=src:/data/goal-cache/uv/archive-v0/s40rEiBRzZ8nwiQo python3 -m pytest -q
+PYTHONPATH=src:/data/goal-cache/uv/archive-v0/s40rEiBRzZ8nwiQo python3 scripts/smoke_feed_inbox.py
+ruff check .
+git diff --check
+gitleaks detect --source . --no-git --redact --no-banner
+gitleaks detect --source . --redact --no-banner
+```
+
+- 全量测试通过：45 passed、5 subtests passed。`ruff check .` 通过。
+- 本地原创 HTTP 服务通过真实 RSS、Atom 和文章页面，CLI 验收订阅添加、列表、手动更新、标题与摘要关键词筛选、重复更新去重、`--new` 选中、正文导入、引用导出和订阅移除。RSS 首次新增 2 篇，重复更新新增 0 篇；Atom 新增 1 篇，替换 RSS 后新增 1 篇。烟测将 `--new` 输出的 `entry-4` 传给 `feed import --entry`，确认已有 `source-1` 保留，抓取的文章正文加入 `source-2`，引用导出含文章标题与原链接。
+- 公开 NASA RSS `https://www.nasa.gov/feed/` 通过真实 CLI 联网更新，读取 10 篇文章，首篇为《APOD: 2026 December 8 – Carina Nebula Complex from Roman Space Telescope》。公开请求失败或没有解析到条目时，烟测现在会以失败退出。
+- `git diff --check`、Gitleaks 工作树扫描及 Git 历史扫描均通过；Gitleaks 报告 `no leaks found`。本轮自定义脱敏扫描覆盖 124 个已跟踪 UTF-8 文件，URL 凭据、私钥、非占位邮箱、RFC 1918 私网 IP 和个人 home 路径均为零命中。
