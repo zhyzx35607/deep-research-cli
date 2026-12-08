@@ -23,12 +23,14 @@ def test_rss_atom_parsing_and_article_keyword_selection():
     atom = """<feed xmlns="http://www.w3.org/2005/Atom" xml:base="/updates/">
       <title>能源观察</title><entry><id>tag:example.org,2026:storage</id>
       <title>储能进展</title><link rel="alternate" href="storage"/>
-      <updated>2026-12-08T09:00:00Z</updated><summary>电池储能成本变化</summary>
+      <updated>2026-12-08T09:00:00Z</updated>
+      <summary type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml">
+      <p>电池储能</p><p>成本变化</p></div></summary>
       </entry></feed>""".encode()
     atom_title, atom_entries = parse_feed(atom, "https://feed.example.org/atom.xml")
     assert atom_title == "能源观察"
     assert atom_entries[0]["url"] == "https://feed.example.org/updates/storage"
-    assert "储能" in atom_entries[0]["summary"]
+    assert atom_entries[0]["summary"] == "电池储能 成本变化"
     entries = [
         {"id": str(index), **entry}
         for index, entry in enumerate(rss_entries + atom_entries)
@@ -63,6 +65,28 @@ def test_parse_feed_skips_entries_without_article_link(feed):
     _, entries = parse_feed(feed, "https://feed.example.org/rss.xml")
 
     assert entries == []
+
+
+def test_rss_guid_permalink_fallback_and_keyword_whitespace():
+    rss_with_guid_links = """<rss version="2.0"><channel><title>链接回退</title>
+      <item><guid>https://feed.example.org/from-guid</guid><title>GUID 链接</title></item>
+      <item><guid isPermaLink="false">opaque-id</guid><title>没有文章链接</title><link> </link></item>
+      </channel></rss>""".encode()
+    _, fallback_entries = parse_feed(rss_with_guid_links, "https://feed.example.org/rss.xml")
+    assert [entry["url"] for entry in fallback_entries] == [
+        "https://feed.example.org/from-guid"
+    ]
+    assert [
+        entry["id"]
+        for entry in select_entries(
+            {
+                "subscriptions": [],
+                "entries": [{"id": "entry-1", "title": "储能动态", "summary": "成本变化"}],
+                "latest_new_ids": [],
+            },
+            keywords=[" 储能 "],
+        )
+    ] == ["entry-1"]
 
 
 def test_cli_updates_history_filters_and_imports_selected_article(tmp_path, capsys):

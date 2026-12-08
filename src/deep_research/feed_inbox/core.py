@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -56,7 +58,11 @@ def load_inbox(run_path: str | Path) -> dict[str, Any]:
 def save_inbox(run_path: str | Path, state: dict[str, Any]) -> None:
     path = _sidecar(run_path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    with tempfile.NamedTemporaryFile(
+        mode="w", encoding="utf-8", dir=path.parent, prefix=f".{path.name}.", delete=False
+    ) as temporary:
+        temporary.write(json.dumps(state, ensure_ascii=False, indent=2) + "\n")
+    os.replace(temporary.name, path)
 
 
 def _http_url(value: str, base_url: str | None = None) -> str:
@@ -156,10 +162,25 @@ def _local_name(element: ET.Element) -> str:
 def _first_text(element: ET.Element, names: set[str]) -> str:
     for child in element.iter():
         if child is not element and _local_name(child) in names:
-            text = "".join(child.itertext()).strip()
+            text = _element_text(child).strip()
             if text:
                 return text
     return ""
+
+
+def _element_text(element: ET.Element) -> str:
+    """Flatten XML text while preserving spaces around nested block elements."""
+    parts: list[str] = []
+    for node in element.iter():
+        if node is not element and _local_name(node) in _PlainText._BLOCKS:
+            parts.append(" ")
+        if node.text:
+            parts.append(node.text)
+        if node is not element and _local_name(node) in _PlainText._BLOCKS:
+            parts.append(" ")
+        if node is not element and node.tail:
+            parts.append(node.tail)
+    return "".join(parts)
 
 
 def _base(element: ET.Element, inherited: str) -> str:
@@ -197,6 +218,7 @@ def parse_feed(raw: bytes, base_url: str) -> tuple[str, list[dict[str, str]]]:
                     element
                     for element in links
                     if element.attrib.get("rel", "alternate") in {"", "alternate"}
+                    and element.attrib.get("href", "").strip()
                 ),
                 None,
             )
@@ -228,12 +250,18 @@ def parse_feed(raw: bytes, base_url: str) -> tuple[str, list[dict[str, str]]]:
     for item in (child for child in item_parent if _local_name(child) == "item"):
         item_base = _base(item, inherited_item_base)
         item_title = _first_text(item, {"title"}) or "未命名文章"
-        link_value = _first_text(item, {"link"})
-        article_url = _link(link_value, item_base)
-        if not article_url:
-            continue
         guid = next((child for child in item if _local_name(child) == "guid"), None)
         external_id = "".join(guid.itertext()).strip() if guid is not None else ""
+        link_value = _first_text(item, {"link"})
+        article_url = _link(link_value, item_base)
+        if (
+            not article_url
+            and guid is not None
+            and guid.attrib.get("isPermaLink", "true").casefold() != "false"
+        ):
+            article_url = _link(external_id, item_base)
+        if not article_url:
+            continue
         if not external_id:
             external_id = article_url
         published = _first_text(item, {"pubdate", "published", "date", "updated"})
@@ -356,7 +384,7 @@ def select_entries(
     missing = requested_ids - known_ids
     if missing:
         raise ValueError(f"未找到订阅条目：{', '.join(sorted(missing))}")
-    terms = [term.casefold() for term in keywords or [] if term.strip()]
+    terms = [term.strip().casefold() for term in keywords or [] if term.strip()]
     latest = set(state.get("latest_new_ids", []))
     selected = []
     for entry in state["entries"]:
