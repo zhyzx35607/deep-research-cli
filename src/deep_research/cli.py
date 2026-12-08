@@ -219,44 +219,6 @@ def _parser() -> argparse.ArgumentParser:
     export.add_argument("--out", type=Path, help="输出文件路径（省略时输出到终端）")
     export.add_argument("--overrides", type=Path, help="按来源 ID 设置元数据覆盖值的 JSON 文件")
 
-    literature = commands.add_parser(
-        "literature",
-        aliases=["literature-review"],
-        help="预览文献资料并生成带引文的综述",
-        description="读取 BibTeX 题录和用户明确提供的本地文本附件。",
-    )
-    literature_actions = literature.add_subparsers(
-        dest="literature_action", required=True
-    )
-    literature_preview = literature_actions.add_parser(
-        "preview", help="预览题录、摘要和本地附件的可用情况"
-    )
-    literature_preview.add_argument("bibtex", type=Path, help="BibTeX 文献库文件")
-    literature_preview.add_argument(
-        "--attachment", action="append", default=[], metavar="KEY=PATH",
-        help="指定文献的本地文本附件，可重复使用",
-    )
-
-    literature_create = literature_actions.add_parser(
-        "create", help="生成文献综述并导出被引用的 BibTeX 条目"
-    )
-    literature_create.add_argument("bibtex", type=Path, help="BibTeX 文献库文件")
-    literature_create.add_argument("--question", required=True, help="综述问题")
-    literature_create.add_argument(
-        "--attachment", action="append", default=[], metavar="KEY=PATH",
-        help="指定文献的本地文本附件，可重复使用",
-    )
-    literature_create.add_argument(
-        "--out", type=Path, required=True, help="综述 Markdown 输出路径"
-    )
-    literature_create.add_argument(
-        "--bibtex-out", type=Path, help="被引用文献的 BibTeX 输出路径"
-    )
-    literature_create.add_argument(
-        "--select", action="append", default=[], metavar="KEY",
-        help="指定要导出的文献引文键，可重复使用",
-    )
-
     decision = commands.add_parser(
         "decision",
         help="根据已保存研究创建可编辑决策看板",
