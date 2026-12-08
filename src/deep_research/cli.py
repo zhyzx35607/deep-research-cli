@@ -654,7 +654,7 @@ def _show_feed_entries(entries: list[dict[str, Any]], state: dict[str, Any]) -> 
         print(f"  发布日期：{entry.get('published') or '未标注'}")
         print(f"  摘要：{entry.get('summary') or '未提供摘要'}")
         print(f"  原链接：{entry['url']}")
-    print("摘要来自订阅元数据；导入条目时会抓取原链接正文。")
+    print("摘要来自订阅元数据；更新时未读取链接全文，导入条目时才会抓取原链接正文。")
 
 
 def _feed(args: argparse.Namespace) -> int:
