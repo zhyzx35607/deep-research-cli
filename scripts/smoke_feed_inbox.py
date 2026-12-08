@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shlex
 import shutil
 import socket
@@ -235,6 +236,9 @@ def _local_acceptance(work: Path, env: dict[str, str]) -> None:
         )
         if "储能电池回收成本研究补充拆解数据" not in newest or "丘陵公交" in newest:
             raise AssertionError(f"--new 未限制为本次新增条目：{newest}")
+        selected_entry = re.search(r"^\[(entry-\d+)\]", newest, re.MULTILINE)
+        if selected_entry is None:
+            raise AssertionError(f"--new 输出缺少可选中的条目标识：{newest}")
         history = _command(
             "feed",
             "entries",
@@ -265,9 +269,8 @@ def _local_acceptance(work: Path, env: dict[str, str]) -> None:
             "import",
             "--run",
             str(project_path),
-            "--keyword",
-            "回收",
-            "--new",
+            "--entry",
+            selected_entry.group(1),
             env=env,
         )
         if "已加入来源 [source-2]" not in imported or "已抓取链接正文" not in imported:
@@ -329,13 +332,11 @@ def _public_acceptance(work: Path, env: dict[str, str]) -> None:
         _command("feed", "add", PUBLIC_FEED, "--run", str(project_path), env=env)
         output = _command("feed", "update", "--run", str(project_path), env=env)
     except (RuntimeError, OSError) as error:
-        print(f"公开订阅源联网冒烟未通过：{PUBLIC_FEED}；原因：{error}")
-        return
+        raise RuntimeError(f"公开订阅源联网冒烟未通过：{PUBLIC_FEED}；原因：{error}") from error
     state = json.loads(Path(f"{project_path}.feeds.json").read_text(encoding="utf-8"))
     entries = state["entries"]
     if not entries:
-        print(f"公开订阅源联网冒烟未通过：{PUBLIC_FEED}；更新结果：{output}")
-        return
+        raise AssertionError(f"公开订阅源联网冒烟未通过：{PUBLIC_FEED}；更新结果：{output}")
     title = entries[0]["title"]
     print(
         f"公开订阅源联网冒烟通过：{PUBLIC_FEED}，读取 {len(entries)} 篇文章，"
