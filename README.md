@@ -198,16 +198,16 @@ deep-research brief-export runs/energy.json --format html --out energy.html
 
 ```sh
 deep-research import examples/number_evidence/sources --name 数字示例 --output /tmp/数字示例.json
-deep-research number-evidence /tmp/数字示例.json --out /tmp/数字证据表.html
+deep-research number-evidence /tmp/数字示例.json --out /tmp/数字证据表.html --csv-out /tmp/数字摘录.csv
 ```
 
 也可以直接使用模块入口：
 
 ```sh
-python -m deep_research.number_evidence --run /tmp/数字示例.json --out /tmp/数字证据表.html
+python -m deep_research.number_evidence --run /tmp/数字示例.json --out /tmp/数字证据表.html --csv-out /tmp/数字摘录.csv
 ```
 
-打开生成的 HTML 后，可把同一指标不同年份或范围的记录人工放入同一分组。示例资料和预设原句见 [examples/number_evidence](examples/number_evidence/README.md)。整个示例流程只读取本地文件，可断网运行。
+`--csv-out` 会导出包含数字、原句、来源链接和段落位置的初始摘录。打开生成的 HTML 后，可填写指标名称、把同一指标不同年份或范围的记录人工放入同一分组、排除无关记录，再导出整理结果 CSV。示例资料和预设原句见 [examples/number_evidence](examples/number_evidence/README.md)。整个示例流程只读取本地文件，可断网运行。
 
 运行 `deep-research number-evidence --help` 或 `python -m deep_research.number_evidence --help` 查看中文帮助。
 

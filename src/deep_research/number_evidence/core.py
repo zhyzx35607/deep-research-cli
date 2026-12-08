@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import csv
+import io
 import json
 import re
 from importlib.resources import files
@@ -24,7 +26,7 @@ _CURRENCY_WORD = (
     r"[$€£¥￥])"
 )
 _UNIT_BASE = (
-    r"(?:百分比|百分点|百分點|percent(?:age)?|per\s+cent|%|％|"
+    r"(?:百分比|个百分点|百分点|百分點|percent(?:age)?|per\s+cent|%|％|"
     r"平方公里|平方千米|平方米|立方米|公顷|公頃|英亩|英畝|"
     r"千瓦时|千瓦時|兆瓦时|兆瓦時|吉瓦时|吉瓦時|千瓦|兆瓦|吉瓦|瓦|"
     r"公里|千米|毫米|厘米|米|千克|公斤|吨|噸|万吨|公吨|升|毫升|"
@@ -61,6 +63,21 @@ _SCOPE = re.compile(
     r"(?:regions?|cities|counties|states|countries|households?|residents?|"
     r"participants?|respondents?|users?|customers?|employees?|workers?)\b",
     re.IGNORECASE,
+)
+_CSV_FORMULA = re.compile(r"^[ \t\r\n]*[=+@-]")
+_CSV_NUMBER = re.compile(r"^[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$")
+
+_CSV_COLUMNS = (
+    "指标名称",
+    "人工分组",
+    "数字",
+    "单位",
+    "年份",
+    "统计范围",
+    "原句",
+    "来源名称",
+    "来源链接",
+    "段落位置",
 )
 
 
@@ -147,15 +164,60 @@ def render_html(records: list[dict[str, Any]]) -> str:
     return template.replace("{{NUMBER_EVIDENCE_DATA}}", encoded_records)
 
 
-def generate_table(run_path: str | Path, output_path: str | Path) -> int:
-    """Read a saved run, write its standalone review page, and return row count."""
+def _csv_cell(value: object) -> str:
+    text = "" if value is None else str(value)
+    if (_CSV_FORMULA.match(text) and not _CSV_NUMBER.fullmatch(text)) or text.startswith(
+        ("\t", "\r", "\n")
+    ):
+        return "'" + text
+    return text
+
+
+def render_csv(records: list[dict[str, Any]]) -> str:
+    """Render extracted records with the same columns as the interactive export."""
+    output = io.StringIO(newline="")
+    writer = csv.writer(output, lineterminator="\r\n")
+    writer.writerow(_CSV_COLUMNS)
+    for record in records:
+        writer.writerow(
+            _csv_cell(value)
+            for value in (
+                "",
+                "",
+                record.get("value", ""),
+                record.get("unit", ""),
+                record.get("year") or "未提供",
+                record.get("scope") or "未提供",
+                record.get("quote", ""),
+                record.get("source_name", ""),
+                record.get("source_url", ""),
+                record.get("paragraph") or "未提供",
+            )
+        )
+    return "\ufeff" + output.getvalue()
+
+
+def generate_table(
+    run_path: str | Path,
+    output_path: str | Path,
+    csv_output_path: str | Path | None = None,
+) -> int:
+    """Write the standalone review page and an optional CSV extraction."""
     run_file = Path(run_path)
     output_file = Path(output_path)
-    if run_file.resolve() == output_file.resolve():
-        raise ValueError("输出路径不能覆盖研究项目文件")
+    csv_file = Path(csv_output_path) if csv_output_path is not None else None
+    output_paths = [run_file.resolve(), output_file.resolve()]
+    if csv_file is not None:
+        output_paths.append(csv_file.resolve())
+    if len(output_paths) != len(set(output_paths)):
+        raise ValueError("研究项目、HTML 和 CSV 输出必须使用不同路径")
+
     run = load_saved_run(run_file)
     records = extract_number_evidence(run)
     html = render_html(records)
     output_file.parent.mkdir(parents=True, exist_ok=True)
     output_file.write_text(html, encoding="utf-8")
+    if csv_file is not None:
+        csv_file.parent.mkdir(parents=True, exist_ok=True)
+        csv_file.write_text(render_csv(records), encoding="utf-8")
     return len(records)

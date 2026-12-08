@@ -388,6 +388,9 @@ def _parser() -> argparse.ArgumentParser:
     number_evidence.add_argument(
         "--out", type=Path, required=True, help="离线交互表 HTML 输出路径"
     )
+    number_evidence.add_argument(
+        "--csv-out", type=Path, help="提取记录 CSV 输出路径（可选）"
+    )
 
     search = commands.add_parser(
         "search", help="搜索以前研究任务中保存的来源文本"
@@ -1400,8 +1403,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command == "number-evidence":
             from .number_evidence import generate_table
 
-            count = generate_table(args.run, args.out)
+            count = generate_table(args.run, args.out, args.csv_out)
             print(f"已生成数字摘录表：{args.out}（{count} 条记录）")
+            if args.csv_out:
+                print(f"已导出数字摘录 CSV：{args.csv_out}")
             return 0
         if args.command == "search":
             return _search(args)

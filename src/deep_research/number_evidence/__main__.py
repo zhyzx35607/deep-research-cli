@@ -31,15 +31,20 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--run", type=Path, required=True, help="已有研究项目 JSON 文件")
     parser.add_argument("--out", type=Path, required=True, help="离线 HTML 表格的保存路径")
+    parser.add_argument(
+        "--csv-out", type=Path, help="提取记录 CSV 的保存路径（可选）"
+    )
     args = parser.parse_args(argv)
 
     try:
-        row_count = generate_table(args.run, args.out)
+        row_count = generate_table(args.run, args.out, args.csv_out)
     except (OSError, TypeError, ValueError) as error:
         print(f"错误：{error}", file=sys.stderr)
         return 2
 
     print(f"已生成离线数字摘录表：{args.out}（{row_count} 条）")
+    if args.csv_out:
+        print(f"已导出数字摘录 CSV：{args.csv_out}")
     return 0
 
 
