@@ -9,6 +9,7 @@ from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
 from typing import Any
+from urllib.error import HTTPError, URLError
 
 from .bibliography import export_run, preview_run
 from .briefing import render_briefing
@@ -60,6 +61,29 @@ class _ChineseArgumentParser(argparse.ArgumentParser):
             .replace("options:", "选项：")
             .replace("show this help message and exit", "显示此帮助信息并退出")
         )
+
+    def error(self, message: str) -> None:
+        if message.startswith("the following arguments are required: "):
+            required = message.partition(": ")[2]
+            required = required.replace("feed_action", "子命令").replace("topic_action", "子命令")
+            localized = f"缺少必需参数：{required}"
+        elif message.startswith("unrecognized arguments: "):
+            localized = f"无法识别参数：{message.partition(': ')[2]}"
+        elif message.startswith("argument "):
+            argument, _, detail = message.removeprefix("argument ").partition(": ")
+            argument = {"feed_action": "子命令", "topic_action": "子命令"}.get(
+                argument, argument
+            )
+            if detail.startswith("invalid choice: "):
+                localized = f"参数 {argument} 的取值无效，请使用 --help 查看可用选项"
+            elif detail == "expected one argument":
+                localized = f"参数 {argument} 缺少取值"
+            else:
+                localized = f"参数 {argument} 无效，请使用 --help 查看用法"
+        else:
+            localized = "命令参数无效，请使用 --help 查看用法"
+        self.print_usage(sys.stderr)
+        self.exit(2, f"{self.prog}：{localized}\n")
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -769,7 +793,24 @@ def _feed(args: argparse.Namespace) -> int:
         if url_key in known_urls:
             print(f"已在研究项目中，跳过：{entry['title']}（{entry['url']}）")
             continue
-        source = fetch_source(entry["url"])
+        try:
+            source = fetch_source(entry["url"])
+        except HTTPError as error:
+            raise ValueError(
+                f"抓取订阅条目正文失败：原文服务器返回 HTTP {error.code} 错误（{entry['url']}）"
+            ) from error
+        except URLError as error:
+            raise ValueError(
+                f"抓取订阅条目正文失败：无法连接原文服务器，请检查网络连接和链接地址（{entry['url']}）"
+            ) from error
+        except OSError as error:
+            raise ValueError(
+                f"抓取订阅条目正文失败：读取原文时发生网络错误，请检查网络连接和链接地址（{entry['url']}）"
+            ) from error
+        except ValueError as error:
+            raise ValueError(
+                f"无法读取订阅条目的原文，请检查链接地址和页面内容：{entry['url']}"
+            ) from error
         index = len(sources) + 1
         source_id = f"source-{index}"
         suffix = 2

@@ -212,7 +212,7 @@ def parse_feed(raw: bytes, base_url: str) -> tuple[str, list[dict[str, str]]]:
     try:
         root = ET.fromstring(raw)
     except (ET.ParseError, LookupError) as error:
-        raise ValueError(f"订阅内容不是有效的 RSS 或 Atom XML：{error}") from error
+        raise ValueError("订阅内容不是有效的 RSS 或 Atom XML") from error
 
     root_base = _base(root, base_url)
     root_name = _local_name(root)
@@ -335,11 +335,19 @@ def update_inbox(state: dict[str, Any], subscription_id: str | None = None) -> d
                 feed_url = response.geturl()
             feed_title, parsed = parse_feed(raw, feed_url)
         except (OSError, urllib.error.URLError, ValueError) as error:
+            if isinstance(error, urllib.error.HTTPError):
+                error_message = f"订阅服务器返回 HTTP {error.code} 错误"
+            elif isinstance(error, urllib.error.URLError):
+                error_message = "无法连接订阅服务器，请检查网络连接和订阅地址"
+            elif isinstance(error, ValueError):
+                error_message = str(error)
+            else:
+                error_message = "读取订阅时发生网络错误，请检查网络连接和订阅地址"
             errors.append(
                 {
                     "name": subscription["name"],
                     "url": subscription["url"],
-                    "error": str(error) or type(error).__name__,
+                    "error": error_message,
                 }
             )
             continue

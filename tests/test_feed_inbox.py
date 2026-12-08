@@ -67,6 +67,112 @@ def test_parse_feed_skips_entries_without_article_link(feed):
     assert entries == []
 
 
+def test_feed_help_and_update_errors_use_simplified_chinese(tmp_path, capsys):
+    with pytest.raises(SystemExit) as exit_info:
+        main(["feed", "update", "--help"])
+    assert exit_info.value.code == 0
+    help_text = capsys.readouterr().out
+    assert "用法：" in help_text
+    assert "选项：" in help_text
+    assert "仅更新此订阅" in help_text
+    assert "按标题或摘要匹配任一关键词筛选" in help_text
+    assert "options:" not in help_text
+
+    with pytest.raises(SystemExit) as exit_info:
+        main(["--help"])
+    assert exit_info.value.code == 0
+    help_text = capsys.readouterr().out
+    assert "管理研究项目的 RSS 和 Atom 订阅" in help_text
+
+    with pytest.raises(SystemExit) as exit_info:
+        main(["feed", "--help"])
+    assert exit_info.value.code == 0
+    help_text = capsys.readouterr().out
+    assert "手动更新订阅并显示本次新增条目" in help_text
+
+    with pytest.raises(SystemExit) as exit_info:
+        main(["feed"])
+    assert exit_info.value.code == 2
+    error_text = capsys.readouterr().err
+    assert "缺少必需参数：子命令" in error_text
+    assert "error:" not in error_text
+
+    class MissingFeed(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path == "/articles.rss":
+                item_url = f"http://127.0.0.1:{self.server.server_port}/article"
+                body = (
+                    "<rss version='2.0'><channel><title>研究来源</title><item>"
+                    "<guid>entry-1</guid><title>可导入文章</title>"
+                    f"<link>{item_url}</link><description>文章摘要</description>"
+                    "</item></channel></rss>"
+                ).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/rss+xml")
+                self.end_headers()
+                self.wfile.write(body)
+            else:
+                self.send_error(404)
+
+        def log_message(self, *_):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), MissingFeed)
+    worker = threading.Thread(target=server.serve_forever, daemon=True)
+    worker.start()
+    project_path = tmp_path / "研究.json"
+    project_path.write_text(json.dumps({"sources": []}), encoding="utf-8")
+    feed_url = f"http://127.0.0.1:{server.server_port}/missing.rss"
+    try:
+        assert main(["feed", "add", feed_url, "--run", str(project_path)]) == 0
+        capsys.readouterr()
+        assert main(["feed", "update", "--run", str(project_path)]) == 1
+        error_text = capsys.readouterr().err
+        assert "更新失败：" in error_text
+        assert "订阅服务器返回 HTTP 404 错误" in error_text
+        assert "HTTP Error" not in error_text
+
+        articles_url = f"http://127.0.0.1:{server.server_port}/articles.rss"
+        assert main(["feed", "add", articles_url, "--run", str(project_path)]) == 0
+        capsys.readouterr()
+        assert (
+            main(
+                [
+                    "feed",
+                    "update",
+                    "--subscription",
+                    "feed-2",
+                    "--run",
+                    str(project_path),
+                ]
+            )
+            == 0
+        )
+        capsys.readouterr()
+        assert (
+            main(
+                [
+                    "feed",
+                    "import",
+                    "--subscription",
+                    "feed-2",
+                    "--entry",
+                    "entry-1",
+                    "--run",
+                    str(project_path),
+                ]
+            )
+            == 1
+        )
+        import_error = capsys.readouterr().err
+        assert "原文服务器返回 HTTP 404 错误" in import_error
+        assert "HTTP Error" not in import_error
+    finally:
+        server.shutdown()
+        worker.join(timeout=2)
+        server.server_close()
+
+
 def test_rss_guid_permalink_fallback_and_keyword_whitespace():
     rss_with_guid_links = """<rss version="2.0"><channel><title>链接回退</title>
       <item><guid>https://feed.example.org/from-guid</guid><title>GUID 链接</title></item>
