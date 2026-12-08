@@ -50,3 +50,5 @@ deep-research timeline --review "$DEMO_DIR/事件时间线.json" \
 ```
 
 Markdown 和 CSV 导出保留来源链接、依据摘录及日期不确定标注。示例文章位于 [site/](site/)；它们全部是为本示例编写的虚构资料。
+
+本地端到端流程、导出和开发检查的实际验收结果见[事件时间线验收记录](acceptance.md)。
