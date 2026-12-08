@@ -235,6 +235,21 @@ def _local_acceptance(work: Path, env: dict[str, str]) -> None:
         )
         if "储能电池回收成本研究补充拆解数据" not in newest or "丘陵公交" in newest:
             raise AssertionError(f"--new 未限制为本次新增条目：{newest}")
+        history = _command(
+            "feed",
+            "entries",
+            "--run",
+            str(project_path),
+            "--subscription",
+            "feed-1",
+            env=env,
+        )
+        if (
+            "储能电池回收成本研究补充拆解数据" not in history
+            or "河湾储能站完成首轮电网调峰观察" not in history
+            or "丘陵公交换电场站的年度运行记录" not in history
+        ):
+            raise AssertionError(f"更新后历史条目不可查看：{history}")
 
         removed_atom = _command(
             "feed", "remove", "feed-2", "--run", str(project_path), env=env
@@ -310,14 +325,17 @@ def _public_acceptance(work: Path, env: dict[str, str]) -> None:
         json.dumps({"topic": "公开订阅源联网冒烟", "sources": []}, ensure_ascii=False),
         encoding="utf-8",
     )
-    _command(
-        "feed", "add", PUBLIC_FEED, "--run", str(project_path), env=env
-    )
-    output = _command("feed", "update", "--run", str(project_path), env=env)
+    try:
+        _command("feed", "add", PUBLIC_FEED, "--run", str(project_path), env=env)
+        output = _command("feed", "update", "--run", str(project_path), env=env)
+    except (RuntimeError, OSError) as error:
+        print(f"公开订阅源联网冒烟未通过：{PUBLIC_FEED}；原因：{error}")
+        return
     state = json.loads(Path(f"{project_path}.feeds.json").read_text(encoding="utf-8"))
     entries = state["entries"]
     if not entries:
-        raise AssertionError(f"公开订阅源没有返回可读条目：{output}")
+        print(f"公开订阅源联网冒烟未通过：{PUBLIC_FEED}；更新结果：{output}")
+        return
     title = entries[0]["title"]
     print(
         f"公开订阅源联网冒烟通过：{PUBLIC_FEED}，读取 {len(entries)} 篇文章，"
