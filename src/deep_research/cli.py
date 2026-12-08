@@ -9,7 +9,6 @@ from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
 
 from .bibliography import export_run, preview_run
 from .briefing import render_briefing
@@ -101,7 +100,7 @@ def _parser() -> argparse.ArgumentParser:
     feed_add = feed_actions.add_parser("add", help="向研究项目添加 RSS 或 Atom 订阅")
     feed_add.add_argument("url", help="RSS 或 Atom 订阅地址")
     feed_add.add_argument("--run", type=Path, required=True, help="研究项目 JSON 文件")
-    feed_add.add_argument("--name", help="订阅显示名称（默认使用订阅源标题）")
+    feed_add.add_argument("--name", help="订阅显示名称（默认首次更新后使用订阅源标题）")
 
     feed_list = feed_actions.add_parser("list", help="列出项目订阅")
     feed_list.add_argument("--run", type=Path, required=True, help="研究项目 JSON 文件")
@@ -114,14 +113,14 @@ def _parser() -> argparse.ArgumentParser:
     feed_update.add_argument("--run", type=Path, required=True, help="研究项目 JSON 文件")
     feed_update.add_argument("--subscription", help="仅更新此订阅，例如 feed-1")
     feed_update.add_argument(
-        "--keyword", action="append", default=[], help="按标题或摘要关键词筛选，可重复指定"
+        "--keyword", action="append", default=[], help="按标题或摘要匹配任一关键词筛选，可重复指定"
     )
 
     feed_entries = feed_actions.add_parser("entries", help="查看已保存的订阅条目")
     feed_entries.add_argument("--run", type=Path, required=True, help="研究项目 JSON 文件")
     feed_entries.add_argument("--subscription", help="仅查看此订阅，例如 feed-1")
     feed_entries.add_argument(
-        "--keyword", action="append", default=[], help="按标题或摘要关键词筛选，可重复指定"
+        "--keyword", action="append", default=[], help="按标题或摘要匹配任一关键词筛选，可重复指定"
     )
     feed_entries.add_argument("--new", action="store_true", help="仅查看最近一次更新新增的条目")
 
@@ -655,7 +654,7 @@ def _show_feed_entries(entries: list[dict[str, Any]], state: dict[str, Any]) -> 
         print(f"  发布日期：{entry.get('published') or '未标注'}")
         print(f"  摘要：{entry.get('summary') or '未提供摘要'}")
         print(f"  原链接：{entry['url']}")
-    print("以上为订阅元数据摘要；尚未读取链接中的全文。")
+    print("摘要来自订阅元数据；导入条目时会抓取原链接正文。")
 
 
 def _feed(args: argparse.Namespace) -> int:
@@ -663,14 +662,11 @@ def _feed(args: argparse.Namespace) -> int:
     state = load_inbox(args.run)
 
     if args.feed_action == "add":
-        # Validate the address before saving it; the HTTP fetch happens on update.
-        address = urlsplit(args.url)
-        if address.scheme not in {"http", "https"} or not address.hostname:
-            raise ValueError("订阅地址必须是有效的 HTTP 或 HTTPS 链接")
         record = add_subscription(state, args.url, args.name)
         save_inbox(args.run, state)
         print(f"已添加订阅：{record['name']}（{record['id']}）")
         print(f"订阅地址：{record['url']}")
+        print("运行 `deep-research feed update` 读取文章列表。")
         return 0
 
     if args.feed_action == "list":
@@ -692,20 +688,23 @@ def _feed(args: argparse.Namespace) -> int:
         return 0
 
     if args.feed_action == "update":
+        if not state["subscriptions"]:
+            print("尚无订阅。请先使用 `deep-research feed add` 添加 RSS 或 Atom 地址。")
+            return 0
         result = update_inbox(state, args.subscription)
         save_inbox(args.run, state)
+        visible = select_entries(
+            state, subscription_id=args.subscription, keywords=args.keyword, new_only=True
+        )
         print(
-            f"本次检查 {result['checked_count']} 个订阅，新增 {len(result['new_entries'])} 篇文章。"
+            f"本次成功检查 {result['checked_count']} 个订阅，新增 "
+            f"{len(result['new_entries'])} 篇文章，按筛选条件显示 {len(visible)} 篇。"
         )
-        _show_feed_entries(
-            select_entries(
-                state, subscription_id=args.subscription, keywords=args.keyword, new_only=True
-            ),
-            state,
-        )
+        _show_feed_entries(visible, state)
+        print("历史条目可用 `deep-research feed entries` 查看。")
         for error in result["errors"]:
             print(f"更新失败：{error['name']}（{error['url']}）：{error['error']}", file=sys.stderr)
-        return 1 if result["errors"] and not result["checked_count"] else 0
+        return 1 if result["errors"] else 0
 
     if args.feed_action == "entries":
         entries = select_entries(

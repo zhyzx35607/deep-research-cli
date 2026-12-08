@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<feed xmlns="http://www.w3.org/2005/Atom" xml:base="http://127.0.0.1:8766/">
+<feed xmlns="http://www.w3.org/2005/Atom" xml:base="./">
   <title>河湾能源研究站：Atom 选读</title>
   <id>urn:deep-research:river-energy:atom</id>
   <updated>2026-11-25T08:00:00Z</updated>

@@ -1,6 +1,6 @@
 # deep-research-cli：命令行深度研究工具
 
-一个面向命令行的资料研究工具：抓取公开来源、生成带引用的研究简报，并可搜索和复核已保存的研究材料。研究主题可以保存为追踪条目；之后只检查新增来源，并生成增量简报。
+一个面向命令行的资料研究工具，支持抓取公开来源、生成带引用的研究简报，以及搜索和复核已保存的研究材料。研究主题可以保存为追踪条目，之后手动检查新增来源并生成增量简报。
 
 ## 功能亮点
 
@@ -16,8 +16,9 @@
 需要 Python 3.10 或更高版本。
 
 ```sh
-python3 -m venv .venv
-. .venv/bin/activate
+mkdir -p "${TMPDIR:-/tmp}"
+python3 -m venv "${TMPDIR:-/tmp}/venv"
+. "${TMPDIR:-/tmp}/venv/bin/activate"
 python -m pip install -e .
 deep-research research "海上风电技术进展" --out 海上风电简报.md
 ```
@@ -70,7 +71,9 @@ deep-research topic update 示例主题 \
 
 ## 按研究主题订阅 RSS 和 Atom
 
-订阅归属于一个已有研究项目 JSON 文件。添加命令只保存订阅地址和显示名称，手动更新时才会读取 RSS 或 Atom 元数据，并保存来源名称、标题、发布日期、摘要和原链接。多个 `--keyword` 按“任一词命中”筛选标题或摘要。摘要来自订阅元数据，不代表已经读取文章全文；只有执行导入时才会抓取文章链接中的正文。每个项目的订阅和已见条目保存在相邻的 `.feeds.json` 文件中，例如 `runs/储能研究.json.feeds.json`。更新由命令手动触发，不会建立后台任务。
+订阅归属于一个已有研究项目 JSON 文件。添加命令保存订阅地址和显示名称，手动更新时读取 RSS 或 Atom 元数据，并保存来源名称、标题、发布日期、摘要和原链接。多个 `--keyword` 按“任一词命中”筛选标题或摘要。摘要取自订阅元数据，执行导入时才抓取文章链接中的正文。每个项目的订阅和已见条目保存在相邻的 `.feeds.json` 文件中，例如 `runs/储能研究.json.feeds.json`。更新由命令手动触发。
+
+已见记录按订阅分别保存条目标识（RSS GUID 或 Atom ID）及文章链接，同一订阅中命中任一项都会视为已见文章。`update --keyword` 会记录订阅返回的全部文章，再筛选本次显示内容。之后可以用 `entries` 查询全部历史条目。
 
 下面用仓库附带的原创资料站演示从订阅到研究引用的完整流程。先把示例内容复制到临时目录并启动真实 HTTP 服务；复制目录后，可以在另一个终端替换订阅文件，模拟来源发布新文章。
 
@@ -132,7 +135,18 @@ deep-research feed import --run runs/储能研究.json --entry entry-4
 deep-research feed remove feed-2 --run runs/储能研究.json
 ```
 
-本轮实际 CLI 验收、公开订阅源联网冒烟和开发检查结果见[订阅收件箱验收记录](examples/feed_inbox/acceptance.md)。
+还可以给同一个研究项目添加公开订阅源，手动更新并查看返回的文章。联网结果取决于订阅服务当时的可访问性，命令会输出读取失败的地址和原因。
+
+```sh
+deep-research feed add https://www.nasa.gov/feed/ \
+  --run runs/储能研究.json --name NASA公开动态
+deep-research feed list --run runs/储能研究.json
+# 将 feed-3 替换为上一步显示的公开订阅标识
+deep-research feed update --run runs/储能研究.json --subscription feed-3
+deep-research feed entries --run runs/储能研究.json --subscription feed-3
+```
+
+实际 CLI 验收、公开订阅源联网冒烟和开发检查结果详见验收记录。[订阅收件箱验收记录](examples/feed_inbox/acceptance.md)
 
 ## 其他常用命令
 

@@ -83,10 +83,11 @@ def _url_identity(url: str) -> str:
     parts = urllib.parse.urlsplit(url)
     host = (parts.hostname or "").lower().rstrip(".")
     port = parts.port
+    host_literal = f"[{host}]" if ":" in host else host
     netloc = (
-        host
+        host_literal
         if port is None or (parts.scheme.lower(), port) in {("http", 80), ("https", 443)}
-        else f"{host}:{port}"
+        else f"{host_literal}:{port}"
     )
     path = parts.path or "/"
     return urllib.parse.urlunsplit((parts.scheme.lower(), netloc, path, parts.query, ""))
@@ -160,8 +161,8 @@ def _local_name(element: ET.Element) -> str:
 
 
 def _first_text(element: ET.Element, names: set[str]) -> str:
-    for child in element.iter():
-        if child is not element and _local_name(child) in names:
+    for child in element:
+        if _local_name(child) in names:
             text = _element_text(child).strip()
             if text:
                 return text
@@ -170,17 +171,26 @@ def _first_text(element: ET.Element, names: set[str]) -> str:
 
 def _element_text(element: ET.Element) -> str:
     """Flatten XML text while preserving spaces around nested block elements."""
-    parts: list[str] = []
-    for node in element.iter():
-        if node is not element and _local_name(node) in _PlainText._BLOCKS:
+    parts = [element.text or ""]
+    for child in element:
+        is_block = _local_name(child) in _PlainText._BLOCKS
+        if is_block:
             parts.append(" ")
-        if node.text:
-            parts.append(node.text)
-        if node is not element and _local_name(node) in _PlainText._BLOCKS:
+        parts.append(_element_text(child))
+        if is_block:
             parts.append(" ")
-        if node is not element and node.tail:
-            parts.append(node.tail)
+        parts.append(child.tail or "")
     return "".join(parts)
+
+
+def _atom_text(element: ET.Element, name: str) -> str:
+    child = next((child for child in element if _local_name(child) == name), None)
+    if child is None:
+        return ""
+    text = _element_text(child)
+    if child.attrib.get("type", "text").casefold() in {"html", "text/html"}:
+        text = _plain_text(text)
+    return re.sub(r"\s+", " ", text).strip()
 
 
 def _base(element: ET.Element, inherited: str) -> str:
@@ -201,44 +211,46 @@ def parse_feed(raw: bytes, base_url: str) -> tuple[str, list[dict[str, str]]]:
     base_url = _http_url(base_url)
     try:
         root = ET.fromstring(raw)
-    except ET.ParseError as error:
+    except (ET.ParseError, LookupError) as error:
         raise ValueError(f"订阅内容不是有效的 RSS 或 Atom XML：{error}") from error
 
     root_base = _base(root, base_url)
     root_name = _local_name(root)
     entries: list[dict[str, str]] = []
     if root_name == "feed":
-        title = _first_text(root, {"title"}) or base_url
+        title = _atom_text(root, "title") or base_url
         for item in (child for child in root if _local_name(child) == "entry"):
             item_base = _base(item, root_base)
-            item_title = _first_text(item, {"title"}) or "未命名文章"
+            item_title = _atom_text(item, "title") or "未命名文章"
             links = [child for child in item if _local_name(child) == "link"]
-            link_element = next(
-                (
-                    element
-                    for element in links
-                    if element.attrib.get("rel", "alternate") in {"", "alternate"}
-                    and element.attrib.get("href", "").strip()
-                ),
-                None,
+            alternate_links = [
+                element
+                for element in links
+                if element.attrib.get("rel", "alternate") in {"", "alternate"}
+                and element.attrib.get("href", "").strip()
+            ]
+            alternate_links.sort(
+                key=lambda element: element.attrib.get("type", "text/html").split(";", 1)[0]
+                not in {"text/html", "application/xhtml+xml"}
             )
+            link_element = alternate_links[0] if alternate_links else None
             link_value = link_element.attrib.get("href", "") if link_element is not None else ""
             link_base = _base(link_element, item_base) if link_element is not None else item_base
             article_url = _link(link_value, link_base)
             published = _first_text(item, {"published"}) or _first_text(item, {"updated"})
-            summary = _first_text(item, {"summary"}) or _first_text(item, {"content"})
+            summary = _atom_text(item, "summary") or _atom_text(item, "content")
             external_id = _first_text(item, {"id"}) or article_url
             if article_url:
                 entries.append(
                     {
                         "external_id": external_id,
-                        "title": _plain_text(item_title),
+                        "title": item_title,
                         "url": article_url,
                         "published": _plain_text(published),
-                        "summary": _plain_text(summary),
+                        "summary": summary,
                     }
                 )
-        return _plain_text(title), entries
+        return title, entries
 
     if root_name not in {"rss", "rdf"}:
         raise ValueError("订阅不是受支持的 RSS 或 Atom 格式")
@@ -252,14 +264,16 @@ def parse_feed(raw: bytes, base_url: str) -> tuple[str, list[dict[str, str]]]:
         item_title = _first_text(item, {"title"}) or "未命名文章"
         guid = next((child for child in item if _local_name(child) == "guid"), None)
         external_id = "".join(guid.itertext()).strip() if guid is not None else ""
-        link_value = _first_text(item, {"link"})
-        article_url = _link(link_value, item_base)
+        link_element = next((child for child in item if _local_name(child) == "link"), None)
+        link_value = _element_text(link_element) if link_element is not None else ""
+        link_base = _base(link_element, item_base) if link_element is not None else item_base
+        article_url = _link(link_value, link_base)
         if (
             not article_url
             and guid is not None
             and guid.attrib.get("isPermaLink", "true").casefold() != "false"
         ):
-            article_url = _link(external_id, item_base)
+            article_url = _link(external_id, _base(guid, item_base))
         if not article_url:
             continue
         if not external_id:
