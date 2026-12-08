@@ -283,6 +283,16 @@
       return cell;
     }
 
+    function isLinkableSource(value) {
+      try {
+        const url = new URL(value);
+        return url.protocol === "http:" || url.protocol === "https:"
+          || (url.protocol === "file:" && ["", "localhost"].includes(url.hostname));
+      } catch {
+        return false;
+      }
+    }
+
     function makeControl(labelText, value, onChange, options = {}) {
       const control = options.select ? document.createElement("select") : document.createElement("input");
       if (options.select) {
@@ -354,7 +364,7 @@
         sourceName.className = "source-name";
         sourceName.textContent = record.source_name || "未提供来源名称";
         originCell.append(sourceName);
-        if (record.source_url && /^https?:\/\//i.test(record.source_url)) {
+        if (record.source_url && isLinkableSource(record.source_url)) {
           const sourceLink = document.createElement("a");
           sourceLink.className = "source-link";
           sourceLink.href = record.source_url;
@@ -459,7 +469,7 @@
       link.href = url;
       link.download = "数字证据整理结果.csv";
       link.click();
-      URL.revokeObjectURL(url);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       statusMessage.textContent = `已导出 ${data.length} 条保留的摘录。`;
     });
 

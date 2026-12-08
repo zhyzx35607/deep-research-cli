@@ -36,8 +36,7 @@ _UNIT_BASE = (
     r"kilometres?|meters?)|cubic\s+meters?|liters?|litres?|"
     r"hours?|days?|weeks?|months?|people|persons?|households?|homes?|"
     r"units?|items?|times?|projects?|companies|firms|"
-    r"yuan|dollars?|euros?|pounds?|yen|"
-    r"|US\s*\$|C\s*\$|A\s*\$"
+    rf"{_CURRENCY_WORD}|"
     r")"
 )
 _SCALED_UNIT = rf"(?:{_SCALE})\s*(?:{_UNIT_BASE})"
@@ -121,7 +120,8 @@ def extract_number_evidence(run: dict[str, Any]) -> list[dict[str, Any]]:
                     continue
                 year, scope = _year_and_scope(quote)
                 prefix = match.group("prefix") or ""
-                unit = (prefix + " " if prefix else "") + match.group("unit")
+                suffix = match.group("unit") or ""
+                unit = " ".join(part for part in (prefix, suffix) if part)
                 records.append(
                     {
                         "id": f"number-{len(records) + 1}",

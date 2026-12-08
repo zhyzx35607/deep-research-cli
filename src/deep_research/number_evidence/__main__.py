@@ -1,4 +1,4 @@
-"""Generate an offline number-evidence table from a saved research project."""
+"""从已保存的研究项目生成离线数字证据表。"""
 
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ class _ChineseArgumentParser(argparse.ArgumentParser):
         return (
             help_text.replace("usage:", "用法：")
             .replace("positional arguments:", "位置参数：")
+            .replace("optional arguments:", "选项：")
             .replace("options:", "选项：")
             .replace("show this help message and exit", "显示此帮助信息并退出")
         )
@@ -26,9 +27,8 @@ class _ChineseArgumentParser(argparse.ArgumentParser):
 def main(argv: list[str] | None = None) -> int:
     parser = _ChineseArgumentParser(
         prog="python -m deep_research.number_evidence",
-        description="从已有研究项目提取带单位的数字、原句和出处，生成离线核对表。"
+        description="从已有研究项目提取带单位的数字、原句和出处，生成离线核对表。",
     )
-    parser._optionals.title = "选项"
     parser.add_argument("--run", type=Path, required=True, help="已有研究项目 JSON 文件")
     parser.add_argument("--out", type=Path, required=True, help="离线 HTML 表格的保存路径")
     args = parser.parse_args(argv)
