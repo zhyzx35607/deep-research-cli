@@ -1,83 +1,183 @@
+import csv
 import json
+from io import StringIO
+
+import pytest
 
 from deep_research.event_timeline import (
     extract_timeline,
     load_review,
     load_saved_run,
-    render_html,
+    render_csv,
     render_markdown,
+    timeline_from_dict,
     write_review,
 )
+from deep_research.event_timeline.core import Event, _validate_event_date_evidence
 
 
-def saved_run(tmp_path):
-    path = tmp_path / "run.json"
-    path.write_text(
+def test_extracts_dates_without_confusing_publication_date_or_inventing_precision(tmp_path):
+    run_path = tmp_path / "run.json"
+    run_path.write_text(
         json.dumps(
             {
                 "run_id": "solar-history",
                 "topic": "Solar project history",
                 "sources": [
                     {
-                        "id": "source-a",
+                        "id": "archive",
                         "title": "Project archive",
                         "url": "https://example.org/archive",
-                        "publication_date": "2023-08-10",
+                        "source_date": "2025-03-10",
                         "text": (
                             "The pilot launched in 2016. The expansion possibly ran "
-                            "sometime between 2018 and 2020. The project team later "
-                            "shared an undated update."
+                            "between 2018 and 2020. The summer phase began in April 2021. "
+                            "The team later shared an undated update. "
+                            "2024-06-03，设计团队公布无障碍入口方案。2024-06-04，团队开放公众评论。"
                         ),
-                    }
+                    },
+                    {
+                        "id": "council-agenda",
+                        "title": "Council agenda",
+                        "url": "https://example.org/agenda",
+                        "text": "The library reopened on 2024-07-11.",
+                    },
+                    {
+                        "id": "community-newsletter",
+                        "title": "Community newsletter",
+                        "url": "https://example.org/newsletter",
+                        "text": "The library reopened on 2024-07-18.",
+                    },
                 ],
             }
         ),
         encoding="utf-8",
     )
-    return path
+
+    timeline = extract_timeline(load_saved_run(run_path), use_model=False)
+    by_quote = {event.quote: event for event in timeline.events}
+
+    assert by_quote["The pilot launched in 2016."].event_date_start == "2016"
+    range_event = by_quote["The expansion possibly ran between 2018 and 2020."]
+    assert (range_event.event_date_start, range_event.event_date_end) == ("2018", "2020")
+    assert range_event.event_date_uncertain is True
+    assert by_quote["The summer phase began in April 2021."].event_date_start == "2021-04"
+    assert by_quote["The team later shared an undated update."].event_date_start is None
+    assert by_quote["2024-06-03，设计团队公布无障碍入口方案。"].event_date_start == "2024-06-03"
+    assert by_quote["2024-06-04，团队开放公众评论。"].event_date_start == "2024-06-04"
+    assert timeline.sources[0].publication_date == "2025-03-10"
+    assert all(event.event_date_start != "2025-03-10" for event in timeline.events)
+    conflicting = [event for event in timeline.events if event.event_date_conflict]
+    assert {event.event_date_start for event in conflicting} == {"2024-07-11", "2024-07-18"}
+    assert {event.source_id for event in conflicting} == {"council-agenda", "community-newsletter"}
 
 
-def test_extracts_event_ranges_separately_from_publication_dates(tmp_path):
-    timeline = extract_timeline(load_saved_run(saved_run(tmp_path)), use_model=False)
-
-    dated = [event for event in timeline.events if event.event_date_start]
-    assert [(event.event_date_start, event.event_date_end) for event in dated] == [
-        ("2016", "2016"),
-        ("2018", "2020"),
-    ]
-    assert dated[1].event_date_text == "between 2018 and 2020"
-    assert dated[1].event_date_uncertain is True
-    assert "### 2018 – 2020 (uncertain)" in render_markdown(timeline)
-    assert timeline.sources[0].publication_date == "2023-08-10"
-    assert all("2023-08-10" not in event.quote for event in timeline.events)
-    assert any(event.event_date_start is None for event in timeline.events)
-
-
-def test_review_corrections_reorder_and_export_cited_quotes(tmp_path):
-    review_path = tmp_path / "review.json"
-    write_review(
-        extract_timeline(load_saved_run(saved_run(tmp_path)), use_model=False), review_path
+def test_rejects_a_model_date_more_precise_than_its_quote():
+    event = Event(
+        id="event-1",
+        description="The temporary service opened.",
+        event_date_start="2024-04",
+        event_date_end="2024-04",
+        event_date_text="April 2024",
+        event_date_uncertain=False,
+        quote="The temporary service opened in April 2024.",
+        source_id="source-1",
     )
-
-    data = json.loads(review_path.read_text(encoding="utf-8"))
-    data["events"][0]["event_date_start"] = "2021"
-    data["events"][0]["event_date_end"] = "2021"
-    data["events"][0]["description"] = "The pilot launch date was corrected."
-    review_path.write_text(json.dumps(data), encoding="utf-8")
-
-    timeline = load_review(review_path)
-    markdown = render_markdown(timeline)
-    assert markdown.index("between 2018 and 2020") < markdown.index("### 2021 —")
-    assert "The pilot launch date was corrected." in markdown
-    assert "The pilot launched in 2016." in markdown
-    assert "https://example.org/archive" in markdown
-    assert "source published 2023-08-10" in markdown
+    _validate_event_date_evidence(event)
+    event.event_date_start = event.event_date_end = "2024-04-15"
+    with pytest.raises(ValueError, match="not supported by its quoted source text"):
+        _validate_event_date_evidence(event)
 
 
-def test_undated_events_have_a_separate_section_and_html_source_links(tmp_path):
-    timeline = extract_timeline(load_saved_run(saved_run(tmp_path)), use_model=False)
-    report = render_html(timeline)
-    assert "<h2>Undated events</h2>" in report
-    assert "<h2>Dated events</h2>" in report
-    assert 'href="https://example.org/archive"' in report
-    assert "The project team later shared an undated update." in report
+def test_review_edits_sort_and_export_unknown_and_conflicting_dates(tmp_path):
+    timeline = timeline_from_dict(
+        {
+            "schema_version": 1,
+            "run_id": "library-renewal",
+            "topic": "Library renewal",
+            "sources": [
+                {
+                    "id": "agenda",
+                    "title": "Council agenda",
+                    "url": "http://127.0.0.1:8767/agenda.html",
+                    "publication_date": "2025-03-02",
+                },
+                {
+                    "id": "newsletter",
+                    "title": "Community newsletter",
+                    "url": "http://127.0.0.1:8767/newsletter.html",
+                    "publication_date": "2025-07-15",
+                },
+            ],
+            "events": [
+                {
+                    "id": "month",
+                    "description": "The temporary service opened in April.",
+                    "event_date_start": "2024-04",
+                    "event_date_end": "2024-04",
+                    "event_date_text": "April 2024",
+                    "quote": "A temporary service opened in April 2024.",
+                    "source_id": "agenda",
+                },
+                {
+                    "id": "opening-agenda",
+                    "description": "The library reopened to the public.",
+                    "event_date_start": "2024-07-11",
+                    "event_date_end": "2024-07-11",
+                    "event_date_text": "2024-07-11",
+                    "event_date_conflict": True,
+                    "quote": "The agenda lists 2024-07-11 as the reopening date.",
+                    "source_id": "agenda",
+                },
+                {
+                    "id": "opening-newsletter",
+                    "description": "The library reopened to the public.",
+                    "event_date_start": "2024-07-18",
+                    "event_date_end": "2024-07-18",
+                    "event_date_text": "2024-07-18",
+                    "event_date_conflict": True,
+                    "quote": "The newsletter says it reopened on 2024-07-18.",
+                    "source_id": "newsletter",
+                },
+                {
+                    "id": "unknown",
+                    "description": "A book-return station supported service.",
+                    "event_date_start": None,
+                    "event_date_end": None,
+                    "event_date_text": "",
+                    "quote": "The book-return station supported service during construction.",
+                    "source_id": "newsletter",
+                },
+            ],
+        }
+    )
+    review_path = tmp_path / "review.json"
+    write_review(timeline, review_path)
+
+    review_data = json.loads(review_path.read_text(encoding="utf-8"))
+    review_data["events"][0]["description"] = "人工核对后的临时服务开放说明。"
+    review_path.write_text(
+        json.dumps(review_data, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    reviewed = load_review(review_path)
+
+    markdown = render_markdown(reviewed)
+    assert markdown.index("2024-04") < markdown.index("2024-07-11")
+    assert "## 已知日期" in markdown
+    assert "## 日期不明" in markdown
+    assert "人工核对后的临时服务开放说明。" in markdown
+    assert "来源说法不一" in markdown
+    assert "2025-03-02" in markdown and "2025-07-15" in markdown
+    assert "http://127.0.0.1:8767/agenda.html" in markdown
+    assert "http://127.0.0.1:8767/newsletter.html" in markdown
+    undated = reviewed.events[-1]
+    assert undated.event_date_start is None
+    assert "日期不明" in markdown
+
+    rows = list(csv.DictReader(StringIO(render_csv(reviewed))))
+    month_row = next(row for row in rows if row["事件描述"] == "人工核对后的临时服务开放说明。")
+    unknown_row = next(row for row in rows if row["事件描述"] == "A book-return station supported service.")
+    assert month_row["事件日期"] == "2024-04"
+    assert unknown_row["事件日期"] == "日期不明"
+    assert unknown_row["依据摘录"] == "The book-return station supported service during construction."
+    assert "http://127.0.0.1:8767/newsletter.html" == unknown_row["来源链接"]

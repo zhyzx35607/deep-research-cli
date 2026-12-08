@@ -8,7 +8,7 @@
 - 生成带来源链接和引用的 Markdown/HTML 研究简报。
 - 保存主题的问题、检索时间范围、来源和上次检查时间；手动执行更新时比较来源并突出新增来源。
 - 为研究项目订阅 RSS 和 Atom，按标题或摘要筛选新文章，并可抓取所选链接正文加入原有来源列表。
-- 对已保存的研究运行进行全文搜索、引用核对、事件时间线、文献导出、决策矩阵和后续问答。
+- 对已保存研究进行全文搜索、引用核对和后续问答；还可将来源整理为逐项带链接与原文摘录的事件时间线，并导出文献、决策矩阵等成果。
 - 所有资料和简报保存在本地；主题更新由用户手动触发，不会建立后台定时任务。
 
 ## 安装与一键运行
@@ -148,6 +148,36 @@ deep-research feed entries --run runs/储能研究.json --subscription feed-3
 
 实际 CLI 验收、公开订阅源联网冒烟和开发检查结果详见验收记录。[订阅收件箱验收记录](examples/feed_inbox/acceptance.md)
 
+## 从研究资料生成事件时间线
+
+`timeline` 读取选定研究任务中已保存的来源正文，提取事件日期、事件描述、来源链接和依据摘录。事件发生日期与文章发布日期分别记录；只有年月时保留为月份，没有日期时保持未标注，不会推定具体日期。来源说法不同时，时间线会保留各自的说法和摘录，供人工核对。
+
+先对已有研究任务创建可编辑的 JSON 审阅文件：
+
+```sh
+deep-research timeline runs/energy.json --review runs/energy-timeline.json
+```
+
+审阅文件创建后，可直接编辑事件描述、日期和出处。之后再次运行时省略研究任务路径，命令会读取审阅文件中的人工修改，再导出 Markdown 或 CSV。导出内容会分别标注已知日期、日期不明和来源说法不一，并保留来源链接、文章发布日期与依据摘录：
+
+```sh
+deep-research timeline --review runs/energy-timeline.json \
+  --out runs/energy-timeline.md --format markdown
+deep-research timeline --review runs/energy-timeline.json \
+  --out runs/energy-timeline.csv --format csv
+```
+
+也可从原创本地资料站创建一个真实研究任务再提取。资料包含明确日期、模糊月份和不同来源对同一事件的说法；完整步骤和文件说明见[事件时间线示例](examples/event_timeline/README.md)。
+
+```sh
+DEMO_DIR="${TMPDIR:-/tmp}/deep-research-timeline-demo"
+mkdir -p "$DEMO_DIR/site"
+cp -R examples/event_timeline/site/. "$DEMO_DIR/site/"
+python examples/event_timeline/site.py --dir "$DEMO_DIR/site"
+```
+
+在另一个终端执行示例文档中的 `deep-research research` 命令，将资料站文章保存为研究任务，然后运行 `deep-research timeline --help` 查看选项。提取使用与研究简报相同的模型配置；修改 JSON 后重新运行 `timeline --review` 可重复导出，不会重新抓取来源。
+
 ## 其他常用命令
 
 ```sh
@@ -156,12 +186,9 @@ deep-research search "储能成本" --run runs/energy.json
 
 # 将研究运行导出为可分享的简报
 deep-research brief-export runs/energy.json --format html --out energy.html
-
-# 从保存的研究运行生成事件时间线
-deep-research timeline runs/energy.json --review timeline-review.json
 ```
 
-运行 `deep-research --help`、`deep-research topic --help` 或 `deep-research feed --help` 查看命令帮助。更完整的离线搜索示例见 [examples/source_search](examples/source_search/README.md)，时间线示例见 [examples/event_timeline](examples/event_timeline/README.md)。
+运行 `deep-research --help`、`deep-research topic --help`、`deep-research feed --help` 或 `deep-research timeline --help` 查看命令帮助。更完整的离线搜索示例见 [examples/source_search](examples/source_search/README.md)。
 
 ## 摘录数字并核对出处
 

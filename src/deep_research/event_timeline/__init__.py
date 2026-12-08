@@ -12,7 +12,7 @@ from .core import (
     timeline_from_dict,
     write_review,
 )
-from .render import render_html, render_markdown
+from .render import render_csv, render_html, render_markdown
 
 __all__ = [
     "Event",
@@ -23,6 +23,7 @@ __all__ = [
     "extract_timeline",
     "load_review",
     "load_saved_run",
+    "render_csv",
     "render_html",
     "render_markdown",
     "timeline_from_dict",

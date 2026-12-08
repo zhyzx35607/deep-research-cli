@@ -317,44 +317,44 @@ def _parser() -> argparse.ArgumentParser:
 
     timeline = commands.add_parser(
         "timeline",
-        help="审阅并导出已保存研究中的引用事件时间线",
+        help="从已保存研究提取事件时间线并导出",
         description=(
-            "创建或继续编辑时间线审阅文件。编辑后再次运行此命令，并通过 --out 导出 Markdown 或 HTML。"
+            "从已保存研究的来源中提取事件，创建可编辑的审阅 JSON。修改后可再次运行此命令，导出 Markdown、CSV 或 HTML。"
         ),
     )
     timeline.add_argument(
         "run_path",
         nargs="?",
         type=Path,
-        help="已保存的研究运行 JSON 文件；继续审阅时可省略",
+        help="已有研究运行 JSON 文件；重新导出审阅文件时可省略",
     )
     timeline.add_argument(
         "--review",
         dest="review_path",
         type=Path,
         required=True,
-        help="要创建或继续编辑的审阅 JSON 文件",
+        help="要创建或继续编辑的时间线 JSON 文件",
     )
     timeline.add_argument(
         "--model",
-        help="用于提取事件的模型名称",
+        help="提取事件所用的模型名称（默认使用已配置的模型）",
     )
     timeline.add_argument(
         "--offline",
         action="store_true",
-        help="在本地提取带日期的来源句子，不调用模型接口",
+        help="仅从来源句子中本地提取带日期的事件，不调用模型接口",
     )
     timeline.add_argument(
         "--out",
         "--output",
         dest="output_path",
         type=Path,
-        help="将审阅后的时间线导出到此 HTML 或 Markdown 文件",
+        help="将审阅后的时间线导出到此文件；默认根据扩展名选择格式",
     )
     timeline.add_argument(
         "--format",
-        choices=("markdown", "html"),
-        help="导出格式；省略时根据 --out 推断",
+        choices=("markdown", "csv", "html"),
+        help="导出格式；省略时根据 --out 扩展名推断",
     )
 
     ask = commands.add_parser(

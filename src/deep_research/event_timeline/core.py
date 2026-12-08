@@ -46,6 +46,7 @@ class Event:
     event_date_uncertain: bool
     quote: str
     source_id: str
+    event_date_conflict: bool = False
 
 
 @dataclass
@@ -109,7 +110,8 @@ def load_saved_run(path: str | Path) -> SavedRun:
                 title=str(raw.get("title") or raw.get("name") or source_id),
                 url=str(raw.get("url") or raw.get("link") or ""),
                 publication_date=str(
-                    raw.get("publication_date")
+                    raw.get("source_date")
+                    or raw.get("publication_date")
                     or raw.get("published_at")
                     or raw.get("published")
                     or raw.get("date")
@@ -175,6 +177,9 @@ def _event_from_data(raw: dict[str, Any], index: int, source_ids: set[str]) -> E
     uncertain = raw.get("event_date_uncertain", False)
     if not isinstance(uncertain, bool):
         raise TypeError(f"Event {index} event_date_uncertain must be true or false")
+    conflict = raw.get("event_date_conflict", False)
+    if not isinstance(conflict, bool):
+        raise TypeError(f"Event {index} event_date_conflict must be true or false")
     return Event(
         id=str(raw.get("id") or f"event-{index}"),
         description=description,
@@ -184,6 +189,7 @@ def _event_from_data(raw: dict[str, Any], index: int, source_ids: set[str]) -> E
         event_date_uncertain=uncertain,
         quote=quote,
         source_id=source_id,
+        event_date_conflict=conflict,
     )
 
 
@@ -243,7 +249,7 @@ _DATE_RANGE = re.compile(
     re.IGNORECASE,
 )
 _DATE_SINGLE = re.compile(rf"(?P<date>{_DATE_VALUE})", re.IGNORECASE)
-_SENTENCES = re.compile(r"(?<=[.!?])\s+|\n+")
+_SENTENCES = re.compile(r"(?<=[.!?。！？])\s*|\n+")
 
 
 def _date_value(value: str) -> str:
@@ -260,6 +266,49 @@ def _date_value(value: str) -> str:
         return f"{month_year.group(2)}-{month:02d}"
     _date_key(value)
     return value
+
+
+def _dates_in_quote(quote: str) -> set[str]:
+    dates = set()
+    for match in _DATE_SINGLE.finditer(quote):
+        try:
+            dates.add(_date_value(match.group("date")))
+        except ValueError:
+            continue
+    return dates
+
+
+def _validate_event_date_evidence(event: Event) -> None:
+    if not event.event_date_start:
+        return
+    supported_dates = _dates_in_quote(event.quote)
+    if event.event_date_start not in supported_dates or event.event_date_end not in supported_dates:
+        raise ValueError(
+            f"Event {event.id} dates are not supported by its quoted source text"
+        )
+
+
+def _event_wording_key(value: str) -> str:
+    value = _DATE_RANGE.sub(" ", value)
+    value = _DATE_SINGLE.sub(" ", value)
+    return re.sub(r"[^\w]+", "", value.casefold())
+
+
+def _mark_date_conflicts(events: list[Event]) -> None:
+    by_wording: dict[str, list[Event]] = {}
+    for event in events:
+        if not event.event_date_start:
+            continue
+        for wording in {event.description, event.quote}:
+            key = _event_wording_key(wording)
+            if key:
+                by_wording.setdefault(key, []).append(event)
+    for matching_events in by_wording.values():
+        source_ids = {event.source_id for event in matching_events}
+        dates = {(event.event_date_start, event.event_date_end) for event in matching_events}
+        if len(source_ids) > 1 and len(dates) > 1:
+            for event in matching_events:
+                event.event_date_conflict = True
 
 
 def _local_events(run: SavedRun) -> list[Event]:
@@ -319,6 +368,7 @@ def _local_events(run: SavedRun) -> list[Event]:
                     source_id=source.id,
                 )
             )
+    _mark_date_conflicts(events)
     return events
 
 
@@ -341,7 +391,8 @@ def _model_events(run: SavedRun, model: str | None) -> list[Event]:
         "sources": sources,
         "required_event_fields": [
             "id", "description", "event_date_start", "event_date_end",
-            "event_date_text", "event_date_uncertain", "quote", "source_id",
+            "event_date_text", "event_date_uncertain", "event_date_conflict",
+            "quote", "source_id",
         ],
     }
     payload = {
@@ -357,7 +408,9 @@ def _model_events(run: SavedRun, model: str | None) -> list[Event]:
                     "Include dated and undated events when the text supports them. Every event must have one exact, "
                     "verbatim supporting quote from its source and that source's id. Preserve explicitly uncertain "
                     "date ranges in event_date_start and event_date_end, with the exact wording in event_date_text "
-                    "and event_date_uncertain true. Use date precision available in the source, as YYYY, YYYY-MM, "
+                    "and event_date_uncertain true. If sources give different dates for the same event, keep the "
+                    "source-specific date and wording in separate events and set event_date_conflict true for each; "
+                    "do not choose, average, or silently reconcile the dates. Use date precision available in the source, as YYYY, YYYY-MM, "
                     "or YYYY-MM-DD. For one date use the same start and end. For undated events use null start/end "
                     "and an empty event_date_text. Return only a JSON object with an events array."
                 ),
@@ -380,11 +433,15 @@ def _model_events(run: SavedRun, model: str | None) -> list[Event]:
     if not isinstance(raw_events, list):
         raise TypeError("The model response must be a JSON object with an events array")
     source_ids = {source.id for source in run.sources}
-    return [
+    events = [
         _event_from_data(event, index, source_ids)
         for index, event in enumerate(raw_events, 1)
         if isinstance(event, dict)
     ]
+    for event in events:
+        _validate_event_date_evidence(event)
+    _mark_date_conflicts(events)
+    return events
 
 
 def extract_timeline(

@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from .core import extract_timeline, load_review, load_saved_run, write_review
-from .render import render_html, render_markdown
+from .render import render_csv, render_html, render_markdown
 
 
 def run_timeline(args: object) -> int:
@@ -17,21 +17,31 @@ def run_timeline(args: object) -> int:
         run = load_saved_run(args.run_path)
         timeline = extract_timeline(run, args.model, use_model=not args.offline)
         write_review(timeline, review_path)
-        print(f"Created review file: {review_path}")
+        print(f"已创建可编辑时间线：{review_path}")
     else:
-        raise ValueError("Provide a saved run for extraction or an existing --review file to resume")
+        raise ValueError("首次提取时请提供研究运行文件；重新导出时请指定已有的 --review 文件")
 
     if not args.output_path:
         if review_path.exists():
-            print(f"Review file ready: {review_path}")
+            print(f"可编辑时间线已就绪：{review_path}")
         return 0
 
     output_path: Path = args.output_path
     output_format = args.format or (
-        "html" if output_path.suffix.lower() in {".html", ".htm"} else "markdown"
+        "csv"
+        if output_path.suffix.lower() == ".csv"
+        else "html"
+        if output_path.suffix.lower() in {".html", ".htm"}
+        else "markdown"
     )
-    rendered = render_html(timeline) if output_format == "html" else render_markdown(timeline)
+    if output_format == "html":
+        rendered = render_html(timeline)
+    elif output_format == "csv":
+        rendered = render_csv(timeline)
+    else:
+        rendered = render_markdown(timeline)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(rendered, encoding="utf-8")
-    print(f"Exported {output_format} timeline: {output_path}")
+    format_label = {"markdown": "Markdown", "csv": "CSV", "html": "HTML"}[output_format]
+    print(f"已导出 {format_label} 时间线：{output_path}")
     return 0
