@@ -363,7 +363,10 @@ def update_inbox(state: dict[str, Any], subscription_id: str | None = None) -> d
                     entry
                     for entry in state["entries"]
                     if entry.get("subscription_id") == subscription["id"]
-                    and parsed_url_key in _seen_keys(entry)[1]
+                    and (
+                        identity in _seen_keys(entry)[0]
+                        or parsed_url_key in _seen_keys(entry)[1]
+                    )
                 ),
                 None,
             )

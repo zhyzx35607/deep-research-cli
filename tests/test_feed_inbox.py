@@ -308,13 +308,37 @@ def test_cli_updates_history_filters_and_imports_selected_article(tmp_path, caps
             [
                 ("tide-1", "潮汐观测", "tide.html", "河口的水位观察"),
                 ("wind-1", "风场变化", "wind.html", "沿岸风速与季节"),
-                ("storage-revised", "储能研究动态（修订）", "storage.html", "电池储能材料与成本"),
+                (
+                    "storage-revised",
+                    "储能研究动态（修订）",
+                    "storage.html",
+                    "电池储能材料与成本",
+                ),
             ],
         )
         assert main(["feed", "update", "--run", str(project_path)]) == 0
         same_link_update = capsys.readouterr().out
         assert "新增 0 篇文章" in same_link_update
         assert "储能研究动态（修订）" not in same_link_update
+
+        # A stable RSS GUID identifies the same article even if its link changes.
+        Site.feed = _rss(
+            base_url,
+            [
+                ("tide-1", "潮汐观测", "tide.html", "河口的水位观察"),
+                ("wind-1", "风场变化", "wind.html", "沿岸风速与季节"),
+                (
+                    "storage-1",
+                    "储能研究动态（迁移链接）",
+                    "storage-moved.html",
+                    "电池储能材料与成本",
+                ),
+            ],
+        )
+        assert main(["feed", "update", "--run", str(project_path)]) == 0
+        changed_link_update = capsys.readouterr().out
+        assert "新增 0 篇文章" in changed_link_update
+        assert "储能研究动态（迁移链接）" not in changed_link_update
 
         assert main(["feed", "import", "--run", str(project_path), "--keyword", "储能"]) == 0
         imported = capsys.readouterr().out

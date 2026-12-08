@@ -18,7 +18,7 @@ PYTHONPATH=src ${TMPDIR:-/tmp}/venv/bin/python scripts/smoke_feed_inbox.py
 
 ## 公开订阅源
 
-同一烟测通过真实 CLI 添加并读取 NASA RSS `https://www.nasa.gov/feed/`。本次请求成功，读取到 10 篇文章，首篇标题为“NASA’s Perseverance Views Layered Slopes of ‘Singing Canyon’”。
+同一烟测通过真实 CLI 添加并读取 NASA RSS `https://www.nasa.gov/feed/`。本次请求成功，读取到 10 篇文章，首篇标题为“NASA Selects First Vendors for Space Weather Constellation”。
 
 ## 自动检查
 
