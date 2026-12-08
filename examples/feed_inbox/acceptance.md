@@ -21,4 +21,4 @@
 - `ruff check .`：通过。
 - `gitleaks detect --source . --no-git --redact --no-banner`：工作树扫描未发现泄露。
 - `gitleaks detect --source . --redact --no-banner`：Git 历史扫描未发现泄露。
-- 本地脱敏规则扫描覆盖 114 个 UTF-8 文本文件。私钥、URL 凭据、非占位邮箱、私网 IP 和个人 home 路径均为零命中。
+- 本地脱敏规则扫描覆盖 115 个 UTF-8 文本文件。私钥、URL 凭据、非占位邮箱、私网 IP 和个人 home 路径均为零命中。
