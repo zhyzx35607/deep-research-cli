@@ -149,6 +149,25 @@ deep-research timeline runs/energy.json --review timeline-review.json
 
 运行 `deep-research --help`、`deep-research topic --help` 或 `deep-research feed --help` 查看命令帮助。更完整的离线搜索示例见 [examples/source_search](examples/source_search/README.md)，时间线示例见 [examples/event_timeline](examples/event_timeline/README.md)。
 
+## 摘录数字并核对出处
+
+数字证据表直接读取已保存研究项目中的来源正文，摘录带单位的数字、包含该数字的原句和来源信息，并生成可离线打开的交互式 HTML。可按单位筛选，手动填写指标名称并分组，排除无关摘录，再导出当前保留记录为 CSV。年份和统计范围只显示原句明确写出的内容，缺失时标为“未提供”；工具不会换算币种或替用户判断不同口径是否相同。
+
+先通过现有本地文档导入命令创建研究项目，再生成数字证据表：
+
+```sh
+deep-research import examples/number_evidence/sources --name 数字示例 --output /tmp/数字示例.json
+deep-research number-evidence /tmp/数字示例.json --out /tmp/数字证据表.html
+```
+
+也可以直接使用模块入口：
+
+```sh
+python -m deep_research.number_evidence --run /tmp/数字示例.json --out /tmp/数字证据表.html
+```
+
+打开生成的 HTML 后，可把同一指标不同年份或范围的记录人工放入同一分组。示例资料和预设原句见 [examples/number_evidence](examples/number_evidence/README.md)。整个示例流程只读取本地文件，可断网运行。
+
 ## 开发检查
 
 ```sh

@@ -219,6 +219,44 @@ def _parser() -> argparse.ArgumentParser:
     export.add_argument("--out", type=Path, help="输出文件路径（省略时输出到终端）")
     export.add_argument("--overrides", type=Path, help="按来源 ID 设置元数据覆盖值的 JSON 文件")
 
+    literature = commands.add_parser(
+        "literature",
+        aliases=["literature-review"],
+        help="预览文献资料并生成带引文的综述",
+        description="读取 BibTeX 题录和用户明确提供的本地文本附件。",
+    )
+    literature_actions = literature.add_subparsers(
+        dest="literature_action", required=True
+    )
+    literature_preview = literature_actions.add_parser(
+        "preview", help="预览题录、摘要和本地附件的可用情况"
+    )
+    literature_preview.add_argument("bibtex", type=Path, help="BibTeX 文献库文件")
+    literature_preview.add_argument(
+        "--attachment", action="append", default=[], metavar="KEY=PATH",
+        help="指定文献的本地文本附件，可重复使用",
+    )
+
+    literature_create = literature_actions.add_parser(
+        "create", help="生成文献综述并导出被引用的 BibTeX 条目"
+    )
+    literature_create.add_argument("bibtex", type=Path, help="BibTeX 文献库文件")
+    literature_create.add_argument("--question", required=True, help="综述问题")
+    literature_create.add_argument(
+        "--attachment", action="append", default=[], metavar="KEY=PATH",
+        help="指定文献的本地文本附件，可重复使用",
+    )
+    literature_create.add_argument(
+        "--out", type=Path, required=True, help="综述 Markdown 输出路径"
+    )
+    literature_create.add_argument(
+        "--bibtex-out", type=Path, help="被引用文献的 BibTeX 输出路径"
+    )
+    literature_create.add_argument(
+        "--select", action="append", default=[], metavar="KEY",
+        help="指定要导出的文献引文键，可重复使用",
+    )
+
     decision = commands.add_parser(
         "decision",
         help="根据已保存研究创建可编辑决策看板",
@@ -347,15 +385,23 @@ def _parser() -> argparse.ArgumentParser:
     ask.add_argument("--export", type=Path, help="将 Markdown 对话记录写入此路径")
 
     local_import = commands.add_parser(
-        "import", help="将本地文档导入已保存的来源集合"
+        "import", help="将本地文档导入已保存的研究来源"
     )
     local_import.add_argument("path", help="包含本地文档的文件夹")
-    local_import.add_argument("--name", required=True, help="已保存集合的名称")
+    local_import.add_argument("--name", required=True, help="研究项目名称")
     local_import.add_argument(
         "--recursive", action="store_true", help="同时查找子文件夹中的受支持文件"
     )
     local_import.add_argument(
-        "--output", type=Path, help="保存的 JSON 路径（默认：<name>.json）"
+        "--output", type=Path, help="研究项目 JSON 保存路径（默认：<name>.json）"
+    )
+
+    number_evidence = commands.add_parser(
+        "number-evidence", help="从已保存研究来源生成数字摘录核对表"
+    )
+    number_evidence.add_argument("run", type=Path, help="已保存的研究运行 JSON 文件")
+    number_evidence.add_argument(
+        "--out", type=Path, required=True, help="离线交互表 HTML 输出路径"
     )
 
     search = commands.add_parser(
@@ -598,7 +644,7 @@ def _search(args: argparse.Namespace) -> int:
 def _import_documents(args: argparse.Namespace) -> int:
     folder = Path(args.path)
     files = discover_files(folder, recursive=args.recursive)
-    print(f"Supported files ({len(files)}):")
+    print(f"支持的文件（{len(files)} 个）：")
     for file_path in files:
         print(f"  {file_path.relative_to(folder)}")
 
@@ -611,12 +657,12 @@ def _import_documents(args: argparse.Namespace) -> int:
 
     readable = summary["readable"]
     skipped = summary["skipped"]
-    print(f"\nImported {len(readable)} readable file(s), skipped {len(skipped)}.")
+    print(f"\n已读取 {len(readable)} 个文件，跳过 {len(skipped)} 个。")
     for relative_name in readable:
-        print(f"  Read: {relative_name}")
+        print(f"  已读取：{relative_name}")
     for item in skipped:
-        print(f"  Skipped: {item['path']} ({item['reason']})")
-    print(f"Saved collection: {output_path}")
+        print(f"  已跳过：{item['path']}（{item['reason']}）")
+    print(f"已保存研究项目：{output_path}")
     return 0
 
 
@@ -1349,6 +1395,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             if not args.name.strip():
                 raise ValueError("--name must contain text")
             return _import_documents(args)
+        if args.command == "number-evidence":
+            from .number_evidence import generate_table
+
+            count = generate_table(args.run, args.out)
+            print(f"已生成数字摘录表：{args.out}（{count} 条记录）")
+            return 0
         if args.command == "search":
             return _search(args)
         if args.command == "claims":

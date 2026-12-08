@@ -21,6 +21,9 @@ deep-research = "deep_research.cli:main"
 where = ["src"]
 include = ["deep_research*"]
 
+[tool.setuptools.package-data]
+"deep_research.number_evidence" = ["assets/*.html"]
+
 [tool.ruff]
 line-length = 100
 target-version = "py310"

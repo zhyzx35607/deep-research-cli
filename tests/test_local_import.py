@@ -62,7 +62,7 @@ def test_cli_imports_and_searches_a_local_collection_offline(tmp_path, capsys):
     results = tmp_path / "results.json"
 
     assert main(["import", str(folder), "--name", "valley", "--output", str(collection)]) == 0
-    assert "Imported 1 readable file(s), skipped 0." in capsys.readouterr().out
+    assert "已读取 1 个文件，跳过 0 个。" in capsys.readouterr().out
 
     assert main(
         [
