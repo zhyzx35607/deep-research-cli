@@ -114,3 +114,22 @@ $ /data/factory-workspaces/auto-20270428-research-rss-topic-inbox/.venv/bin/pyth
 - `ruff check .` 和 `git diff --check`：通过。
 - `gitleaks detect --source . --no-git --redact --no-banner` 工作树扫描无泄露；`gitleaks detect --source . --redact --no-banner` Git 历史扫描无泄露。
 - 脱敏扫描覆盖 124 个仓库 UTF-8 文本文件；URL 凭据、私钥、非占位邮箱、私网 IP 和个人 home 路径均为零命中。
+
+## 第三轮复验（2026 年 12 月 8 日）
+
+本轮使用系统 Python 3.12.3 和缓存中的 `pypdf` 执行复验。仓库 `.venv` 缺少 `pytest` 和 `pypdf`，`uv sync --locked --extra dev` 的依赖下载未完成，因此实际执行命令如下。
+
+```sh
+PYTHONPATH=/data/goal-cache/uv/archive-v0/a-y7sMrXGpk2aZI9:src python3 -m pytest -q
+PYTHONPATH=/data/goal-cache/uv/archive-v0/a-y7sMrXGpk2aZI9:src python3 scripts/smoke_feed_inbox.py
+ruff check .
+git diff --check
+gitleaks detect --source . --no-git --redact --no-banner
+gitleaks detect --source . --redact --no-banner
+```
+
+- 全量测试通过，共 45 passed、5 subtests passed。现有端到端测试通过真实本地 HTTP 和 CLI 检查订阅添加、更新、历史及关键词筛选、正文导入和移除订阅，也覆盖旧研究项目的来源编号兼容性。
+- `scripts/smoke_feed_inbox.py` 退出码为 0。本地 HTTP 示例中，RSS 首次更新新增 2 篇、重复更新新增 0 篇，Atom 新增 1 篇；替换 RSS 后只新增 `entry-4`，`--new` 只显示该条目。标题词和仅出现在摘要中的词均筛选到预期文章。
+- 烟测通过 `research 社区储能研究 --source <本地 HTTP 地址>/articles/river-storage.html --out <临时目录>/research.md --bundle <临时目录>/research.json` 创建含 `source-1` 的项目，再执行 `feed import --run <临时目录>/research.json --keyword 回收 --new`。导入后保留 `source-1`，追加正文来源 `source-2`，引用导出包含文章标题与原链接。移除订阅后两个来源均保留。
+- 公开 NASA RSS `https://www.nasa.gov/feed/` 联网冒烟通过，读取 10 篇文章，首篇为《APOD: 2026 December 8 – Carina Nebula Complex from Roman Space Telescope》。
+- `ruff check .`、`git diff --check` 通过。Gitleaks 工作树和 Git 历史扫描均报告 `no leaks found`。本轮脱敏扫描覆盖 124 个已跟踪 UTF-8 文本文件，URL 凭据、私钥、非占位邮箱、RFC 1918 私网 IP 和个人 home 路径均为零命中。
