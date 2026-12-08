@@ -230,8 +230,10 @@ def parse_feed(raw: bytes, base_url: str) -> tuple[str, list[dict[str, str]]]:
                 and element.attrib.get("href", "").strip()
             ]
             alternate_links.sort(
-                key=lambda element: element.attrib.get("type", "text/html").split(";", 1)[0]
-                not in {"text/html", "application/xhtml+xml"}
+                key=lambda element: (
+                    element.attrib.get("type", "text/html").split(";", 1)[0]
+                    not in {"text/html", "application/xhtml+xml"}
+                )
             )
             link_element = alternate_links[0] if alternate_links else None
             link_value = link_element.attrib.get("href", "") if link_element is not None else ""
@@ -353,7 +355,7 @@ def update_inbox(state: dict[str, Any], subscription_id: str | None = None) -> d
                     entry
                     for entry in state["entries"]
                     if entry.get("subscription_id") == subscription["id"]
-                    and (identity in _seen_keys(entry)[0] or parsed_url_key in _seen_keys(entry)[1])
+                    and parsed_url_key in _seen_keys(entry)[1]
                 ),
                 None,
             )
