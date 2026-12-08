@@ -9,6 +9,7 @@ from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from .bibliography import export_run, preview_run
 from .briefing import render_briefing
@@ -22,6 +23,14 @@ from .claim_comparison import (
 )
 from .claim_matrix import compare_run, render_html, render_markdown
 from .decision_board import build_board
+from .feed_inbox import (
+    add_subscription,
+    load_inbox,
+    remove_subscription,
+    save_inbox,
+    select_entries,
+    update_inbox,
+)
 from .followup import Answer, load_followup_session, load_followup_transcript, render_answer
 from .local_import import discover_files, import_folder
 from .retrieval import fetch_source, search_wikipedia
@@ -30,11 +39,32 @@ from .source_search import open_saved_match, resolve_run_paths, search_saved_run
 from .source_search.search import render_json as render_search_json
 from .source_search.search import render_markdown as render_search_markdown
 from .synthesis import configured, synthesize
-from .topic_updates import compare_sources, create_topic, list_topics, load_topic, update_topic
+from .topic_updates import (
+    compare_sources,
+    create_topic,
+    list_topics,
+    load_topic,
+    normalize_source_url,
+    update_topic,
+)
+
+
+class _ChineseArgumentParser(argparse.ArgumentParser):
+    def format_usage(self) -> str:
+        return super().format_usage().replace("usage:", "用法：")
+
+    def format_help(self) -> str:
+        help_text = super().format_help()
+        return (
+            help_text.replace("usage:", "用法：")
+            .replace("positional arguments:", "位置参数：")
+            .replace("options:", "选项：")
+            .replace("show this help message and exit", "显示此帮助信息并退出")
+        )
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="deep-research", description="检索资料并撰写带来源引用的研究简报。")
+    parser = _ChineseArgumentParser(prog="deep-research", description="检索资料并撰写带来源引用的研究简报。")
     commands = parser.add_subparsers(dest="command", required=True)
     research = commands.add_parser("research", help="从来源链接或维基百科研究问题")
     research.add_argument("topic", help="研究问题或主题")
@@ -66,6 +96,44 @@ def _parser() -> argparse.ArgumentParser:
     topic_update.add_argument("--dir", type=Path, default=Path(".deep-research/topics"), help="主题数据目录（默认：.deep-research/topics）")
     topic_update.add_argument("--out", type=Path, help="简报 Markdown 路径（默认保存到主题目录）")
     topic_update.add_argument("--limit", type=int, default=3, help="维基百科最多检索的文章数（默认：3）")
+    feed = commands.add_parser("feed", help="管理研究项目的 RSS 和 Atom 订阅")
+    feed_actions = feed.add_subparsers(dest="feed_action", required=True)
+    feed_add = feed_actions.add_parser("add", help="向研究项目添加 RSS 或 Atom 订阅")
+    feed_add.add_argument("url", help="RSS 或 Atom 订阅地址")
+    feed_add.add_argument("--run", type=Path, required=True, help="研究项目 JSON 文件")
+    feed_add.add_argument("--name", help="订阅显示名称（默认使用订阅源标题）")
+
+    feed_list = feed_actions.add_parser("list", help="列出项目订阅")
+    feed_list.add_argument("--run", type=Path, required=True, help="研究项目 JSON 文件")
+
+    feed_remove = feed_actions.add_parser("remove", help="移除订阅及其条目缓存")
+    feed_remove.add_argument("subscription", help="订阅标识，例如 feed-1")
+    feed_remove.add_argument("--run", type=Path, required=True, help="研究项目 JSON 文件")
+
+    feed_update = feed_actions.add_parser("update", help="手动更新订阅并显示本次新增条目")
+    feed_update.add_argument("--run", type=Path, required=True, help="研究项目 JSON 文件")
+    feed_update.add_argument("--subscription", help="仅更新此订阅，例如 feed-1")
+    feed_update.add_argument(
+        "--keyword", action="append", default=[], help="按标题或摘要关键词筛选，可重复指定"
+    )
+
+    feed_entries = feed_actions.add_parser("entries", help="查看已保存的订阅条目")
+    feed_entries.add_argument("--run", type=Path, required=True, help="研究项目 JSON 文件")
+    feed_entries.add_argument("--subscription", help="仅查看此订阅，例如 feed-1")
+    feed_entries.add_argument(
+        "--keyword", action="append", default=[], help="按标题或摘要关键词筛选，可重复指定"
+    )
+    feed_entries.add_argument("--new", action="store_true", help="仅查看最近一次更新新增的条目")
+
+    feed_import = feed_actions.add_parser("import", help="抓取选中条目正文并加入研究项目来源")
+    feed_import.add_argument("--run", type=Path, required=True, help="研究项目 JSON 文件")
+    feed_import.add_argument("--subscription", help="仅从此订阅选择条目，例如 feed-1")
+    feed_import.add_argument("--entry", action="append", default=[], help="条目标识，可重复指定")
+    feed_import.add_argument(
+        "--keyword", action="append", default=[], help="选择标题或摘要匹配关键词的条目，可重复指定"
+    )
+    feed_import.add_argument("--new", action="store_true", help="仅选择最近一次更新新增的条目")
+
 
     compare = commands.add_parser(
         "compare",
@@ -94,7 +162,7 @@ def _parser() -> argparse.ArgumentParser:
     export = bibliography_actions.add_parser("export", help="导出来源引文")
     export.add_argument("run", type=Path, help="已保存的研究运行 JSON 文件")
     export.add_argument("--format", choices=("bibtex", "ris", "markdown"), required=True)
-    export.add_argument("--out", type=Path, required=True, help="输出文件路径")
+    export.add_argument("--out", type=Path, help="输出文件路径（省略时输出到终端）")
     export.add_argument("--overrides", type=Path, help="按来源 ID 设置元数据覆盖值的 JSON 文件")
 
     decision = commands.add_parser(
@@ -484,28 +552,190 @@ def _import_documents(args: argparse.Namespace) -> int:
     return 0
 
 
+def _feed_project(path: Path) -> dict[str, Any]:
+    """Read a saved project for inbox operations without changing its source records."""
+    try:
+        project = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as error:
+        raise ValueError(f"研究项目不是有效的 JSON 文件：{path}") from error
+    if not isinstance(project, dict):
+        raise TypeError("研究项目必须是 JSON 对象")
+    if not isinstance(project.get("sources"), list):
+        raise TypeError("研究项目的 sources 必须是列表")
+    return project
+
+
+def _show_feed_entries(entries: list[dict[str, Any]], state: dict[str, Any]) -> None:
+    names = {
+        item["id"]: item.get("name") or item.get("url", "订阅") for item in state["subscriptions"]
+    }
+    if not entries:
+        print("没有符合条件的订阅条目。")
+        return
+    for entry in entries:
+        print(
+            f"[{entry['id']}] {names.get(entry.get('subscription_id'), '订阅')} · {entry['title']}"
+        )
+        print(f"  发布日期：{entry.get('published') or '未标注'}")
+        print(f"  摘要：{entry.get('summary') or '未提供摘要'}")
+        print(f"  原链接：{entry['url']}")
+    print("以上为订阅元数据摘要；尚未读取链接中的全文。")
+
+
+def _feed(args: argparse.Namespace) -> int:
+    project = _feed_project(args.run)
+    state = load_inbox(args.run)
+
+    if args.feed_action == "add":
+        # Validate the address before saving it; the HTTP fetch happens on update.
+        address = urlsplit(args.url)
+        if address.scheme not in {"http", "https"} or not address.hostname:
+            raise ValueError("订阅地址必须是有效的 HTTP 或 HTTPS 链接")
+        record = add_subscription(state, args.url, args.name)
+        save_inbox(args.run, state)
+        print(f"已添加订阅：{record['name']}（{record['id']}）")
+        print(f"订阅地址：{record['url']}")
+        return 0
+
+    if args.feed_action == "list":
+        if not state["subscriptions"]:
+            print("尚无订阅。使用 `deep-research feed add` 添加 RSS 或 Atom 地址。")
+            return 0
+        for subscription in state["subscriptions"]:
+            print(
+                f"{subscription['id']}\t{subscription['name']}\t{subscription['url']}\t"
+                f"上次更新：{subscription.get('last_checked_at') or '尚未更新'}"
+            )
+        return 0
+
+    if args.feed_action == "remove":
+        subscription = remove_subscription(state, args.subscription)
+        save_inbox(args.run, state)
+        print(f"已移除订阅 {subscription['id']}：{subscription['name']}。该订阅的缓存条目已删除。")
+        print("已导入研究项目的来源保持不变。")
+        return 0
+
+    if args.feed_action == "update":
+        result = update_inbox(state, args.subscription)
+        save_inbox(args.run, state)
+        print(
+            f"本次检查 {result['checked_count']} 个订阅，新增 {len(result['new_entries'])} 篇文章。"
+        )
+        _show_feed_entries(
+            select_entries(
+                state, subscription_id=args.subscription, keywords=args.keyword, new_only=True
+            ),
+            state,
+        )
+        for error in result["errors"]:
+            print(f"更新失败：{error['name']}（{error['url']}）：{error['error']}", file=sys.stderr)
+        return 1 if result["errors"] and not result["checked_count"] else 0
+
+    if args.feed_action == "entries":
+        entries = select_entries(
+            state,
+            subscription_id=args.subscription,
+            keywords=args.keyword,
+            new_only=args.new,
+        )
+        _show_feed_entries(entries, state)
+        return 0
+
+    if not args.entry and not args.keyword and not args.new:
+        raise ValueError("导入时请至少指定 --entry、--keyword 或 --new")
+    selected = select_entries(
+        state,
+        subscription_id=args.subscription,
+        keywords=args.keyword,
+        entry_ids=args.entry or None,
+        new_only=args.new,
+    )
+    if not selected:
+        print("没有符合条件的条目，无需导入。")
+        return 0
+
+    sources = project["sources"]
+    if not all(isinstance(source, dict) for source in sources):
+        raise ValueError("研究项目的 sources 列表必须只包含对象")
+    used_ids: set[str] = set()
+    # Older research bundles did not store IDs; assign stable IDs before appending.
+    for index, source in enumerate(sources, start=1):
+        source_id = source.get("id")
+        if not isinstance(source_id, str) or not source_id:
+            candidate = f"source-{index}"
+            suffix = 2
+            while candidate in used_ids:
+                candidate = f"source-{index}-{suffix}"
+                suffix += 1
+            source["id"] = candidate
+            source_id = candidate
+        elif source_id in used_ids:
+            raise ValueError("研究项目中的来源 ID 必须唯一")
+        used_ids.add(source_id)
+
+    def source_url_key(url: str) -> str:
+        try:
+            return normalize_source_url(url)
+        except ValueError:
+            return url
+
+    known_urls = {source_url_key(str(source.get("url", ""))) for source in sources}
+    imported = []
+    for entry in selected:
+        url_key = source_url_key(entry["url"])
+        if url_key in known_urls:
+            print(f"已在研究项目中，跳过：{entry['title']}（{entry['url']}）")
+            continue
+        source = fetch_source(entry["url"])
+        index = len(sources) + 1
+        source_id = f"source-{index}"
+        suffix = 2
+        while source_id in used_ids:
+            source_id = f"source-{index}-{suffix}"
+            suffix += 1
+        source["id"] = source_id
+        if entry.get("published"):
+            source["source_date"] = entry["published"]
+            source["publication_date"] = entry["published"]
+        sources.append(source)
+        known_urls.add(url_key)
+        used_ids.add(source_id)
+        imported.append(source)
+
+    if imported:
+        args.run.write_text(
+            json.dumps(project, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
+    for source in imported:
+        print(f"已加入来源 [{source['id']}] {source['title']}")
+        print(f"  原链接：{source['url']}")
+    print(f"本次导入 {len(imported)} 篇文章；已抓取链接正文并加入现有来源列表。")
+    return 0
+
+
 def _research(args: argparse.Namespace) -> int:
     sources: list[dict[str, str]] = []
     if args.source:
         for index, url in enumerate(args.source, 1):
-            print(f"Fetching source {index}/{len(args.source)}: {url}")
+            print(f"正在抓取来源 {index}/{len(args.source)}：{url}")
             sources.append(fetch_source(url))
     else:
-        print(f"Searching Wikipedia and fetching article extracts for: {args.topic}")
+        print(f"正在维基百科检索并抓取文章摘要：{args.topic}")
         sources = search_wikipedia(args.topic)
-        print(f"Found {len(sources)} Wikipedia source(s).")
+        print(f"找到 {len(sources)} 个维基百科来源。")
 
     for index, source in enumerate(sources, 1):
+        source.setdefault("id", f"source-{index}")
         preview = source["quote"][:180]
         if len(source["quote"]) > 180:
             preview += "…"
         print(f"  [{index}] {source['title']} — {source['url']}\n      {preview}")
 
     if configured():
-        print("Synthesizing with configured OpenAI-compatible endpoint…")
+        print("正在使用已配置的 OpenAI 兼容服务撰写简报……")
         synthesis = synthesize(args.topic, sources)
     else:
-        print("No OPENAI_API_KEY configured; writing source-digest mode with verbatim evidence.")
+        print("未配置 OPENAI_API_KEY，将以来源摘要模式保留原文证据。")
         synthesis = None
 
     output = Path(args.out)
@@ -517,8 +747,8 @@ def _research(args: argparse.Namespace) -> int:
     bundle_path = Path(args.bundle) if args.bundle else output.with_name(output.name + ".sources.json")
     bundle_path.parent.mkdir(parents=True, exist_ok=True)
     bundle_path.write_text(json.dumps({"topic": args.topic, "sources": sources}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(f"Saved briefing: {output}")
-    print(f"Saved source bundle: {bundle_path}")
+    print(f"已保存研究简报：{output}")
+    print(f"已保存来源集合：{bundle_path}")
     return 0
 
 
@@ -884,6 +1114,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _research(args)
         if args.command == "topic":
             return _topic(args)
+        if args.command == "feed":
+            return _feed(args)
         if args.command == "compare":
             return _compare(args)
         if args.command == "bibliography":
@@ -918,7 +1150,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         RuntimeError,
         EOFError,
     ) as error:
-        print(f"deep-research: {error}", file=sys.stderr)
+        print(f"deep-research：{error}", file=sys.stderr)
         return 1
 
 

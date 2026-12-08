@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>河湾能源研究站</title>
+    <link>http://127.0.0.1:8766/</link>
+    <description>关于社区储能、配电网和能源转型的原创研究札记。</description>
+    <language>zh-cn</language>
+    <item>
+      <title>河湾储能站完成首轮电网调峰观察</title>
+      <link>http://127.0.0.1:8766/articles/river-storage.html</link>
+      <guid isPermaLink="false">river-storage-2026-11</guid>
+      <pubDate>Mon, 16 Nov 2026 09:00:00 GMT</pubDate>
+      <description>连续观察显示，社区储能在午间光伏出力较高时充电，并于晚间负荷高峰放电。该案例记录了调度策略与居民用电变化。</description>
+    </item>
+    <item>
+      <title>丘陵公交换电场站的年度运行记录</title>
+      <link>http://127.0.0.1:8766/articles/hillside-transit.html</link>
+      <guid isPermaLink="false">hillside-transit-2026-11</guid>
+      <pubDate>Thu, 19 Nov 2026 13:30:00 GMT</pubDate>
+      <description>场站公开了换电车辆的班次、充电窗口和维护安排，可用于了解交通电气化对区域配电的影响。</description>
+    </item>
+    <item>
+      <title>储能电池回收成本研究补充拆解数据</title>
+      <link>http://127.0.0.1:8766/articles/battery-recycling.html</link>
+      <guid isPermaLink="false">battery-recycling-2026-12</guid>
+      <pubDate>Mon, 30 Nov 2026 08:15:00 GMT</pubDate>
+      <description>新增的拆解数据覆盖电池模组分选和材料回收环节，研究团队也列出尚未核实的运输成本假设。</description>
+    </item>
+  </channel>
+</rss>

@@ -7,6 +7,7 @@
 - 从 Wikipedia 搜索资料，或直接抓取指定网页并保存来源原文。
 - 生成带来源链接和引用的 Markdown/HTML 研究简报。
 - 保存主题的问题、检索时间范围、来源和上次检查时间；手动执行更新时比较来源并突出新增来源。
+- 为研究项目订阅 RSS 和 Atom，按标题或摘要筛选新文章，并可抓取所选链接正文加入原有来源列表。
 - 对已保存的研究运行进行全文搜索、引用核对、事件时间线、文献导出、决策矩阵和后续问答。
 - 所有资料和简报保存在本地；主题更新由用户手动触发，不会建立后台定时任务。
 
@@ -65,6 +66,67 @@ deep-research topic update 示例主题 \
   --source http://localhost:8765/articles/new-article.html
 ```
 
+## 按研究主题订阅 RSS 和 Atom
+
+订阅归属于一个已有研究项目 JSON 文件。更新时会保存来源名称、标题、发布日期、摘要和原链接；摘要来自订阅元数据，不代表已经读取文章全文。每个项目的订阅和已见条目保存在相邻的 `.feeds.json` 文件中，例如 `runs/储能研究.json.feeds.json`。更新由命令手动触发，不会建立后台任务。
+
+下面用仓库附带的原创资料站演示从订阅到研究引用的完整流程。先把示例内容复制到临时目录并启动真实 HTTP 服务；复制目录后，可以在另一个终端替换订阅文件，模拟来源发布新文章。
+
+```sh
+mkdir -p .feed-inbox-demo
+cp -R examples/feed_inbox/site/. .feed-inbox-demo/
+python examples/feed_inbox/site.py --dir .feed-inbox-demo
+```
+
+另开一个终端，创建研究项目，并订阅 RSS。`--bundle` 指定项目 JSON 路径，后续 feed 命令都使用同一个项目文件。
+
+```sh
+mkdir -p runs
+deep-research research "社区储能的调度与回收成本" \
+  --source http://127.0.0.1:8766/articles/river-storage.html \
+  --out runs/储能简报.md \
+  --bundle runs/储能研究.json
+
+deep-research feed add http://127.0.0.1:8766/research.rss \
+  --run runs/储能研究.json --name 河湾能源研究站
+deep-research feed list --run runs/储能研究.json
+deep-research feed update --run runs/储能研究.json
+```
+
+首次更新会显示该订阅当前的条目。再次运行 update 时已见条目不会作为新增重复显示；用 `entries` 可随时查看历史记录，也可按标题和摘要关键词筛选。
+
+```sh
+deep-research feed update --run runs/储能研究.json
+deep-research feed entries --run runs/储能研究.json --keyword 储能
+```
+
+现在在服务端所在终端之外执行以下命令，将订阅替换为包含一篇新文章的版本。原有两条仍在新版本中，唯一变化是多了一条带新 GUID 的文章。然后运行更新：本次只显示新增条目，历史记录仍可查询。
+
+```sh
+cp examples/feed_inbox/site/research.after.rss .feed-inbox-demo/research.rss
+deep-research feed update --run runs/储能研究.json
+deep-research feed entries --run runs/储能研究.json --keyword 储能
+```
+
+通过关键词和 `--new` 选中本次新增文章后，import 会使用现有网页抓取逻辑读取链接正文，再按来源编号追加到同一个研究项目。以下示例把“回收”命中的新文章加入来源列表，然后查看来源编号并导出引用。
+
+```sh
+deep-research feed import --run runs/储能研究.json --keyword 回收 --new
+deep-research bibliography preview runs/储能研究.json
+deep-research brief-export runs/储能研究.json --source source-2 \
+  --out runs/回收研究引用.md
+```
+
+也可以添加 Atom 订阅并只更新或查看其中一个订阅；`--entry` 可按稳定的条目标识点选。移除订阅会删除该订阅自己的缓存条目，已经导入项目的研究来源会保留。
+
+```sh
+deep-research feed add http://127.0.0.1:8766/research.atom --run runs/储能研究.json
+deep-research feed update --run runs/储能研究.json --subscription feed-2 --keyword 长时储能
+deep-research feed entries --run runs/储能研究.json --subscription feed-2 --new
+deep-research feed import --run runs/储能研究.json --entry entry-4
+deep-research feed remove feed-2 --run runs/储能研究.json
+```
+
 ## 其他常用命令
 
 ```sh
@@ -78,7 +140,7 @@ deep-research brief-export runs/energy.json --format html --out energy.html
 deep-research timeline runs/energy.json --review timeline-review.json
 ```
 
-运行 `deep-research --help` 或 `deep-research topic --help` 查看命令帮助。更完整的离线搜索示例见 [examples/source_search](examples/source_search/README.md)，时间线示例见 [examples/event_timeline](examples/event_timeline/README.md)。
+运行 `deep-research --help`、`deep-research topic --help` 或 `deep-research feed --help` 查看命令帮助。更完整的离线搜索示例见 [examples/source_search](examples/source_search/README.md)，时间线示例见 [examples/event_timeline](examples/event_timeline/README.md)。
 
 ## 开发检查
 

@@ -1,0 +1,152 @@
+import json
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from deep_research.cli import main
+from deep_research.feed_inbox import parse_feed
+
+
+def test_rss_atom_parsing_and_article_keyword_selection():
+    rss = """<rss version="2.0"><channel><title>水岸研究</title>
+      <item><guid>note-1</guid><title>潮汐变化</title><link>/tide</link>
+      <pubDate>Mon, 07 Dec 2026 10:00:00 GMT</pubDate>
+      <description><![CDATA[<p>河口水位的长期观测记录。</p>]]></description></item>
+    </channel></rss>""".encode()
+    rss_title, rss_entries = parse_feed(rss, "https://feed.example.org/rss.xml")
+    assert rss_title == "水岸研究"
+    assert rss_entries[0]["url"] == "https://feed.example.org/tide"
+    assert rss_entries[0]["summary"] == "河口水位的长期观测记录。"
+
+    atom = """<feed xmlns="http://www.w3.org/2005/Atom" xml:base="/updates/">
+      <title>能源观察</title><entry><id>tag:example.org,2026:storage</id>
+      <title>储能进展</title><link rel="alternate" href="storage"/>
+      <updated>2026-12-08T09:00:00Z</updated><summary>电池储能成本变化</summary>
+      </entry></feed>""".encode()
+    atom_title, atom_entries = parse_feed(atom, "https://feed.example.org/atom.xml")
+    assert atom_title == "能源观察"
+    assert atom_entries[0]["url"] == "https://feed.example.org/updates/storage"
+    assert "储能" in atom_entries[0]["summary"]
+
+
+def test_cli_updates_history_filters_and_imports_selected_article(tmp_path, capsys):
+    class Site(BaseHTTPRequestHandler):
+        feed = b""
+
+        def do_GET(self):
+            if self.path == "/rss.xml":
+                payload, content_type = self.feed, "application/rss+xml"
+            else:
+                slug = self.path.rsplit("/", 1)[-1].split(".", 1)[0]
+                payload = (
+                    f"<html><head><title>{slug} 研究</title></head><body><h1>{slug} 研究</h1>"
+                    "<p>这是一段用于研究来源的原创说明，记录技术背景、观察方法和主要发现，"
+                    "可以帮助研究者核对来源正文并将资料与项目中的其他证据进行比较。</p></body></html>"
+                ).encode()
+                content_type = "text/html; charset=utf-8"
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            self.end_headers()
+            self.wfile.write(payload)
+
+        def log_message(self, *_):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Site)
+    worker = threading.Thread(target=server.serve_forever, daemon=True)
+    worker.start()
+    base_url = f"http://127.0.0.1:{server.server_port}"
+    project_path = tmp_path / "研究.json"
+    project_path.write_text(
+        json.dumps(
+            {
+                "run_id": "研究",
+                "topic": "研究主题",
+                "sources": [
+                    {
+                        "id": "source-1",
+                        "title": "基准来源",
+                        "url": f"{base_url}/seed.html",
+                        "text": "原有正文",
+                    }
+                ],
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    try:
+        Site.feed = _rss(
+            base_url,
+            [
+                ("tide-1", "潮汐观测", "tide.html", "河口的水位观察"),
+                ("wind-1", "风场变化", "wind.html", "沿岸风速与季节"),
+            ],
+        )
+        assert (
+            main(
+                [
+                    "feed",
+                    "add",
+                    f"{base_url}/rss.xml",
+                    "--name",
+                    "本地研究订阅",
+                    "--run",
+                    str(project_path),
+                ]
+            )
+            == 0
+        )
+        assert main(["feed", "list", "--run", str(project_path)]) == 0
+        assert "feed-1\t本地研究订阅" in capsys.readouterr().out
+        assert main(["feed", "update", "--run", str(project_path)]) == 0
+        first_update = capsys.readouterr().out
+        assert "新增 2 篇文章" in first_update
+
+        Site.feed = _rss(
+            base_url,
+            [
+                ("tide-1", "潮汐观测", "tide.html", "河口的水位观察"),
+                ("wind-1", "风场变化", "wind.html", "沿岸风速与季节"),
+                ("storage-1", "储能研究动态", "storage.html", "电池储能材料与成本"),
+            ],
+        )
+        assert main(["feed", "update", "--run", str(project_path)]) == 0
+        second_update = capsys.readouterr().out
+        assert "新增 1 篇文章" in second_update
+        assert "储能研究动态" in second_update
+        assert "潮汐观测" not in second_update
+        assert main(["feed", "entries", "--run", str(project_path)]) == 0
+        history = capsys.readouterr().out
+        assert all(title in history for title in ("潮汐观测", "风场变化", "储能研究动态"))
+
+        assert main(["feed", "import", "--run", str(project_path), "--keyword", "储能"]) == 0
+        imported = capsys.readouterr().out
+        assert "已加入来源 [source-2]" in imported
+        project = json.loads(project_path.read_text(encoding="utf-8"))
+        source = project["sources"][1]
+        assert source["url"] == f"{base_url}/storage.html"
+        assert "主要发现" in source["text"]
+
+        assert main(["feed", "remove", "feed-1", "--run", str(project_path)]) == 0
+        assert "缓存条目已删除" in capsys.readouterr().out
+        inbox = json.loads(Path(f"{project_path}.feeds.json").read_text(encoding="utf-8"))
+        assert inbox["subscriptions"] == []
+        assert inbox["entries"] == []
+        assert len(json.loads(project_path.read_text(encoding="utf-8"))["sources"]) == 2
+    finally:
+        server.shutdown()
+        worker.join(timeout=2)
+        server.server_close()
+
+
+def _rss(base_url, entries):
+    items = "".join(
+        f"<item><guid>{identifier}</guid><title>{title}</title>"
+        f"<link>{base_url}/{path}</link><pubDate>Mon, 07 Dec 2026 10:00:00 GMT</pubDate>"
+        f"<description><![CDATA[<p>{summary}</p>]]></description></item>"
+        for identifier, title, path, summary in entries
+    )
+    return (
+        f"<rss version='2.0'><channel><title>本地研究订阅</title>{items}</channel></rss>".encode()
+    )
