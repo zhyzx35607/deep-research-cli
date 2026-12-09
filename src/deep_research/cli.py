@@ -80,6 +80,7 @@ class _ChineseArgumentParser(argparse.ArgumentParser):
                 "outline_action",
                 "questions_action",
                 "reading_list_action",
+                "source_matrix_action",
             ):
                 required = required.replace(action_name, "子命令")
             localized = f"缺少必需参数：{required}"
@@ -94,6 +95,7 @@ class _ChineseArgumentParser(argparse.ArgumentParser):
                 "outline_action": "子命令",
                 "questions_action": "子命令",
                 "reading_list_action": "子命令",
+                "source_matrix_action": "子命令",
             }.get(argument, argument)
             if detail.startswith("invalid choice: "):
                 localized = f"参数 {argument} 的取值无效，请使用 --help 查看可用选项"
@@ -299,6 +301,45 @@ def _parser() -> argparse.ArgumentParser:
     )
     source_comparison.add_argument(
         "--out", type=Path, help="Markdown 输出路径（省略时显示在终端）"
+    )
+
+    source_matrix = commands.add_parser(
+        "source-matrix",
+        aliases=["来源矩阵"],
+        help="为已有研究来源整理观点、证据和备注对照表",
+        description="在研究项目旁保存用户整理的来源观点、证据摘要和备注，并导出 Markdown 或 CSV。",
+    )
+    source_matrix_actions = source_matrix.add_subparsers(
+        dest="source_matrix_action", required=True
+    )
+    source_matrix_set = source_matrix_actions.add_parser(
+        "set", help="编辑一个来源的观点、证据摘要或备注"
+    )
+    source_matrix_set.add_argument("run", type=Path, help="已保存的研究项目 JSON 文件")
+    source_matrix_set.add_argument("source_id", help="研究项目中的来源 ID")
+    source_matrix_set.add_argument("--viewpoint", help="该来源表达的观点")
+    source_matrix_set.add_argument("--evidence", help="支持观点的证据摘要")
+    source_matrix_set.add_argument("--note", help="用户备注")
+
+    source_matrix_export = source_matrix_actions.add_parser(
+        "export", help="查看或导出研究项目的来源对照表"
+    )
+    source_matrix_export.add_argument("run", type=Path, help="已保存的研究项目 JSON 文件")
+    source_matrix_export.add_argument(
+        "--source",
+        action="append",
+        default=[],
+        metavar="SOURCE_ID",
+        help="仅包含此来源 ID，可重复指定（默认包含全部来源）",
+    )
+    source_matrix_export.add_argument(
+        "--format",
+        choices=("markdown", "md", "csv"),
+        default="markdown",
+        help="对照表格式（默认：markdown）",
+    )
+    source_matrix_export.add_argument(
+        "--out", type=Path, help="输出路径（省略时显示在终端）"
     )
 
     bibliography = commands.add_parser(
@@ -1420,6 +1461,46 @@ def _source_comparison(args: argparse.Namespace) -> int:
     return 0
 
 
+def _source_matrix(args: argparse.Namespace) -> int:
+    from .source_matrix.core import edit_source, load_matrix, matrix_path, save_matrix
+    from .source_matrix.render import render_csv, render_markdown
+
+    run = json.loads(args.run.read_text(encoding="utf-8"))
+    if args.source_matrix_action == "set":
+        if args.viewpoint is None and args.evidence is None and args.note is None:
+            raise ValueError("至少要指定 --viewpoint、--evidence 或 --note 之一")
+        matrix = load_matrix(args.run, run)
+        matrix = edit_source(
+            matrix,
+            args.source_id,
+            viewpoint=args.viewpoint,
+            evidence=args.evidence,
+            notes=args.note,
+        )
+        save_matrix(args.run, matrix)
+        print(f"已更新来源 [{args.source_id}] 的观点、证据或备注：{matrix_path(args.run)}")
+        return 0
+
+    matrix = load_matrix(args.run, run, source_ids=args.source or None)
+    rendered = (
+        render_csv(matrix)
+        if args.format == "csv"
+        else render_markdown(matrix)
+    )
+    if args.out:
+        protected_paths = {args.run.resolve(), matrix_path(args.run).resolve()}
+        if args.out.resolve() in protected_paths:
+            raise ValueError("对照表输出路径不能覆盖研究项目或来源矩阵备注文件")
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(rendered, encoding="utf-8", newline="")
+        print(f"已导出来源对照表（{args.format}）：{args.out}", file=sys.stderr)
+    else:
+        sys.stdout.write(rendered)
+        if rendered and not rendered.endswith("\n"):
+            sys.stdout.write("\n")
+    return 0
+
+
 def _bibliography(args: argparse.Namespace) -> int:
     if args.bibliography_action == "preview":
         print(preview_run(args.run, args.overrides))
@@ -1806,6 +1887,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _compare(args)
         if args.command in {"来源对照", "source-compare"}:
             return _source_comparison(args)
+        if args.command in {"source-matrix", "来源矩阵"}:
+            return _source_matrix(args)
         if args.command == "bibliography":
             return _bibliography(args)
         if args.command in {"literature-review", "literature"}:

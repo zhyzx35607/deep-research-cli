@@ -361,6 +361,34 @@ deep-research 来源对照 examples/renewables-run.json \
 
 省略 `--source` 可比较项目中的全部来源；省略 `--out` 可直接在终端查看对照表。运行 `deep-research 来源对照 --help` 查看参数说明。更多用法见[来源对照示例](examples/source_comparison/README.md)。
 
+## 整理来源证据矩阵
+
+`source-matrix` 用于人工整理同一研究项目中的来源观点、证据摘要和备注。它复用项目里已有的来源 ID 与链接；标注单独保存在项目同目录、以项目名命名的 `<项目名>.source-matrix.json` 文件中（例如 `城区降温试点.source-matrix.json`），不会改写原项目。导出时可重复指定 `--source` 筛选来源，并选择 Markdown 或 CSV。
+
+下面从仓库附带的本地资料创建项目，为两个来源添加标注，再分别导出 Markdown 和 CSV：
+
+```sh
+deep-research import examples/source_matrix/sources --name 城区降温试点 \
+  --output .source-matrix-demo/城区降温试点.json
+
+deep-research source-matrix set .source-matrix-demo/城区降温试点.json local-1 \
+  --viewpoint "树荫改造有助于降低步行区域热暴露" \
+  --evidence "项目观测记录报告树荫区正午地表温度低于无遮挡路面。" \
+  --note "观测时间为夏季午间，注意不要外推到全年。"
+deep-research source-matrix set .source-matrix-demo/城区降温试点.json local-2 \
+  --viewpoint "屋顶降温效果受建筑条件影响" \
+  --evidence "试点记录显示，隔热屋顶降低了室内峰值温度，但不同建筑差异明显。" \
+  --note "与树荫观测的测量位置不同。"
+
+deep-research source-matrix export .source-matrix-demo/城区降温试点.json \
+  --format markdown --out .source-matrix-demo/城区降温对照.md
+deep-research source-matrix export .source-matrix-demo/城区降温试点.json \
+  --format csv --source local-1 --source local-2 \
+  --out .source-matrix-demo/城区降温对照.csv
+```
+
+`set` 可按来源 ID 增补或更新任意标注字段；`export` 默认包含项目中的全部来源，省略 `--out` 时将表格打印到终端。该功能保留原有来源记录，适合持续补充研究者的判断和核对备注。完整离线示例见 [来源证据矩阵示例](examples/source_matrix/README.md)。
+
 ## 其他常用命令
 
 ```sh
