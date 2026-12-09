@@ -34,6 +34,9 @@ def test_local_sources_can_be_tracked_filtered_after_restart_and_cited(tmp_path)
     initial_list = _run_cli("reading-list", "list", "--run", project).stdout
     assert "local-1" in initial_list and "待读" in initial_list
 
+    initial_list = _run_cli("reading-list", "list", "--run", project).stdout
+    assert "local-1" in initial_list and "待读" in initial_list
+
     _run_cli(
         "reading-list",
         "set",
@@ -47,6 +50,21 @@ def test_local_sources_can_be_tracked_filtered_after_restart_and_cited(tmp_path)
         "reading-list", "list", "--run", project, "--status", "阅读中"
     ).stdout
     assert "local-1" in in_progress and "阅读中" in in_progress
+
+    _run_cli(
+        "reading-list",
+        "set",
+        "local-1",
+        "--status",
+        "待读",
+        "--run",
+        project,
+    )
+    # A fresh process sees the explicit return to the unread status.
+    unread = _run_cli(
+        "reading-list", "list", "--run", project, "--status", "待读"
+    ).stdout
+    assert "local-1" in unread and "待读" in unread
 
     _run_cli(
         "reading-list",
