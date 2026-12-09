@@ -148,7 +148,7 @@ deep-research feed entries --run runs/储能研究.json --subscription feed-3
 
 实际 CLI 验收、公开订阅源联网冒烟和开发检查结果详见验收记录。[订阅收件箱验收记录](examples/feed_inbox/acceptance.md)
 
-## 从研究资料生成事件时间线
+## 把研究资料整理成事件时间线
 
 `timeline` 读取选定研究任务中已保存的来源正文，提取事件日期、事件描述、来源链接和依据摘录。事件发生日期与文章发布日期分别记录；只有年月时保留为月份，没有日期时保持未标注，不会推定具体日期。来源说法不同时，时间线会保留各自的说法和摘录，供人工核对。
 
@@ -157,6 +157,8 @@ deep-research feed entries --run runs/储能研究.json --subscription feed-3
 ```sh
 deep-research timeline runs/energy.json --review runs/energy-timeline.json
 ```
+
+可先运行 `deep-research timeline --help` 查看参数。默认使用研究任务配置的模型；若当前环境未配置模型，可用 `--offline` 按来源句子提取日期和事件，不会推定来源未提供的日期。
 
 审阅文件创建后，可直接编辑事件描述、日期和出处。之后再次运行时省略研究任务路径，命令会读取审阅文件中的人工修改，再导出 Markdown 或 CSV。导出内容会分别标注已知日期、日期不明和来源说法不一，并保留来源链接、文章发布日期与依据摘录：
 

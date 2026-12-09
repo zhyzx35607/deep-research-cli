@@ -252,6 +252,11 @@ _DATE_RANGE = re.compile(
 )
 _DATE_SINGLE = re.compile(rf"(?P<date>{_DATE_VALUE})", re.IGNORECASE)
 _SENTENCES = re.compile(r"(?<=[.!?。！？])\s*|\n+")
+_STATIC_BACKGROUND = re.compile(
+    r"\b(?:is|are|was|were)\s+"
+    r"(?:overseen|managed|operated|governed|administered|located|situated|based|led|owned)\b",
+    re.IGNORECASE,
+)
 
 
 def _date_value(value: str) -> str:
@@ -348,6 +353,8 @@ def _local_events(run: SavedRun) -> list[Event]:
             else:
                 date_match = _DATE_SINGLE.search(sentence)
                 if not date_match:
+                    if _STATIC_BACKGROUND.search(sentence):
+                        continue
                     events.append(
                         Event(
                             id=f"event-{len(events) + 1}",
