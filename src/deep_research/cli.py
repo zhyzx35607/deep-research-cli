@@ -33,6 +33,7 @@ from .feed_inbox import (
 )
 from .followup import Answer, load_followup_session, load_followup_transcript, render_answer
 from .local_import import discover_files, import_folder
+from .report_outline import generate_outline, load_outline, render_outline_markdown, save_outline
 from .retrieval import fetch_source, search_wikipedia
 from .saved_runs import load_saved_run
 from .source_search import open_saved_match, resolve_run_paths, search_saved_runs
@@ -65,7 +66,13 @@ class _ChineseArgumentParser(argparse.ArgumentParser):
     def error(self, message: str) -> None:
         if message.startswith("the following arguments are required: "):
             required = message.partition(": ")[2]
-            for action_name in ("feed_action", "topic_action", "bibliography_action", "outline_action"):
+            for action_name in (
+                "feed_action",
+                "topic_action",
+                "bibliography_action",
+                "outline_action",
+                "questions_action",
+            ):
                 required = required.replace(action_name, "子命令")
             localized = f"缺少必需参数：{required}"
         elif message.startswith("unrecognized arguments: "):
@@ -77,6 +84,7 @@ class _ChineseArgumentParser(argparse.ArgumentParser):
                 "topic_action": "子命令",
                 "bibliography_action": "子命令",
                 "outline_action": "子命令",
+                "questions_action": "子命令",
             }.get(argument, argument)
             if detail.startswith("invalid choice: "):
                 localized = f"参数 {argument} 的取值无效，请使用 --help 查看可用选项"
@@ -123,6 +131,91 @@ def _parser() -> argparse.ArgumentParser:
     topic_update.add_argument("--dir", type=Path, default=Path(".deep-research/topics"), help="主题数据目录（默认：.deep-research/topics）")
     topic_update.add_argument("--out", type=Path, help="简报 Markdown 路径（默认保存到主题目录）")
     topic_update.add_argument("--limit", type=int, default=3, help="维基百科最多检索的文章数（默认：3）")
+
+    outline = commands.add_parser(
+        "outline",
+        help="从研究来源生成可编辑的报告大纲",
+        description="生成来源关联的大纲 JSON，编辑要点后导出带来源链接的 Markdown。",
+    )
+    outline_actions = outline.add_subparsers(dest="outline_action", required=True)
+    outline_generate = outline_actions.add_parser("generate", help="从已保存研究项目生成大纲")
+    outline_generate.add_argument("run", type=Path, help="已保存的研究运行 JSON 文件")
+    outline_generate.add_argument("--out", type=Path, required=True, help="大纲 JSON 输出路径")
+    outline_generate.add_argument("--title", help="大纲标题（默认使用研究问题）")
+
+    outline_edit = outline_actions.add_parser("edit", help="编辑大纲中的要点")
+    outline_edit.add_argument("outline", type=Path, help="大纲 JSON 文件")
+    outline_edit.add_argument("--item", required=True, help="要点 ID，例如 item-001")
+    outline_edit.add_argument("--text", required=True, help="替换后的要点文字")
+
+    outline_export = outline_actions.add_parser("export", help="导出 Markdown 研究大纲")
+    outline_export.add_argument("outline", type=Path, help="大纲 JSON 文件")
+    outline_export.add_argument("--out", type=Path, required=True, help="Markdown 输出路径")
+
+    questions = commands.add_parser(
+        "questions",
+        aliases=["question-tree"],
+        help="将研究主题拆成问题树并追踪证据",
+        description="编辑研究问题、关联已有来源，并导出带来源定位信息的 Markdown 研究提纲。",
+    )
+    question_actions = questions.add_subparsers(
+        dest="questions_action", required=True
+    )
+    questions_create = question_actions.add_parser(
+        "create", help="从已保存的研究项目创建问题树"
+    )
+    questions_create.add_argument("run", type=Path, help="已保存的研究运行 JSON 文件")
+    questions_create.add_argument(
+        "--out", type=Path, required=True, help="问题树 JSON 输出路径"
+    )
+    questions_create.add_argument("--topic", help="研究主题（默认使用研究项目的问题）")
+
+    questions_add = question_actions.add_parser("add", help="添加研究问题")
+    questions_add.add_argument("tree", type=Path, help="问题树 JSON 文件")
+    questions_add.add_argument("text", help="问题文本")
+    questions_add.add_argument("--parent", help="父问题 ID；省略时添加为顶层问题")
+
+    questions_edit = question_actions.add_parser("edit", help="编辑问题文本")
+    questions_edit.add_argument("tree", type=Path, help="问题树 JSON 文件")
+    questions_edit.add_argument("id", help="问题 ID")
+    questions_edit.add_argument("--text", required=True, help="替换问题文本")
+
+    questions_move = question_actions.add_parser("move", help="调整问题顺序或父级")
+    questions_move.add_argument("tree", type=Path, help="问题树 JSON 文件")
+    questions_move.add_argument("id", help="问题 ID")
+    questions_move.add_argument("position", type=int, help="同级中的新位置，从 1 开始")
+    move_target = questions_move.add_mutually_exclusive_group()
+    move_target.add_argument("--parent", help="移动到此父问题下；省略时保留当前父级")
+    move_target.add_argument("--root", action="store_true", help="将问题提升为顶层问题")
+
+    questions_link = question_actions.add_parser(
+        "link", help="将已有研究来源的证据关联到问题"
+    )
+    questions_link.add_argument("tree", type=Path, help="问题树 JSON 文件")
+    questions_link.add_argument("id", help="问题 ID")
+    questions_link.add_argument("source_id", help="研究来源 ID")
+    questions_link.add_argument("--summary", required=True, help="该来源与问题相关的证据摘要")
+    questions_link.add_argument("--quote", help="来源中的原文摘录，用于核对定位信息")
+    questions_link.add_argument(
+        "--run", type=Path, help="包含该来源正文的研究运行 JSON 文件；使用 --quote 时必需"
+    )
+
+    questions_status = question_actions.add_parser("status", help="更新问题追踪状态")
+    questions_status.add_argument("tree", type=Path, help="问题树 JSON 文件")
+    questions_status.add_argument("id", help="问题 ID")
+    questions_status.add_argument(
+        "status",
+        choices=("todo", "in_progress", "answered"),
+        help="新状态：todo（待查）、in_progress（进行中）或 answered（已回答）",
+    )
+
+    questions_show = question_actions.add_parser("show", help="查看问题树和当前研究进度")
+    questions_show.add_argument("tree", type=Path, help="问题树 JSON 文件")
+
+    questions_export = question_actions.add_parser("export", help="导出 Markdown 研究提纲")
+    questions_export.add_argument("tree", type=Path, help="问题树 JSON 文件")
+    questions_export.add_argument("--out", type=Path, required=True, help="Markdown 提纲输出路径")
+
     feed = commands.add_parser("feed", help="管理研究项目的 RSS 和 Atom 订阅")
     feed_actions = feed.add_subparsers(dest="feed_action", required=True)
     feed_add = feed_actions.add_parser("add", help="向研究项目添加 RSS 或 Atom 订阅")
@@ -1119,6 +1212,140 @@ def _topic(args: argparse.Namespace) -> int:
     return _topic_update(args)
 
 
+def _outline(args: argparse.Namespace) -> int:
+    if args.outline_action == "generate":
+        run = load_saved_run(args.run)
+        outline = generate_outline(run, title=args.title)
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        save_outline(outline, args.out)
+        print(f"已生成研究大纲：{args.out}")
+        return 0
+
+    outline = load_outline(args.outline)
+    if args.outline_action == "edit":
+        text = args.text.strip()
+        if not text:
+            raise ValueError("要点文字不能为空")
+        item = next(
+            (
+                item
+                for section in outline["sections"]
+                for item in section["items"]
+                if item["id"] == args.item
+            ),
+            None,
+        )
+        if item is None:
+            raise ValueError(f"大纲中不存在要点 ID {args.item!r}")
+        item["text"] = text
+        save_outline(outline, args.outline)
+        print(f"已更新大纲要点：{args.item}")
+        return 0
+
+    rendered = render_outline_markdown(outline)
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(rendered, encoding="utf-8")
+    print(f"已导出 Markdown 研究大纲：{args.out}")
+    return 0
+
+
+def _questions(args: argparse.Namespace) -> int:
+    from .question_tree import (
+        add_question,
+        create_tree,
+        edit_question,
+        link_evidence,
+        load_tree,
+        progress_summary,
+        render_markdown,
+        reorder_question,
+        save_tree,
+    )
+
+    if args.questions_action == "create":
+        run = load_saved_run(args.run)
+        topic = args.topic or run.get("question") or run.get("topic") or run.get("query")
+        tree = create_tree(topic, run)
+        save_tree(args.out, tree)
+        print(f"已创建问题树：{args.out}（已载入 {len(tree['sources'])} 个研究来源）")
+        return 0
+
+    tree = load_tree(args.tree)
+    if args.questions_action == "add":
+        previous_ids = {question["id"] for question in tree["questions"]}
+        tree = add_question(tree, args.text, parent_id=args.parent)
+        question_id = next(
+            question["id"] for question in tree["questions"] if question["id"] not in previous_ids
+        )
+        save_tree(args.tree, tree)
+        print(f"已添加问题 {question_id}：{args.text}")
+        return 0
+
+    if args.questions_action == "edit":
+        tree = edit_question(tree, args.id, text=args.text)
+        save_tree(args.tree, tree)
+        print(f"已更新问题：{args.id}")
+        return 0
+
+    if args.questions_action == "move":
+        tree = reorder_question(
+            tree,
+            args.id,
+            args.position,
+            parent_id=args.parent,
+            move_to_root=args.root,
+        )
+        save_tree(args.tree, tree)
+        print(f"已调整问题顺序：{args.id} → 第 {args.position} 位")
+        return 0
+
+    if args.questions_action == "link":
+        source_text = None
+        if args.run is not None:
+            run = load_saved_run(args.run)
+            source = next(
+                (item for item in run["sources"] if item["id"] == args.source_id), None
+            )
+            if source is None:
+                raise ValueError(f"研究项目中没有来源 ID {args.source_id!r}")
+            source_text = source["text"]
+        if args.quote and source_text is None:
+            raise ValueError("使用 --quote 时必须通过 --run 提供来源正文")
+        tree = link_evidence(
+            tree,
+            args.id,
+            args.source_id,
+            args.summary,
+            quote=args.quote,
+            source_text=source_text,
+        )
+        save_tree(args.tree, tree)
+        print(f"已将来源 {args.source_id} 的证据关联到问题 {args.id}")
+        return 0
+
+    if args.questions_action == "status":
+        tree = edit_question(tree, args.id, status=args.status)
+        save_tree(args.tree, tree)
+        print(f"已更新问题 {args.id} 的状态：{args.status}")
+        return 0
+
+    rendered = render_markdown(tree)
+    if args.questions_action == "show":
+        counts = progress_summary(tree)
+        print(
+            "问题进度："
+            f"总计 {counts['total']} 项，待查 {counts['todo']} 项，"
+            f"进行中 {counts['in_progress']} 项，已回答 {counts['answered']} 项。"
+        )
+        sys.stdout.write(rendered)
+        return 0
+
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(rendered, encoding="utf-8")
+    print(f"已导出 Markdown 研究提纲：{args.out}")
+    return 0
+
+
 def _compare(args: argparse.Namespace) -> int:
     run_data = json.loads(args.run.read_text(encoding="utf-8"))
     matrix = compare_run(run_data)
@@ -1448,6 +1675,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _research(args)
         if args.command == "topic":
             return _topic(args)
+        if args.command == "outline":
+            return _outline(args)
+        if args.command in {"questions", "question-tree"}:
+            return _questions(args)
         if args.command == "feed":
             return _feed(args)
         if args.command == "compare":

@@ -208,6 +208,48 @@ python examples/event_timeline/site.py --dir "$DEMO_DIR/site"
 
 在另一个终端执行示例文档中的 `deep-research research` 命令，将资料站文章保存为研究任务，然后运行 `deep-research timeline --help` 查看选项。提取使用与研究简报相同的模型配置；修改 JSON 后重新运行 `timeline --review` 可重复导出，不会重新抓取来源。
 
+## 把研究主题拆成问题树并追踪证据
+
+`questions` 从已有研究项目创建问题树。可以添加和编辑问题、调整层级与顺序、关联已有来源中的证据，并把问题标为待查、进行中或已回答。`show` 查看整体进度，`export` 生成包含状态、证据摘要、原文摘录和来源定位信息的 Markdown 研究提纲。关联原文摘录时，命令会核验摘录确实存在于研究来源中，并记录行号与字符位置。
+
+下面使用仓库附带的河湾区学校屋顶绿化原创资料。导入三份本地资料后，创建问题树并添加子问题；`add` 按顺序生成 `q1`、`q2` 等问题 ID。
+
+```sh
+mkdir -p runs
+deep-research import examples/question_tree/sources \
+  --name "河湾区学校屋顶绿化研究" --output runs/河湾区屋顶绿化研究.json
+deep-research questions create runs/河湾区屋顶绿化研究.json \
+  --out runs/河湾区屋顶绿化问题树.json \
+  --topic "屋顶绿化能否降低河湾区学校夏季教室热暴露？"
+
+deep-research questions add runs/河湾区屋顶绿化问题树.json \
+  "屋顶绿化能否降低河湾区学校夏季教室热暴露？"
+deep-research questions add runs/河湾区屋顶绿化问题树.json \
+  "屋顶绿化能降低屋面表面温度多少？" --parent q1
+deep-research questions add runs/河湾区屋顶绿化问题树.json \
+  "屋顶绿化对教室室内温度和学生热暴露有什么影响？" --parent q1
+deep-research questions add runs/河湾区屋顶绿化问题树.json \
+  "试点建设及维护成本是多少？" --parent q1
+```
+
+可用 `edit` 修改问题文字，用 `move` 调整同级顺序或移动到另一父问题下。下面将预算问题移到第二位，把屋面观测证据关联到 `q2`，再更新状态并查看、导出提纲。
+
+```sh
+deep-research questions edit runs/河湾区屋顶绿化问题树.json q3 \
+  --text "屋顶绿化对教室室内温度和学生热暴露有何影响？"
+deep-research questions move runs/河湾区屋顶绿化问题树.json q4 2
+deep-research questions link runs/河湾区屋顶绿化问题树.json q2 local-1 \
+  --summary "五个晴天的观测中，绿化屋面表面温度低于相邻未绿化屋面。" \
+  --quote '绿化屋面下午两点的表面温度平均为34.2℃，相邻未绿化屋面为41.8℃。' \
+  --run runs/河湾区屋顶绿化研究.json
+deep-research questions status runs/河湾区屋顶绿化问题树.json q2 in_progress
+deep-research questions show runs/河湾区屋顶绿化问题树.json
+deep-research questions export runs/河湾区屋顶绿化问题树.json \
+  --out runs/河湾区屋顶绿化研究提纲.md
+```
+
+状态值为 `todo`（待查）、`in_progress`（进行中）和 `answered`（已回答）。示例中的 `local-1` 是按文件名排序后第一份资料的来源 ID。完整资料与说明见[问题树示例](examples/question_tree/README.md)。
+
 ## 根据研究证据生成报告大纲
 
 `outline generate` 从已保存研究项目的来源正文生成分层大纲，并为每个要点保留支持它的来源。正文已有 Markdown 标题时沿用标题，否则按背景与目标、主要发现、实施进展、挑战与资料局限归类。要点保留来源原句，生成过程完全离线；大纲 JSON 可先人工修改，再导出为带引用标记和来源链接的 Markdown。编辑要点时使用稳定 ID，生成文件中的第一条要点为 `item-001`。
