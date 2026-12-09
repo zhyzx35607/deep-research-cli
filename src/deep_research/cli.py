@@ -285,7 +285,6 @@ def _parser() -> argparse.ArgumentParser:
         "--status", choices=STATUSES, required=True, help="新的阅读状态：待读、阅读中或已读"
     )
 
-
     compare = commands.add_parser(
         "compare",
         help="比较已保存研究中的来源观点",

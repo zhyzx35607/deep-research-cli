@@ -181,25 +181,22 @@ deep-research bibliography export examples/bibliography_export/run.json \
 
 `reading-list` 为研究项目中的来源记录阅读状态，支持“待读”“阅读中”和“已读”。状态保存在项目旁边的 `.reading.json` 文件中，例如 `run.json` 对应 `run.json.reading.json`；来源本身和现有报告数据不会被改写。省略筛选条件时，列表显示项目的全部来源，新来源默认显示为“待读”。
 
-下面使用仓库中的本地研究项目查看来源，将一项标记为阅读中，再筛出仍待读的材料：
-
-```sh
-deep-research reading-list list --run examples/event_timeline/saved-run.json
-deep-research reading-list set council-archive --status 阅读中 \
-  --run examples/event_timeline/saved-run.json
-deep-research reading-list list --run examples/event_timeline/saved-run.json \
-  --status 待读
-```
-
-状态可以设为 `待读`、`阅读中` 或 `已读`。之后再次运行 `list` 会从旁边的状态文件读取更新；也可以按其他状态筛选。整理完成后，来源仍可按原来源 ID 纳入简报或报告，例如：
+可以先把仓库附带的本地文档导入研究项目，再更新状态、筛出待读来源，并按原项目导出带引用的报告：
 
 ```sh
 mkdir -p runs
-deep-research reading-list set council-archive --status 已读 \
-  --run examples/event_timeline/saved-run.json
-deep-research brief-export examples/event_timeline/saved-run.json \
-  --source council-archive --out runs/图书馆议会纪要引用.md
+deep-research import examples/local_import --name cooling-pilot \
+  --output runs/cooling-pilot.json
+deep-research reading-list list --run runs/cooling-pilot.json
+deep-research reading-list set local-1 --status 阅读中 --run runs/cooling-pilot.json
+deep-research reading-list list --run runs/cooling-pilot.json --status 待读
+deep-research reading-list set local-1 --status 已读 --run runs/cooling-pilot.json
+deep-research reading-list list --run runs/cooling-pilot.json --status 已读
+deep-research report-export runs/cooling-pilot.json \
+  --out runs/cooling-pilot-report.md
 ```
+
+`local-1` 是导入后显示的来源 ID。状态写入项目旁边的 `.reading.json` 文件，重新运行 CLI 时仍会保留；状态文件与项目来源分开保存，因此导出的报告继续使用项目中的来源和引用。`list` 不带 `--status` 时显示全部来源，也可将筛选值设为 `待读`、`阅读中` 或 `已读`。
 
 运行 `deep-research reading-list --help` 查看全部选项。
 

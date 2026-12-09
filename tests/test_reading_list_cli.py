@@ -31,6 +31,8 @@ def test_local_sources_can_be_tracked_filtered_after_restart_and_cited(tmp_path)
     sources = json.loads(project.read_text(encoding="utf-8"))["sources"]
     assert len(sources) == 5
     assert sources[0]["id"].startswith("local-")
+    initial_list = _run_cli("reading-list", "list", "--run", project).stdout
+    assert "local-1" in initial_list and "待读" in initial_list
 
     _run_cli(
         "reading-list",
@@ -64,6 +66,21 @@ def test_local_sources_can_be_tracked_filtered_after_restart_and_cited(tmp_path)
         "reading-list", "list", "--run", project, "--status", "已读"
     ).stdout
     assert "local-1" in read and "已读" in read
+
+    _run_cli(
+        "reading-list",
+        "set",
+        "local-1",
+        "--status",
+        "待读",
+        "--run",
+        project,
+    )
+    # A second fresh process confirms the 待读 update was persisted.
+    pending = _run_cli(
+        "reading-list", "list", "--run", project, "--status", "待读"
+    ).stdout
+    assert "local-1" in pending and "待读" in pending
 
     _run_cli("report-export", project, "--out", report)
     rendered = report.read_text(encoding="utf-8")
