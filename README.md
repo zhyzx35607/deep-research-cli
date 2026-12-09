@@ -340,9 +340,15 @@ deep-research report-export examples/renewables-run.json \
 
 ## 按主题对照研究来源
 
-`来源对照` 从同一研究项目中选择至少两个来源，按主题并排整理来源观点，标出相互一致的结论和存在差异的说法。每条观点都带来源标记，便于回到项目中的原文核对。重复指定 `--source` 可只比较选中的来源；省略该参数时使用项目中的全部来源。结果默认显示在终端，也可用 `--out` 保存为 Markdown。
+`来源对照` 从同一研究项目中选择至少两个来源，按主题并排整理来源观点，标出相互一致的结论和存在差异的说法。每条观点都带来源标记，便于回到项目中的原文核对。重复指定 `--source` 可只比较选中的来源；省略该参数时使用项目中的全部来源。省略 `--out` 时，完整对照表显示在终端；指定 `--out` 时保存为 Markdown。仓库示例脚本会导出文件并在终端打印文件内容，可直接同时检查两种结果。
 
-下面使用仓库附带的可再生能源研究项目，比较 IEA 与 IRENA 的来源并保存结果：
+下面使用仓库附带的可再生能源研究项目，比较 IEA 与 IRENA 的来源，导出 Markdown 并在终端查看：
+
+```sh
+sh examples/source_comparison/run.sh
+```
+
+脚本会把结果保存到 `examples/source_comparison/renewables-comparison.md`，并将该文件内容打印到终端。要指定来源和输出路径，可运行：
 
 ```sh
 deep-research 来源对照 examples/renewables-run.json \
@@ -351,11 +357,7 @@ deep-research 来源对照 examples/renewables-run.json \
   --out renewables-comparison.md
 ```
 
-运行 `deep-research 来源对照 --help` 查看参数说明。省略来源选择并直接查看全部来源的对照结果：
-
-```sh
-deep-research 来源对照 examples/renewables-run.json
-```
+省略 `--source` 可比较项目中的全部来源；省略 `--out` 可直接在终端查看对照表。运行 `deep-research 来源对照 --help` 查看参数说明。更多用法见[来源对照示例](examples/source_comparison/README.md)。
 
 ## 其他常用命令
 
