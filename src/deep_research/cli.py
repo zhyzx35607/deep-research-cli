@@ -35,6 +35,12 @@ from .followup import Answer, load_followup_session, load_followup_transcript, r
 from .local_import import discover_files, import_folder
 from .retrieval import fetch_source, search_wikipedia
 from .saved_runs import load_saved_run
+from .source_comparison import (
+    compare_selected_sources,
+)
+from .source_comparison import (
+    render_markdown as render_source_comparison,
+)
 from .source_search import open_saved_match, resolve_run_paths, search_saved_runs
 from .source_search.search import render_json as render_search_json
 from .source_search.search import render_markdown as render_search_markdown
@@ -176,6 +182,24 @@ def _parser() -> argparse.ArgumentParser:
     )
     compare.add_argument(
         "--out", type=Path, help="将报告写入此路径（否则输出到标准输出）"
+    )
+
+    source_comparison = commands.add_parser(
+        "来源对照",
+        aliases=["source-compare"],
+        help="按主题并排对照研究来源观点",
+        description="选择同一研究项目中的来源，提取相关观点并标出一致结论与分歧。",
+    )
+    source_comparison.add_argument("run", type=Path, help="已保存的研究项目 JSON 文件")
+    source_comparison.add_argument(
+        "--source",
+        action="append",
+        default=[],
+        metavar="SOURCE_ID",
+        help="要比较的来源 ID，可重复指定；省略时使用项目中的全部来源",
+    )
+    source_comparison.add_argument(
+        "--out", type=Path, help="Markdown 输出路径（省略时显示在终端）"
     )
 
     bibliography = commands.add_parser(
@@ -1134,6 +1158,54 @@ def _compare(args: argparse.Namespace) -> int:
     return 0
 
 
+def _source_comparison(args: argparse.Namespace) -> int:
+    run = json.loads(args.run.read_text(encoding="utf-8"))
+    if not isinstance(run, dict):
+        raise TypeError("研究项目必须是 JSON 对象")
+    sources = run.get("sources", run.get("documents", run.get("results")))
+    if not isinstance(sources, list):
+        raise TypeError("研究项目必须包含来源列表")
+
+    available_ids = list(
+        dict.fromkeys(
+            source_id
+            for source in sources
+            if isinstance(source, dict)
+            for source_id in [source.get("id") or source.get("source_id")]
+            if isinstance(source_id, str) and source_id
+        )
+    )
+    source_ids = args.source or available_ids
+    if len(source_ids) < 2:
+        raise ValueError("至少要选择两个来源，项目中至少需要两个来源才能比较")
+    if len(source_ids) != len(set(source_ids)):
+        raise ValueError("来源 ID 不能重复")
+
+    known_ids = set(available_ids)
+    unknown_ids = [source_id for source_id in source_ids if source_id not in known_ids]
+    if unknown_ids:
+        raise ValueError(f"研究项目中找不到来源 ID：{', '.join(unknown_ids)}")
+
+    matrix = compare_selected_sources(run, source_ids)
+    report = render_source_comparison(matrix)
+    if args.out:
+        if args.out.resolve() == args.run.resolve():
+            raise ValueError("Markdown 输出路径不能覆盖研究项目文件")
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(report, encoding="utf-8")
+        print(f"已导出来源观点对照 Markdown：{args.out}")
+    else:
+        sys.stdout.write(report)
+        if report and not report.endswith("\n"):
+            sys.stdout.write("\n")
+
+    print(
+        f"已比较 {len(matrix.sources)} 个来源，整理出 {len(matrix.claims)} 个主题。",
+        file=sys.stderr,
+    )
+    return 0
+
+
 def _bibliography(args: argparse.Namespace) -> int:
     if args.bibliography_action == "preview":
         print(preview_run(args.run, args.overrides))
@@ -1452,6 +1524,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _feed(args)
         if args.command == "compare":
             return _compare(args)
+        if args.command in {"来源对照", "source-compare"}:
+            return _source_comparison(args)
         if args.command == "bibliography":
             return _bibliography(args)
         if args.command in {"literature-review", "literature"}:

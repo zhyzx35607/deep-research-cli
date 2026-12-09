@@ -9,6 +9,7 @@
 - 保存主题的问题、检索时间范围、来源和上次检查时间；手动执行更新时比较来源并突出新增来源。
 - 为研究项目订阅 RSS 和 Atom，按标题或摘要筛选新文章，并可抓取所选链接正文加入原有来源列表。
 - 对已保存研究进行全文搜索、引用核对和后续问答；还可将来源整理为逐项带链接与原文摘录的事件时间线，并导出文献、决策矩阵等成果。
+- 可按主题并排对照同一研究项目中的多个来源，快速查看一致结论、观点分歧及其来源标记。
 - 根据已收集来源生成分层报告大纲，逐项保留支持出处；可编辑要点并导出带来源链接的 Markdown。
 - 所有资料和简报保存在本地；主题更新由用户手动触发，不会建立后台定时任务。
 
@@ -271,6 +272,25 @@ deep-research report-export examples/renewables-run.json \
 ```
 
 `--format` 可选 `markdown` 或 `html`，默认 Markdown。省略 `--out` 时会按项目文件名生成 `.report.md` 或 `.report.html` 文件。`--evidence omit` 仅省略原始摘录块，整理出的发现、文内引用和参考文献仍会保留。示例项目与输出说明见[报告导出示例](examples/report_export/README.md)。
+
+## 按主题对照研究来源
+
+`来源对照` 从同一研究项目中选择至少两个来源，按主题并排整理来源观点，标出相互一致的结论和存在差异的说法。每条观点都带来源标记，便于回到项目中的原文核对。重复指定 `--source` 可只比较选中的来源；省略该参数时使用项目中的全部来源。结果默认显示在终端，也可用 `--out` 保存为 Markdown。
+
+下面使用仓库附带的可再生能源研究项目，比较 IEA 与 IRENA 的来源并保存结果：
+
+```sh
+deep-research 来源对照 examples/renewables-run.json \
+  --source iea-renewables-2024 \
+  --source irena-statistics-2024 \
+  --out renewables-comparison.md
+```
+
+运行 `deep-research 来源对照 --help` 查看参数说明。省略来源选择并直接查看全部来源的对照结果：
+
+```sh
+deep-research 来源对照 examples/renewables-run.json
+```
 
 ## 其他常用命令
 
