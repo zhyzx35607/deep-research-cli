@@ -6,6 +6,7 @@
 
 - 从 Wikipedia 搜索资料，或直接抓取指定网页并保存来源原文。
 - 生成带来源链接和引用的 Markdown/HTML 研究简报。
+- 将现有研究报告和已保存来源打包为单文件离线阅读网页，支持中文搜索、章节导航和引用回跳。
 - 保存主题的问题、检索时间范围、来源和上次检查时间；手动执行更新时比较来源并突出新增来源。
 - 为研究项目订阅 RSS 和 Atom，按标题或摘要筛选新文章，并可抓取所选链接正文加入原有来源列表。
 - 为项目来源标记待读、阅读中或已读，重新打开项目后按状态筛选尚未处理的材料。
@@ -339,6 +340,31 @@ deep-research report-export examples/renewables-run.json \
 ```
 
 `--format` 可选 `markdown` 或 `html`，默认 Markdown。省略 `--out` 时会按项目文件名生成 `.report.md` 或 `.report.html` 文件。`--evidence omit` 仅省略原始摘录块，整理出的发现、文内引用和参考文献仍会保留。示例项目与输出说明见[报告导出示例](examples/report_export/README.md)。
+
+## 导出可离线搜索的报告网页
+
+`report-site` 会把研究项目中的来源信息与报告正文合并成一个自包含 HTML 文件。默认从研究项目生成报告；也可用 `--report` 指定已有的 Markdown 报告，并用可重复的 `--section` 只保留所需章节。生成文件可直接用浏览器打开，离线支持中文全文搜索、命中高亮、章节目录、正文来源编号跳转和来源条目回跳。保存的本地摘录会与指向联网原文的外部链接分开标注；外链保留原地址，断网时仍可阅读已打包的报告和摘录。网页不加载外部字体、脚本或样式。
+
+从已有研究项目一条命令生成网页：
+
+```sh
+mkdir -p .offline-report-site-demo
+deep-research report-site examples/renewables-run.json \
+  --out .offline-report-site-demo/renewables.html
+```
+
+如果已经有报告 Markdown，可显式指定报告并筛选章节：
+
+```sh
+deep-research report-export examples/renewables-run.json \
+  --format markdown --out .offline-report-site-demo/renewables-report.md
+deep-research report-site examples/renewables-run.json \
+  --report .offline-report-site-demo/renewables-report.md \
+  --section "证据与发现" --section "参考文献" \
+  --out .offline-report-site-demo/renewables-site.html
+```
+
+章节筛选不会重排或重编号研究项目的来源。可用仓库内的[离线报告网页示例](examples/offline_report_site/README.md)一键生成可打开的网页；收件人无需安装本工具或启动服务。
 
 ## 按主题对照研究来源
 

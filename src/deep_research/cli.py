@@ -719,6 +719,27 @@ def _parser() -> argparse.ArgumentParser:
     outline_export = outline_actions.add_parser("export", help="导出带来源链接的 Markdown 大纲")
     outline_export.add_argument("outline", type=Path, help="大纲 JSON 文件")
     outline_export.add_argument("--out", type=Path, help="Markdown 输出路径（默认输出到终端）")
+
+    report_site = commands.add_parser(
+        "report-site",
+        help="导出可离线搜索、浏览章节和跳转来源的单文件网页",
+        description="将已有研究报告与保存的来源导出为单个 HTML，双击即可阅读，无需联网或启动服务。",
+    )
+    report_site.add_argument("run", type=Path, help="已保存的研究项目 JSON 文件")
+    report_site.add_argument(
+        "--out", type=Path, help="网页输出路径（默认：<项目名>.site.html）"
+    )
+    report_site.add_argument(
+        "--report", type=Path, help="使用已有 Markdown 报告（默认根据研究项目整理报告）"
+    )
+    report_site.add_argument(
+        "--section",
+        action="append",
+        metavar="章节",
+        help="仅导出指定章节标题或 ID，可重复指定；保留原来源编号",
+    )
+    report_site.add_argument("--title", help="网页标题（默认使用报告标题或研究问题）")
+
     return parser
 
 
@@ -1808,6 +1829,22 @@ def _report_export(args: argparse.Namespace) -> int:
     return 0
 
 
+def _report_site(args: argparse.Namespace) -> int:
+    from .offline_report_site import export_report_site
+
+    output = args.out or args.run.with_name(f"{args.run.stem}.site.html")
+    output = export_report_site(
+        args.run,
+        output,
+        report_path=args.report,
+        sections=args.section,
+        title=args.title,
+    )
+    print(f"已导出离线阅读网页：{output}")
+    print("双击 HTML 文件即可离线搜索、浏览章节和跳转来源；访问原文链接需要联网。")
+    return 0
+
+
 def _reading_list(args: argparse.Namespace) -> int:
     if args.reading_list_action == "set":
         source = update_status(args.run, args.source_id, args.status)
@@ -1927,6 +1964,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _brief_export(args)
         if args.command == "report-export":
             return _report_export(args)
+        if args.command == "report-site":
+            return _report_site(args)
         return 2
     except (
         OSError,

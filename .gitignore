@@ -7,3 +7,4 @@ dist/
 .pytest_cache/
 .worktrees/
 .feed-inbox-demo/
+.offline-report-site-demo/

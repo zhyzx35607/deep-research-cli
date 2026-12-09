@@ -1,0 +1,488 @@
+"""Prepare saved research reports and their source links for an offline page."""
+
+from __future__ import annotations
+
+import json
+import re
+from html import escape, unescape
+from pathlib import Path
+from typing import Any
+
+from ..report_export import compose_report
+from ..report_export.core import _source_records
+from ..saved_runs import load_saved_run
+
+_SOURCE_TEXT_KEYS = ("text", "excerpt", "quote", "content", "body", "snippet", "summary")
+_SOURCE_SLUG = re.compile(r"[^a-z0-9]+")
+_SOURCE_SECTION_NAMES = {"参考文献", "来源", "来源与本地摘录", "references", "sources"}
+
+
+def _source_text(record: dict[str, Any]) -> str:
+    for key in _SOURCE_TEXT_KEYS:
+        value = record.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+        if isinstance(value, list):
+            parts = [
+                item if isinstance(item, str) else item.get("text") or item.get("quote", "")
+                for item in value
+                if isinstance(item, (str, dict))
+            ]
+            text = "\n".join(part.strip() for part in parts if isinstance(part, str) and part.strip())
+            if text:
+                return text
+    return ""
+
+
+def _slug_source(source_id: str, number: int) -> str:
+    slug = _SOURCE_SLUG.sub("-", source_id.lower()).strip("-")
+    return f"source-{slug or number}"
+
+
+def _source_rows(
+    run: dict[str, Any], raw_sources: list[dict[str, Any]] | None = None
+) -> list[dict[str, Any]]:
+    records = _source_records(run)
+    rows: list[dict[str, Any]] = []
+    originals = raw_sources if raw_sources is not None else records
+    for number, (record, original) in enumerate(zip(records, originals, strict=True), 1):
+        source_id = str(record.get("id") or record.get("source_id") or f"source-{number}")
+        authors = original.get("authors", original.get("author", ""))
+        if isinstance(authors, list):
+            authors = ", ".join(str(author).strip() for author in authors if str(author).strip())
+        date = next(
+            (
+                str(original[key]).strip()
+                for key in ("publication_date", "published_at", "published", "date", "source_date")
+                if original.get(key)
+            ),
+            "",
+        )
+        rows.append(
+            {
+                "id": source_id,
+                "number": number,
+                "anchor": f"source-{number}",
+                "title": str(record.get("title") or record.get("name") or source_id),
+                "url": str(record.get("url") or record.get("link") or ""),
+                # Keep the loader-validated canonical text; use saved aliases only
+                # when the canonical field is empty.
+                "text": record["text"] or _source_text(original),
+                "authors": str(authors).strip(),
+                "date": date,
+                "backlinks": [],
+            }
+        )
+    ids = [source["id"] for source in rows]
+    if len(ids) != len(set(ids)):
+        raise ValueError("研究项目中的来源 ID 必须唯一")
+    return rows
+
+
+def _plain_text(markdown: str) -> str:
+    text = re.sub(r"<a\s+id=[\"'][^\"']+[\"']\s*>\s*</a>", "", markdown, flags=re.IGNORECASE)
+    text = re.sub(r"^\s{0,3}#{1,6}\s+", "", text, flags=re.MULTILINE)
+    text = re.sub(r"\[([^\]]+)\]\((?:<([^>]+)>|([^)]+))\)", r"\1", text)
+    text = re.sub(r"\[#([^\]]+)\]", r"\1", text)
+    text = re.sub(r"(?<!\\)\[(\d+)\]", r"\1", text)
+    text = re.sub(r"[`*_~]", "", text)
+    text = re.sub(r"^\s{0,3}>\s?", "", text, flags=re.MULTILINE)
+    return unescape(text).strip()
+
+
+def _markdown_html(
+    markdown: str,
+    *,
+    sources_by_number: dict[int, dict[str, Any]],
+    source_aliases: dict[str, int],
+    citation_counts: dict[int, int],
+    backlinks: bool = True,
+    section_title: str = "",
+) -> str:
+    """Render the small Markdown subset used by reports, escaping all raw HTML."""
+
+    def cite(number: int) -> str:
+        source = sources_by_number.get(number)
+        if not source:
+            return f"<span class=\"missing-citation\">[{number}]</span>"
+        citation_counts[number] = citation_counts.get(number, 0) + 1
+        citation_id = f"cite-{number}-{citation_counts[number]}"
+        if backlinks:
+            source["backlinks"].append({"id": citation_id, "title": section_title or "报告正文"})
+        return (
+            f'<a class="citation" id="{citation_id}" href="#{source["anchor"]}" '
+            f'aria-label="跳转到来源 {number}">[{number}]</a>'
+        )
+
+    def inline(value: str) -> str:
+        token = re.compile(r"\[([^\]]+)\]\((?:<([^>]+)>|([^)]+))\)|\[#([^\]]+)\]|\[(\d+)\]")
+        pieces: list[str] = []
+        at = 0
+
+        def literal(text: str) -> str:
+            result = escape(text, quote=False)
+            result = re.sub(r"`([^`]+)`", r"<code>\1</code>", result)
+            result = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", result)
+            result = re.sub(r"(?<!\*)\*([^*]+)\*(?!\*)", r"<em>\1</em>", result)
+            return result
+
+        for match in token.finditer(value):
+            pieces.append(literal(value[at : match.start()]))
+            label, angle_url, plain_url, source_id, number_text = match.groups()
+            if number_text:
+                pieces.append(cite(int(number_text)))
+            elif source_id:
+                number = source_aliases.get(source_id) or source_aliases.get(source_id.removeprefix("source-"))
+                pieces.append(cite(number) if number else literal(match.group()))
+            else:
+                url = (angle_url or plain_url or "").strip()
+                fragment = url.removeprefix("#") if url.startswith("#") else ""
+                matched_number = source_aliases.get(fragment) if fragment else None
+                if not matched_number and fragment.startswith("source-"):
+                    matched_number = source_aliases.get(fragment.removeprefix("source-"))
+                if label.isdigit() and matched_number:
+                    pieces.append(cite(int(label)))
+                elif url.startswith(("https://", "http://")):
+                    pieces.append(
+                        f'<a href="{escape(url, quote=True)}" rel="noopener noreferrer">'
+                        f"{literal(label)}</a>"
+                    )
+                elif fragment:
+                    # Preserve local report links when present; unknown fragments are plain text.
+                    pieces.append(f'<a href="#{escape(fragment, quote=True)}">{literal(label)}</a>')
+                else:
+                    pieces.append(literal(label))
+            at = match.end()
+        pieces.append(literal(value[at:]))
+        return "".join(pieces).replace("\n", "<br>\n")
+
+    lines = markdown.splitlines()
+    output: list[str] = []
+    paragraph: list[str] = []
+    list_items: list[tuple[int, str]] = []
+    quote_lines: list[str] = []
+
+    def flush_paragraph() -> None:
+        if paragraph:
+            output.append(f"<p>{inline(' '.join(line.strip() for line in paragraph))}</p>")
+            paragraph.clear()
+
+    def flush_list() -> None:
+        if list_items:
+            tag = "ol" if list_items[0][0] else "ul"
+            output.append(f"<{tag}>" + "".join(f"<li>{inline(item)}</li>" for _, item in list_items) + f"</{tag}>")
+            list_items.clear()
+
+    def flush_quote() -> None:
+        if quote_lines:
+            output.append(f"<blockquote><p>{inline(' '.join(quote_lines))}</p></blockquote>")
+            quote_lines.clear()
+
+    for line in lines:
+        stripped = line.strip()
+        anchor_match = re.fullmatch(r'<a\s+id=["\']([^"\']+)["\']\s*>\s*</a>', stripped, re.IGNORECASE)
+        if anchor_match:
+            continue
+        heading = re.match(r"^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$", line)
+        item = re.match(r"^\s{0,3}([-*+] |\d+\. )(.*)$", line)
+        quote = re.match(r"^\s{0,3}>\s?(.*)$", line)
+        if not stripped:
+            flush_paragraph()
+            flush_list()
+            flush_quote()
+        elif heading:
+            flush_paragraph()
+            flush_list()
+            flush_quote()
+            level = min(len(heading.group(1)) + 1, 6)
+            output.append(f"<h{level}>{inline(heading.group(2))}</h{level}>")
+        elif item:
+            flush_paragraph()
+            flush_quote()
+            list_items.append((1 if item.group(1)[0].isdigit() else 0, item.group(2)))
+        elif quote:
+            flush_paragraph()
+            flush_list()
+            quote_lines.append(quote.group(1))
+        else:
+            flush_list()
+            flush_quote()
+            paragraph.append(line)
+    flush_paragraph()
+    flush_list()
+    flush_quote()
+    return "\n".join(output)
+
+
+def _section_id(title: str, number: int, explicit_id: str | None = None) -> str:
+    if explicit_id and re.fullmatch(r"[A-Za-z][A-Za-z0-9_.:-]*", explicit_id):
+        return explicit_id
+    base = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
+    return f"section-{base or number}"
+
+
+def _custom_sections(
+    markdown: str,
+    *,
+    title: str | None,
+    sources_by_number: dict[int, dict[str, Any]],
+    source_aliases: dict[str, int],
+    citation_counts: dict[int, int],
+) -> tuple[str, list[dict[str, Any]]]:
+    heading_lines = list(re.finditer(r"(?m)^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$", markdown))
+    report_title = title or "研究报告"
+    body_start = 0
+    if heading_lines and len(heading_lines[0].group(1)) == 1:
+        report_title = title or heading_lines[0].group(2).strip()
+        body_start = heading_lines[0].end()
+        heading_lines = heading_lines[1:]
+    chapter_level = min((len(heading.group(1)) for heading in heading_lines), default=2)
+    chapters = [heading for heading in heading_lines if len(heading.group(1)) == chapter_level]
+    sections: list[dict[str, Any]] = []
+    used_ids = {"references", "report-content", "sources-heading", "toc", "search-input", "search-index"}
+    used_ids.update(source["anchor"] for source in sources_by_number.values())
+
+    def append_section(heading_title: str, body: str, explicit_id: str | None = None) -> None:
+        section_id = _section_id(heading_title, len(sections) + 1, explicit_id)
+        base_id = section_id
+        suffix = 2
+        while section_id in used_ids:
+            section_id = f"{base_id}-{suffix}"
+            suffix += 1
+        used_ids.add(section_id)
+        sections.append(
+            {
+                "id": section_id,
+                "title": heading_title,
+                "level": 2,
+                "html": _markdown_html(
+                    body,
+                    sources_by_number=sources_by_number,
+                    source_aliases=source_aliases,
+                    citation_counts=citation_counts,
+                    section_title=heading_title,
+                ),
+                "text": _plain_text(body),
+            }
+        )
+
+    if not chapters:
+        append_section("报告正文", markdown[body_start:].strip())
+    else:
+        intro = markdown[body_start : chapters[0].start()].strip()
+        if _plain_text(intro):
+            append_section("报告正文", intro)
+        for index, heading in enumerate(chapters):
+            heading_title = heading.group(2).strip().rstrip("# ")
+            if heading_title.casefold() in _SOURCE_SECTION_NAMES | {"目录", "contents", "table of contents"}:
+                continue
+            end = chapters[index + 1].start() if index + 1 < len(chapters) else len(markdown)
+            body = markdown[heading.end() : end].strip()
+            before_heading = markdown[max(0, heading.start() - 160) : heading.start()]
+            anchor = re.search(
+                r'<a\s+id=["\']([^"\']+)["\']\s*>\s*</a>\s*$',
+                before_heading,
+                flags=re.IGNORECASE,
+            )
+            append_section(heading_title, body, anchor.group(1) if anchor else None)
+    return report_title, sections
+
+
+def _filter_sections(sections: list[dict[str, Any]], wanted: list[str] | None) -> list[dict[str, Any]]:
+    if not wanted:
+        return sections
+    by_key = {key: section for section in sections for key in (section["id"], section["title"])}
+    selected: list[dict[str, Any]] = []
+    unknown = []
+    for name in wanted:
+        section = by_key.get(name) or by_key.get(name.strip())
+        if not section:
+            section = next(
+                (item for item in sections if item["title"].casefold() == name.strip().casefold()),
+                None,
+            )
+        if section:
+            if section not in selected:
+                selected.append(section)
+        else:
+            unknown.append(name)
+    if unknown:
+        available = "、".join(section["title"] for section in sections)
+        raise ValueError(f"找不到章节：{'、'.join(unknown)}。可选章节：{available}")
+    return selected
+
+
+def build_report_site(
+    run_path: str | Path,
+    *,
+    report_path: str | Path | None = None,
+    sections: list[str] | None = None,
+    title: str | None = None,
+) -> dict[str, Any]:
+    """Build serializable reading-page data from a saved run and optional Markdown report."""
+    run_path = Path(run_path)
+    run = load_saved_run(run_path)
+    raw_run = json.loads(run_path.read_text(encoding="utf-8"))
+    if report_path is not None and Path(report_path).resolve() == run_path.resolve():
+        raise ValueError("报告 Markdown 不能与研究项目 JSON 是同一个文件")
+    if not _source_records(run):
+        raise ValueError("研究项目至少需要一条来源才能导出阅读网页")
+
+    sources = _source_rows(run, raw_run["sources"])
+    sources_by_number = {source["number"]: source for source in sources}
+    sources_by_id = {source["id"]: source for source in sources}
+    aliases: dict[str, int] = {}
+    for source in sources:
+        number = source["number"]
+        aliases[source["id"]] = number
+        aliases[f"source-{source['id']}"] = number
+        aliases[f"source-{number}"] = number
+        aliases[_slug_source(source["id"], number)] = number
+
+    citation_counts: dict[int, int] = {}
+    warnings: list[str] = []
+    if report_path is not None:
+        report_file = Path(report_path)
+        markdown = report_file.read_text(encoding="utf-8")
+        heading = re.search(r"(?m)^\s{0,3}#{1,1}\s+(.+?)\s*#*\s*$", markdown)
+        report_title, report_sections = _custom_sections(
+            markdown,
+            title=title,
+            sources_by_number=sources_by_number,
+            source_aliases=aliases,
+            citation_counts=citation_counts,
+        )
+        if not heading and title:
+            report_title = title
+    else:
+        report = compose_report(run, title=title)
+        report_title = report.title
+        question_html = f"<p>{escape(report.question)}</p>"
+        report_sections = [
+            {
+                "id": "research-question",
+                "title": "研究问题",
+                "level": 1,
+                "html": question_html,
+                "text": report.question,
+            }
+        ]
+        conclusions = list(report.conclusions)
+        if conclusions:
+            conclusion_html = "<ul>" + "".join(f"<li>{escape(item)}</li>" for item in conclusions) + "</ul>"
+            conclusion_text = "\n".join(conclusions)
+        else:
+            conclusion_text = "项目尚未记录研究结论。"
+            conclusion_html = f"<p>{escape(conclusion_text)}</p>"
+        report_sections.append(
+            {
+                "id": "conclusions",
+                "title": "研究结论",
+                "level": 1,
+                "html": conclusion_html,
+                "text": conclusion_text,
+            }
+        )
+        findings_html: list[str] = []
+        findings_text: list[str] = []
+        for finding_index, finding in enumerate(report.findings, 1):
+            citations = " ".join(
+                _markdown_html(
+                    f"[{sources_by_id[source_id]['number']}]",
+                    sources_by_number=sources_by_number,
+                    source_aliases=aliases,
+                    citation_counts=citation_counts,
+                    section_title="证据与发现",
+                )
+                for source_id in finding.source_ids
+                if source_id in sources_by_id
+            )
+            findings_html.append(
+                f"<article><h3>发现 {finding_index}</h3><p>{escape(finding.text)} {citations}</p>"
+            )
+            findings_text.append(finding.text)
+            for evidence in finding.evidence:
+                source = sources_by_id.get(evidence.source_id)
+                if source:
+                    evidence_link = _markdown_html(
+                        f"[{source['number']}](#source-{source['number']})",
+                        sources_by_number=sources_by_number,
+                        source_aliases=aliases,
+                        citation_counts=citation_counts,
+                        section_title="证据与发现",
+                    )
+                    findings_html.append(f"<blockquote><p>{escape(evidence.text)} {evidence_link}</p></blockquote>")
+                    findings_text.append(evidence.text)
+            findings_html.append("</article>")
+        if not report.findings:
+            findings_html.append("<p>项目来源中没有可用的证据摘录。</p>")
+            findings_text.append("项目来源中没有可用的证据摘录。")
+        report_sections.append(
+            {
+                "id": "findings",
+                "title": "证据与发现",
+                "level": 1,
+                "html": "\n".join(findings_html),
+                "text": "\n".join(findings_text),
+            }
+        )
+        for source in sources:
+            if not source["text"]:
+                warnings.append(f"来源 [{source['number']}] {source['title']} 未保存本地摘录；离线页面将保留原始链接。")
+
+    report_sections = _filter_sections(report_sections, sections)
+    included_citations = {
+        citation_id
+        for section in report_sections
+        for citation_id in re.findall(r'\bid="(cite-\d+-\d+)"', section["html"])
+    }
+    for source in sources:
+        source["backlinks"] = [
+            backlink for backlink in source["backlinks"] if backlink["id"] in included_citations
+        ]
+    search_index = [
+        {"id": section["id"], "title": section["title"], "text": section["text"], "kind": "section"}
+        for section in report_sections
+    ]
+    search_index.extend(
+        {
+            "id": source["anchor"],
+            "title": f"[{source['number']}] {source['title']}",
+            "text": "\n".join(
+                value for value in (source["authors"], source["date"], source["url"], source["text"]) if value
+            ),
+            "kind": "source",
+        }
+        for source in sources
+    )
+    return {
+        "title": report_title,
+        "project_id": str(run.get("run_id") or run.get("id") or ""),
+        "question": str(run.get("question") or run.get("topic") or run.get("query") or ""),
+        "sections": report_sections,
+        "sources": sources,
+        "warnings": warnings,
+        "search_index": search_index,
+    }
+
+
+def export_report_site(
+    run_path: str | Path,
+    out_path: str | Path,
+    *,
+    report_path: str | Path | None = None,
+    sections: list[str] | None = None,
+    title: str | None = None,
+) -> Path:
+    """Write a self-contained offline reading page for a saved research run."""
+    run_file = Path(run_path).resolve()
+    output = Path(out_path)
+    output_resolved = output.resolve()
+    if output_resolved == run_file or (report_path is not None and output_resolved == Path(report_path).resolve()):
+        raise ValueError("网页输出路径不能覆盖研究项目或报告 Markdown")
+    data = build_report_site(run_file, report_path=report_path, sections=sections, title=title)
+    from .render import render_html as render_page
+
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(render_page(data), encoding="utf-8")
+    return output

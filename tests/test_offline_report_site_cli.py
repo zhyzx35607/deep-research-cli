@@ -1,0 +1,178 @@
+"""精简验证 report-site 的真实导出结果可离线阅读并保留来源回跳。"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+from html.parser import HTMLParser
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+ROOT = Path(__file__).resolve().parents[1]
+PROJECT = ROOT / "examples" / "renewables-run.json"
+SOURCE_URLS = {
+    "https://www.iea.org/reports/renewables-2024",
+    "https://www.irena.org/Publications/2024/Mar/Renewable-capacity-statistics-2024",
+    "https://www.cop28.com/en/global-renewables-and-energy-efficiency-pledge",
+}
+
+
+class _SiteDocument(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.ids: set[str] = set()
+        self.fragments: set[str] = set()
+        self.external_links: set[str] = set()
+        self.resources: list[tuple[str, str]] = []
+        self.citations: list[tuple[str, str]] = []
+        self.backlinks: list[str] = []
+        self.source_cards: set[str] = set()
+        self.text: list[str] = []
+        self._hidden_text = False
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        values = dict(attrs)
+        element_id = values.get("id") or ""
+        classes = set((values.get("class") or "").split())
+        href = values.get("href") or ""
+        if tag in {"script", "style"}:
+            self._hidden_text = True
+        if element_id:
+            self.ids.add(element_id)
+        if href.startswith("#"):
+            self.fragments.add(href[1:])
+        elif href.startswith(("https://", "http://")):
+            self.external_links.add(href)
+        if tag in {"script", "img", "iframe", "link", "source"}:
+            for attr in ("src", "href"):
+                if values.get(attr):
+                    self.resources.append((tag, values[attr] or ""))
+        if "citation" in classes:
+            self.citations.append((element_id, href))
+        if "backlink" in classes:
+            self.backlinks.append(href.removeprefix("#"))
+        if "source-card" in classes and element_id:
+            self.source_cards.add(element_id)
+
+    def handle_data(self, data: str) -> None:
+        if not self._hidden_text:
+            self.text.append(data)
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in {"script", "style"}:
+            self._hidden_text = False
+
+
+def _run_cli(*args: str | Path, check: bool = True) -> subprocess.CompletedProcess[str]:
+    env = os.environ.copy()
+    source_path = str(ROOT / "src")
+    env["PYTHONPATH"] = os.pathsep.join(
+        item for item in (source_path, env.get("PYTHONPATH", "")) if item
+    )
+    return subprocess.run(
+        [sys.executable, "-m", "deep_research", *map(str, args)],
+        cwd=ROOT,
+        env=env,
+        check=check,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=30,
+    )
+
+
+def _read_site(path: Path) -> tuple[str, _SiteDocument]:
+    html = path.read_text(encoding="utf-8")
+    document = _SiteDocument()
+    document.feed(html)
+    return html, document
+
+
+def _assert_offline_and_linked(document: _SiteDocument) -> None:
+    assert not document.resources
+    assert document.external_links == SOURCE_URLS
+    assert document.fragments <= document.ids
+    assert document.source_cards == {"source-1", "source-2", "source-3"}
+    assert document.citations
+    citation_ids = {element_id for element_id, _ in document.citations}
+    assert len(citation_ids) == len(document.citations)
+    assert all(href.removeprefix("#") in document.source_cards for _, href in document.citations)
+    assert set(document.backlinks) == citation_ids
+
+
+def test_real_research_run_exports_self_contained_site_with_source_quotes_and_returns():
+    with TemporaryDirectory(prefix=".report-site-test-", dir=ROOT) as directory:
+        output = Path(directory) / "renewables.html"
+        result = _run_cli("report-site", PROJECT, "--out", output)
+        html, document = _read_site(output)
+
+    assert "已导出离线阅读网页" in result.stdout
+    assert 'id="search-input"' in html
+    assert 'id="search-results"' in html
+    assert 'id="toc"' in html
+    assert 'id="report-content"' in html
+    assert "全文搜索" in html
+    assert "已保存的本地摘录" in "".join(document.text)
+    assert "Global renewable capacity additions reached almost 510 gigawatts in 2023" in "".join(
+        document.text
+    )
+    assert "查看联网原文（需要网络）" in "".join(document.text)
+    _assert_offline_and_linked(document)
+
+
+def test_chinese_report_section_filter_keeps_original_citation_number_and_escapes_html():
+    report = """# 可再生能源研究
+
+## 摘要
+摘要独有词语。
+
+## 分析
+2023 年太阳能新增装机持续增长，中文搜索短语能离线检索。[2](#source-irena-statistics-2024)
+危险样例：<img src=x onerror=alert(1)>。
+
+## 结论
+结论独有词语。
+"""
+    with TemporaryDirectory(prefix=".report-site-test-", dir=ROOT) as directory:
+        report_path = Path(directory) / "研究报告.md"
+        output = Path(directory) / "研究报告.html"
+        report_path.write_text(report, encoding="utf-8")
+        _run_cli(
+            "report-site",
+            PROJECT,
+            "--report",
+            report_path,
+            "--out",
+            output,
+            "--section",
+            "分析",
+            "--title",
+            "离线测试报告",
+        )
+        html, document = _read_site(output)
+
+    visible_text = "".join(document.text)
+    assert "离线测试报告" in visible_text
+    assert "中文搜索短语能离线检索" in visible_text
+    assert "摘要独有词语" not in html
+    assert "结论独有词语" not in html
+    assert "&lt;img" in html
+    assert not any(tag == "img" for tag, _ in document.resources)
+    assert 'id="search-index"' in html
+    assert "分析" in html
+    _assert_offline_and_linked(document)
+    assert {href for _, href in document.citations} == {"#source-2"}
+    assert any("[2]" in part for part in document.text)
+
+
+def test_unknown_section_reports_chinese_error_without_creating_a_misleading_export():
+    with TemporaryDirectory(prefix=".report-site-test-", dir=ROOT) as directory:
+        output = Path(directory) / "invalid.html"
+        result = _run_cli(
+            "report-site", PROJECT, "--out", output, "--section", "不存在的章节", check=False
+        )
+        assert result.returncode != 0
+        assert "章节" in result.stderr
+        assert "不存在的章节" in result.stderr
+        assert not output.exists()
