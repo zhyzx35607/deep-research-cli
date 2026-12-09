@@ -36,6 +36,12 @@ from .local_import import discover_files, import_folder
 from .report_outline import generate_outline, load_outline, render_outline_markdown, save_outline
 from .retrieval import fetch_source, search_wikipedia
 from .saved_runs import load_saved_run
+from .source_comparison import (
+    compare_selected_sources,
+)
+from .source_comparison import (
+    render_markdown as render_source_comparison,
+)
 from .source_search import open_saved_match, resolve_run_paths, search_saved_runs
 from .source_search.search import render_json as render_search_json
 from .source_search.search import render_markdown as render_search_markdown
@@ -254,6 +260,30 @@ def _parser() -> argparse.ArgumentParser:
     )
     feed_import.add_argument("--new", action="store_true", help="仅选择最近一次更新新增的条目")
 
+    reading_list = commands.add_parser(
+        "reading-list",
+        help="查看和更新研究项目来源的阅读状态",
+        description="按研究项目记录来源的阅读状态；状态保存在项目旁边的 .reading.json 文件中。",
+    )
+    reading_list_actions = reading_list.add_subparsers(
+        dest="reading_list_action", required=True
+    )
+    reading_list_list = reading_list_actions.add_parser(
+        "list", help="列出项目来源，可按阅读状态筛选"
+    )
+    reading_list_list.add_argument("--run", type=Path, required=True, help="已保存的研究项目 JSON 文件")
+    reading_list_list.add_argument(
+        "--status", choices=STATUSES, help="仅显示此状态的来源（可选：待读、阅读中、已读）"
+    )
+    reading_list_set = reading_list_actions.add_parser(
+        "set", help="更新一个来源的阅读状态"
+    )
+    reading_list_set.add_argument("source_id", help="研究项目中的来源 ID")
+    reading_list_set.add_argument("--run", type=Path, required=True, help="已保存的研究项目 JSON 文件")
+    reading_list_set.add_argument(
+        "--status", choices=STATUSES, required=True, help="新的阅读状态：待读、阅读中或已读"
+    )
+
 
     compare = commands.add_parser(
         "compare",
@@ -269,6 +299,24 @@ def _parser() -> argparse.ArgumentParser:
     )
     compare.add_argument(
         "--out", type=Path, help="将报告写入此路径（否则输出到标准输出）"
+    )
+
+    source_comparison = commands.add_parser(
+        "来源对照",
+        aliases=["source-compare"],
+        help="按主题并排对照研究来源观点",
+        description="选择同一研究项目中的来源，提取相关观点并标出一致结论与分歧。",
+    )
+    source_comparison.add_argument("run", type=Path, help="已保存的研究项目 JSON 文件")
+    source_comparison.add_argument(
+        "--source",
+        action="append",
+        default=[],
+        metavar="SOURCE_ID",
+        help="要比较的来源 ID，可重复指定；省略时使用项目中的全部来源",
+    )
+    source_comparison.add_argument(
+        "--out", type=Path, help="Markdown 输出路径（省略时显示在终端）"
     )
 
     bibliography = commands.add_parser(
@@ -630,6 +678,22 @@ def _parser() -> argparse.ArgumentParser:
         default="include",
         help="是否包含原始证据摘录（默认：include）",
     )
+
+    outline = commands.add_parser(
+        "outline", help="生成、编辑和导出带来源引用的研究报告大纲"
+    )
+    outline_actions = outline.add_subparsers(dest="outline_action", required=True)
+    outline_generate = outline_actions.add_parser("generate", help="从已保存研究项目生成大纲")
+    outline_generate.add_argument("run", type=Path, help="已保存的研究项目 JSON 文件")
+    outline_generate.add_argument("--title", help="报告标题（默认使用研究问题）")
+    outline_generate.add_argument("--out", type=Path, required=True, help="大纲 JSON 输出路径")
+    outline_edit = outline_actions.add_parser("edit", help="修改大纲中的一条要点")
+    outline_edit.add_argument("outline", type=Path, help="大纲 JSON 文件")
+    outline_edit.add_argument("--item", required=True, help="要点 ID")
+    outline_edit.add_argument("--text", required=True, help="修订后的要点文字")
+    outline_export = outline_actions.add_parser("export", help="导出带来源链接的 Markdown 大纲")
+    outline_export.add_argument("outline", type=Path, help="大纲 JSON 文件")
+    outline_export.add_argument("--out", type=Path, help="Markdown 输出路径（默认输出到终端）")
     return parser
 
 
@@ -1361,6 +1425,54 @@ def _compare(args: argparse.Namespace) -> int:
     return 0
 
 
+def _source_comparison(args: argparse.Namespace) -> int:
+    run = json.loads(args.run.read_text(encoding="utf-8"))
+    if not isinstance(run, dict):
+        raise TypeError("研究项目必须是 JSON 对象")
+    sources = run.get("sources", run.get("documents", run.get("results")))
+    if not isinstance(sources, list):
+        raise TypeError("研究项目必须包含来源列表")
+
+    available_ids = list(
+        dict.fromkeys(
+            source_id
+            for source in sources
+            if isinstance(source, dict)
+            for source_id in [source.get("id") or source.get("source_id")]
+            if isinstance(source_id, str) and source_id
+        )
+    )
+    source_ids = args.source or available_ids
+    if len(source_ids) < 2:
+        raise ValueError("至少要选择两个来源，项目中至少需要两个来源才能比较")
+    if len(source_ids) != len(set(source_ids)):
+        raise ValueError("来源 ID 不能重复")
+
+    known_ids = set(available_ids)
+    unknown_ids = [source_id for source_id in source_ids if source_id not in known_ids]
+    if unknown_ids:
+        raise ValueError(f"研究项目中找不到来源 ID：{', '.join(unknown_ids)}")
+
+    matrix = compare_selected_sources(run, source_ids)
+    report = render_source_comparison(matrix)
+    if args.out:
+        if args.out.resolve() == args.run.resolve():
+            raise ValueError("Markdown 输出路径不能覆盖研究项目文件")
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(report, encoding="utf-8")
+        print(f"已导出来源观点对照 Markdown：{args.out}")
+    else:
+        sys.stdout.write(report)
+        if report and not report.endswith("\n"):
+            sys.stdout.write("\n")
+
+    print(
+        f"已比较 {len(matrix.sources)} 个来源，整理出 {len(matrix.claims)} 个主题。",
+        file=sys.stderr,
+    )
+    return 0
+
+
 def _bibliography(args: argparse.Namespace) -> int:
     if args.bibliography_action == "preview":
         print(preview_run(args.run, args.overrides))
@@ -1668,6 +1780,60 @@ def _report_export(args: argparse.Namespace) -> int:
     return 0
 
 
+def _reading_list(args: argparse.Namespace) -> int:
+    if args.reading_list_action == "set":
+        source = update_status(args.run, args.source_id, args.status)
+        title = source.get("title") or "未命名来源"
+        print(f"已将来源 [{source['id']}] {title} 标记为{source['status']}。")
+        return 0
+
+    sources = list_reading_sources(args.run, status=args.status)
+    if not sources:
+        if args.status:
+            print(f"没有状态为“{args.status}”的来源。")
+        else:
+            print("此研究项目没有来源。")
+        return 0
+    status_label = f"{args.status}来源" if args.status else "项目来源"
+    print(f"{status_label}（{len(sources)} 个）：")
+    for source in sources:
+        title = source.get("title") or "未命名来源"
+        print(f"- [{source['id']}] {title}（{source['status']}）")
+        if source.get("url"):
+            print(f"  {source['url']}")
+    return 0
+
+
+def _outline(args: argparse.Namespace) -> int:
+    if args.outline_action == "generate":
+        project = json.loads(args.run.read_text(encoding="utf-8"))
+        outline = generate_outline(project, title=args.title)
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        save_outline(outline, args.out)
+        print(f"已生成研究报告大纲：{args.out}")
+        return 0
+
+    outline = load_outline(args.outline)
+    if args.outline_action == "edit":
+        for section in outline["sections"]:
+            for item in section["items"]:
+                if item["id"] == args.item:
+                    item["text"] = args.text
+                    save_outline(outline, args.outline)
+                    print(f"已更新大纲要点：{args.item}")
+                    return 0
+        raise ValueError(f"大纲中未找到要点：{args.item}")
+
+    rendered = render_outline_markdown(outline)
+    if args.out:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(rendered, encoding="utf-8")
+        print(f"已导出 Markdown 大纲：{args.out}")
+    else:
+        sys.stdout.write(rendered)
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
@@ -1681,8 +1847,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _questions(args)
         if args.command == "feed":
             return _feed(args)
+        if args.command == "reading-list":
+            return _reading_list(args)
+        if args.command == "outline":
+            return _outline(args)
         if args.command == "compare":
             return _compare(args)
+        if args.command in {"来源对照", "source-compare"}:
+            return _source_comparison(args)
         if args.command == "bibliography":
             return _bibliography(args)
         if args.command in {"literature-review", "literature"}:

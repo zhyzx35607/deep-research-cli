@@ -9,6 +9,7 @@
 - 保存主题的问题、检索时间范围、来源和上次检查时间；手动执行更新时比较来源并突出新增来源。
 - 为研究项目订阅 RSS 和 Atom，按标题或摘要筛选新文章，并可抓取所选链接正文加入原有来源列表。
 - 对已保存研究进行全文搜索、引用核对和后续问答；还可将来源整理为逐项带链接与原文摘录的事件时间线，并导出文献、决策矩阵等成果。
+- 可按主题并排对照同一研究项目中的多个来源，快速查看一致结论、观点分歧及其来源标记。
 - 根据已收集来源生成分层报告大纲，逐项保留支持出处；可编辑要点并导出带来源链接的 Markdown。
 - 所有资料和简报保存在本地；主题更新由用户手动触发，不会建立后台定时任务。
 
@@ -176,6 +177,32 @@ deep-research bibliography export examples/bibliography_export/run.json \
 
 文件导出会同时生成来源编号与引文键对照表。命令不会改写研究项目 JSON。完整示例见[参考文献导出示例](examples/bibliography_export/README.md)。
 
+## 整理来源待读清单
+
+`reading-list` 为研究项目中的来源记录阅读状态，支持“待读”“阅读中”和“已读”。状态保存在项目旁边的 `.reading.json` 文件中，例如 `run.json` 对应 `run.json.reading.json`；来源本身和现有报告数据不会被改写。省略筛选条件时，列表显示项目的全部来源，新来源默认显示为“待读”。
+
+下面使用仓库中的本地研究项目查看来源，将一项标记为阅读中，再筛出仍待读的材料：
+
+```sh
+deep-research reading-list list --run examples/event_timeline/saved-run.json
+deep-research reading-list set council-archive --status 阅读中 \
+  --run examples/event_timeline/saved-run.json
+deep-research reading-list list --run examples/event_timeline/saved-run.json \
+  --status 待读
+```
+
+状态可以设为 `待读`、`阅读中` 或 `已读`。之后再次运行 `list` 会从旁边的状态文件读取更新；也可以按其他状态筛选。整理完成后，来源仍可按原来源 ID 纳入简报或报告，例如：
+
+```sh
+mkdir -p runs
+deep-research reading-list set council-archive --status 已读 \
+  --run examples/event_timeline/saved-run.json
+deep-research brief-export examples/event_timeline/saved-run.json \
+  --source council-archive --out runs/图书馆议会纪要引用.md
+```
+
+运行 `deep-research reading-list --help` 查看全部选项。
+
 ## 把研究资料整理成事件时间线
 
 `timeline` 读取选定研究任务中已保存的来源正文，提取事件日期、事件描述、来源链接和依据摘录。事件发生日期与文章发布日期分别记录；只有年月时保留为月份，没有日期时保持未标注，不会推定具体日期。来源说法不同时，时间线会保留各自的说法和摘录，供人工核对。
@@ -313,6 +340,25 @@ deep-research report-export examples/renewables-run.json \
 ```
 
 `--format` 可选 `markdown` 或 `html`，默认 Markdown。省略 `--out` 时会按项目文件名生成 `.report.md` 或 `.report.html` 文件。`--evidence omit` 仅省略原始摘录块，整理出的发现、文内引用和参考文献仍会保留。示例项目与输出说明见[报告导出示例](examples/report_export/README.md)。
+
+## 按主题对照研究来源
+
+`来源对照` 从同一研究项目中选择至少两个来源，按主题并排整理来源观点，标出相互一致的结论和存在差异的说法。每条观点都带来源标记，便于回到项目中的原文核对。重复指定 `--source` 可只比较选中的来源；省略该参数时使用项目中的全部来源。结果默认显示在终端，也可用 `--out` 保存为 Markdown。
+
+下面使用仓库附带的可再生能源研究项目，比较 IEA 与 IRENA 的来源并保存结果：
+
+```sh
+deep-research 来源对照 examples/renewables-run.json \
+  --source iea-renewables-2024 \
+  --source irena-statistics-2024 \
+  --out renewables-comparison.md
+```
+
+运行 `deep-research 来源对照 --help` 查看参数说明。省略来源选择并直接查看全部来源的对照结果：
+
+```sh
+deep-research 来源对照 examples/renewables-run.json
+```
 
 ## 其他常用命令
 
