@@ -26,7 +26,7 @@ class BibliographyExportCliTest(unittest.TestCase):
     def test_preview_reports_gaps_and_markdown_export_uses_overrides(self):
         preview = self.invoke("bibliography", "preview", RUN).stdout
         missing_source = next(
-            line for line in preview.splitlines() if "source-2" in line
+            line for line in preview.splitlines() if "epa-heat-islands" in line
         )
         self.assertIn("待补充信息", preview)
         self.assertIn("作者", missing_source)
@@ -48,12 +48,12 @@ class BibliographyExportCliTest(unittest.TestCase):
             bibliography = output.read_text(encoding="utf-8")
             source_listing = Path(str(output) + ".sources.md").read_text(encoding="utf-8")
 
-        self.assertIn("林澄", bibliography)
-        self.assertIn("周禾", bibliography)
-        self.assertIn("2025-12-03", bibliography)
-        self.assertIn("河湾社区储能站首轮调度记录", bibliography)
-        self.assertIn("source-1", source_listing)
-        self.assertIn("source-2", source_listing)
+        self.assertIn("US EPA", bibliography)
+        self.assertIn("2014-06-17", bibliography)
+        self.assertIn("社区降温调研记录", bibliography)
+        self.assertIn("2026-11-18", bibliography)
+        self.assertIn("who-heat-health", source_listing)
+        self.assertIn("epa-heat-islands", source_listing)
 
 
 if __name__ == "__main__":

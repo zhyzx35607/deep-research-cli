@@ -73,11 +73,11 @@ class BibliographyCliTest(unittest.TestCase):
     def test_preview_and_file_exports_preserve_metadata(self):
         self.write_run()
         preview = self.invoke("bibliography", "preview", self.run_path).stdout
-        self.assertIn("来源数：4（3 条独立来源）", preview)
+        self.assertIn("来源：4 条（去重后 3 条）", preview)
         self.assertIn("标识符：doi", preview)
         self.assertIn("访问日期", preview)
-        self.assertIn("缺失待核对", preview)
-        self.assertIn("作者、出版日期、标题、URL", preview)
+        self.assertIn("待补充信息", preview)
+        self.assertIn("作者、发布日期、标题、网址", preview)
 
         for format_name, suffix in (
             ("bibtex", ".bib"),

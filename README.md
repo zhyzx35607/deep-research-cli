@@ -161,7 +161,7 @@ deep-research bibliography export examples/bibliography_export/run.json \
   --format markdown --out /tmp/社区储能参考文献.md
 ```
 
-示例中的 `source-2` 缺少作者和发布日期。可用随示例提供的覆盖文件预览补充后的字段，再导出其他格式：
+示例中的 `epa-heat-islands` 缺少作者和发布日期。可用随示例提供的覆盖文件预览补充后的字段，再导出其他格式：
 
 ```sh
 deep-research bibliography preview examples/bibliography_export/run.json \
