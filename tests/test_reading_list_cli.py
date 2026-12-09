@@ -32,10 +32,8 @@ def test_local_sources_can_be_tracked_filtered_after_restart_and_cited(tmp_path)
     assert len(sources) == 5
     assert sources[0]["id"].startswith("local-")
     initial_list = _run_cli("reading-list", "list", "--run", project).stdout
-    assert "local-1" in initial_list and "待读" in initial_list
-
-    initial_list = _run_cli("reading-list", "list", "--run", project).stdout
-    assert "local-1" in initial_list and "待读" in initial_list
+    assert all(f"[{source['id']}]" in initial_list for source in sources)
+    assert initial_list.count("（待读）") == len(sources)
 
     _run_cli(
         "reading-list",
@@ -50,21 +48,6 @@ def test_local_sources_can_be_tracked_filtered_after_restart_and_cited(tmp_path)
         "reading-list", "list", "--run", project, "--status", "阅读中"
     ).stdout
     assert "local-1" in in_progress and "阅读中" in in_progress
-
-    _run_cli(
-        "reading-list",
-        "set",
-        "local-1",
-        "--status",
-        "待读",
-        "--run",
-        project,
-    )
-    # A fresh process sees the explicit return to the unread status.
-    unread = _run_cli(
-        "reading-list", "list", "--run", project, "--status", "待读"
-    ).stdout
-    assert "local-1" in unread and "待读" in unread
 
     _run_cli(
         "reading-list",
@@ -94,7 +77,7 @@ def test_local_sources_can_be_tracked_filtered_after_restart_and_cited(tmp_path)
         "--run",
         project,
     )
-    # A second fresh process confirms the 待读 update was persisted.
+    # A fresh process confirms returning to 待读 is persisted.
     pending = _run_cli(
         "reading-list", "list", "--run", project, "--status", "待读"
     ).stdout

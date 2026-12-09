@@ -8,6 +8,7 @@
 - 生成带来源链接和引用的 Markdown/HTML 研究简报。
 - 保存主题的问题、检索时间范围、来源和上次检查时间；手动执行更新时比较来源并突出新增来源。
 - 为研究项目订阅 RSS 和 Atom，按标题或摘要筛选新文章，并可抓取所选链接正文加入原有来源列表。
+- 为项目来源标记待读、阅读中或已读，重新打开项目后按状态筛选尚未处理的材料。
 - 对已保存研究进行全文搜索、引用核对和后续问答；还可将来源整理为逐项带链接与原文摘录的事件时间线，并导出文献、决策矩阵等成果。
 - 可按主题并排对照同一研究项目中的多个来源，快速查看一致结论、观点分歧及其来源标记。
 - 根据已收集来源生成分层报告大纲，逐项保留支持出处；可编辑要点并导出带来源链接的 Markdown。
@@ -177,11 +178,11 @@ deep-research bibliography export examples/bibliography_export/run.json \
 
 文件导出会同时生成来源编号与引文键对照表。命令不会改写研究项目 JSON。完整示例见[参考文献导出示例](examples/bibliography_export/README.md)。
 
-## 整理来源待读清单
+## 按研究项目整理来源待读清单
 
-`reading-list` 为研究项目中的来源记录阅读状态，支持“待读”“阅读中”和“已读”。状态保存在项目旁边的 `.reading.json` 文件中，例如 `run.json` 对应 `run.json.reading.json`；来源本身和现有报告数据不会被改写。省略筛选条件时，列表显示项目的全部来源，新来源默认显示为“待读”。
+`reading-list` 按研究项目管理各来源的阅读状态，列表会显示来源 ID、标题、链接和状态。状态包括“待读”“阅读中”和“已读”；新来源默认显示为“待读”。状态单独保存在项目旁边的 `.reading.json` 文件中，例如 `run.json` 对应 `run.json.reading.json`，因此更新阅读进度不会改写来源正文，也不会影响已有报告。
 
-可以先把仓库附带的本地文档导入研究项目，再更新状态、筛出待读来源，并按原项目导出带引用的报告：
+先导入仓库附带的本地文档，按列表中显示的来源 ID 更新状态，再筛选待读材料：
 
 ```sh
 mkdir -p runs
@@ -196,9 +197,9 @@ deep-research report-export runs/cooling-pilot.json \
   --out runs/cooling-pilot-report.md
 ```
 
-`local-1` 是导入后显示的来源 ID。状态写入项目旁边的 `.reading.json` 文件，重新运行 CLI 时仍会保留；状态文件与项目来源分开保存，因此导出的报告继续使用项目中的来源和引用。`list` 不带 `--status` 时显示全部来源，也可将筛选值设为 `待读`、`阅读中` 或 `已读`。
+`local-1` 是导入后显示的来源 ID。状态单独写入项目旁的 `.reading.json` 文件，每次运行 CLI 时都会重新读取；导出的报告仍从原项目读取来源和引用。`list` 不带 `--status` 时显示全部来源，也可以按 `待读`、`阅读中` 或 `已读` 筛选。
 
-运行 `deep-research reading-list --help` 查看全部选项。
+运行 `deep-research reading-list --help` 或 `deep-research reading-list list --help` 查看命令选项。[本地阅读清单示例](examples/reading_list/README.md)提供从来源导入到报告引用的完整流程，可直接执行 `bash examples/reading_list/run.sh` 验证。
 
 ## 把研究资料整理成事件时间线
 
