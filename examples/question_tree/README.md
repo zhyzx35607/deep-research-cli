@@ -15,7 +15,7 @@ deep-research questions create .question-tree-demo/研究项目.json \
   --topic '河湾区学校屋顶绿化能否降低夏季教室热暴露？'
 ```
 
-按顺序添加总问题和三个子问题，随后可编辑其中一个问题并调整子问题顺序：
+`create` 会载入来源并保存主题，但不会自动把主题加入问题列表。先添加一次总问题，再添加三个子问题；以下编号依次为总问题 `q1`、屋面温度 `q2`、室内热暴露 `q3`、维护成本 `q4`。随后编辑室内问题并将维护成本问题移到第二位：
 
 ```sh
 deep-research questions add .question-tree-demo/问题树.json \
@@ -56,3 +56,5 @@ deep-research questions export .question-tree-demo/问题树.json \
 ```
 
 导出的提纲会保留问题状态、证据摘要、来源标题和来源 ID；使用原文摘录时还会标注对应行号与字符偏移。示例资料中的室内抽样不足以判断因果关系，维护费用也有待补查。
+
+本示例的实际 CLI 验收步骤、进度统计和导出内容检查结果记录在 [acceptance.md](acceptance.md)。

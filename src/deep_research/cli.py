@@ -33,6 +33,7 @@ from .feed_inbox import (
 )
 from .followup import Answer, load_followup_session, load_followup_transcript, render_answer
 from .local_import import discover_files, import_folder
+from .reading_list import STATUSES, list_sources, update_status
 from .report_outline import generate_outline, load_outline, render_outline_markdown, save_outline
 from .retrieval import fetch_source, search_wikipedia
 from .saved_runs import load_saved_run
@@ -679,21 +680,6 @@ def _parser() -> argparse.ArgumentParser:
         help="是否包含原始证据摘录（默认：include）",
     )
 
-    outline = commands.add_parser(
-        "outline", help="生成、编辑和导出带来源引用的研究报告大纲"
-    )
-    outline_actions = outline.add_subparsers(dest="outline_action", required=True)
-    outline_generate = outline_actions.add_parser("generate", help="从已保存研究项目生成大纲")
-    outline_generate.add_argument("run", type=Path, help="已保存的研究项目 JSON 文件")
-    outline_generate.add_argument("--title", help="报告标题（默认使用研究问题）")
-    outline_generate.add_argument("--out", type=Path, required=True, help="大纲 JSON 输出路径")
-    outline_edit = outline_actions.add_parser("edit", help="修改大纲中的一条要点")
-    outline_edit.add_argument("outline", type=Path, help="大纲 JSON 文件")
-    outline_edit.add_argument("--item", required=True, help="要点 ID")
-    outline_edit.add_argument("--text", required=True, help="修订后的要点文字")
-    outline_export = outline_actions.add_parser("export", help="导出带来源链接的 Markdown 大纲")
-    outline_export.add_argument("outline", type=Path, help="大纲 JSON 文件")
-    outline_export.add_argument("--out", type=Path, help="Markdown 输出路径（默认输出到终端）")
     return parser
 
 
@@ -1787,7 +1773,7 @@ def _reading_list(args: argparse.Namespace) -> int:
         print(f"已将来源 [{source['id']}] {title} 标记为{source['status']}。")
         return 0
 
-    sources = list_reading_sources(args.run, status=args.status)
+    sources = list_sources(args.run, status=args.status)
     if not sources:
         if args.status:
             print(f"没有状态为“{args.status}”的来源。")
@@ -1801,36 +1787,6 @@ def _reading_list(args: argparse.Namespace) -> int:
         print(f"- [{source['id']}] {title}（{source['status']}）")
         if source.get("url"):
             print(f"  {source['url']}")
-    return 0
-
-
-def _outline(args: argparse.Namespace) -> int:
-    if args.outline_action == "generate":
-        project = json.loads(args.run.read_text(encoding="utf-8"))
-        outline = generate_outline(project, title=args.title)
-        args.out.parent.mkdir(parents=True, exist_ok=True)
-        save_outline(outline, args.out)
-        print(f"已生成研究报告大纲：{args.out}")
-        return 0
-
-    outline = load_outline(args.outline)
-    if args.outline_action == "edit":
-        for section in outline["sections"]:
-            for item in section["items"]:
-                if item["id"] == args.item:
-                    item["text"] = args.text
-                    save_outline(outline, args.outline)
-                    print(f"已更新大纲要点：{args.item}")
-                    return 0
-        raise ValueError(f"大纲中未找到要点：{args.item}")
-
-    rendered = render_outline_markdown(outline)
-    if args.out:
-        args.out.parent.mkdir(parents=True, exist_ok=True)
-        args.out.write_text(rendered, encoding="utf-8")
-        print(f"已导出 Markdown 大纲：{args.out}")
-    else:
-        sys.stdout.write(rendered)
     return 0
 
 
@@ -1849,8 +1805,6 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _feed(args)
         if args.command == "reading-list":
             return _reading_list(args)
-        if args.command == "outline":
-            return _outline(args)
         if args.command == "compare":
             return _compare(args)
         if args.command in {"来源对照", "source-compare"}:
