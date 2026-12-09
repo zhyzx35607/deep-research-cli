@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError, URLError
 
-from .bibliography import export_run, preview_run
+from .bibliography_export import export_run, preview_run
 from .briefing import render_briefing
 from .claim_comparison import (
     build_comparison,
@@ -65,15 +65,18 @@ class _ChineseArgumentParser(argparse.ArgumentParser):
     def error(self, message: str) -> None:
         if message.startswith("the following arguments are required: "):
             required = message.partition(": ")[2]
-            required = required.replace("feed_action", "子命令").replace("topic_action", "子命令")
+            for action_name in ("feed_action", "topic_action", "bibliography_action"):
+                required = required.replace(action_name, "子命令")
             localized = f"缺少必需参数：{required}"
         elif message.startswith("unrecognized arguments: "):
             localized = f"无法识别参数：{message.partition(': ')[2]}"
         elif message.startswith("argument "):
             argument, _, detail = message.removeprefix("argument ").partition(": ")
-            argument = {"feed_action": "子命令", "topic_action": "子命令"}.get(
-                argument, argument
-            )
+            argument = {
+                "feed_action": "子命令",
+                "topic_action": "子命令",
+                "bibliography_action": "子命令",
+            }.get(argument, argument)
             if detail.startswith("invalid choice: "):
                 localized = f"参数 {argument} 的取值无效，请使用 --help 查看可用选项"
             elif detail == "expected one argument":
@@ -175,7 +178,9 @@ def _parser() -> argparse.ArgumentParser:
     )
 
     bibliography = commands.add_parser(
-        "bibliography", help="预览并导出已保存研究的引文"
+        "bibliography",
+        help="预览研究来源并导出参考文献清单",
+        description="从研究项目中收集的来源生成参考文献，并提示缺失的题录信息。",
     )
     bibliography_actions = bibliography.add_subparsers(dest="bibliography_action", required=True)
     preview = bibliography_actions.add_parser(

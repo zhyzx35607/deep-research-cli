@@ -185,6 +185,33 @@ class BibliographyCliTest(unittest.TestCase):
         self.assertIn("year = {1650}", content)
         self.assertIn("Source1650AnOlderStudy-", content)
 
+    def test_override_wins_after_duplicate_sources_are_merged(self):
+        self.write_run(
+            [
+                {"id": "source-a", "title": "A much longer original title", "url": "https://example.org/shared"},
+                {"id": "source-b", "title": "Short title", "url": "https://example.org/shared"},
+            ]
+        )
+        overrides = self.root / "overrides.json"
+        overrides.write_text(
+            json.dumps({"source-b": {"title": "Verified title"}}), encoding="utf-8"
+        )
+        output = self.root / "merged.md"
+        self.invoke(
+            "bibliography",
+            "export",
+            self.run_path,
+            "--format",
+            "markdown",
+            "--out",
+            output,
+            "--overrides",
+            overrides,
+        )
+        content = output.read_text(encoding="utf-8")
+        self.assertIn("Verified title", content)
+        self.assertNotIn("A much longer original title", content)
+
     def test_export_does_not_overwrite_the_saved_run(self):
         self.write_run()
         original = self.run_path.read_text(encoding="utf-8")

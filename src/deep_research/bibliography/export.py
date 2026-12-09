@@ -82,6 +82,23 @@ def _source_from_dict(raw: dict[str, Any], index: int) -> Source:
     )
 
 
+def _apply_overrides(source: Source, override: dict[str, Any]) -> None:
+    if "title" in override:
+        source.title = _text(override["title"])
+    if "authors" in override:
+        source.authors = _authors(override["authors"])
+    if "publication_date" in override or "date" in override:
+        source.publication_date = _text(override.get("publication_date") or override.get("date"))
+    if "access_date" in override or "accessed_at" in override:
+        source.access_date = _text(override.get("access_date") or override.get("accessed_at"))
+    if "url" in override:
+        source.url = _text(override["url"])
+    if isinstance(override.get("identifiers"), dict):
+        for key, value in override["identifiers"].items():
+            if _text(value):
+                source.identifiers[str(key).strip().lower()] = _text(value)
+
+
 def _load_run(path: Path, overrides_path: Path | None = None) -> tuple[str, list[Source]]:
     try:
         run_data = json.loads(path.read_text(encoding="utf-8"))
@@ -105,24 +122,15 @@ def _load_run(path: Path, overrides_path: Path | None = None) -> tuple[str, list
         if not isinstance(raw, dict):
             continue
         source = _source_from_dict(raw, index)
-        override = overrides.get(source.source_id, {})
-        if "title" in override:
-            source.title = _text(override["title"])
-        if "authors" in override:
-            source.authors = _authors(override["authors"])
-        if "publication_date" in override or "date" in override:
-            source.publication_date = _text(override.get("publication_date") or override.get("date"))
-        if "access_date" in override or "accessed_at" in override:
-            source.access_date = _text(override.get("access_date") or override.get("accessed_at"))
-        if "url" in override:
-            source.url = _text(override["url"])
-        if isinstance(override.get("identifiers"), dict):
-            for key, value in override["identifiers"].items():
-                if _text(value):
-                    source.identifiers[str(key).strip().lower()] = _text(value)
+        _apply_overrides(source, overrides.get(source.source_id, {}))
         sources.append(source)
 
-    return _text(run_data.get("run_id") or run_data.get("id")) or path.stem, _deduplicate(sources)
+    sources = _deduplicate(sources)
+    for source in sources:
+        for source_id in source.source_refs:
+            _apply_overrides(source, overrides.get(source_id, {}))
+
+    return _text(run_data.get("run_id") or run_data.get("id")) or path.stem, sources
 
 
 def _normalize_url(url: str) -> str:

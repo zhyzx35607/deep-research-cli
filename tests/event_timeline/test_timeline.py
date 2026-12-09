@@ -180,9 +180,27 @@ def test_review_edits_sort_and_export_unknown_and_conflicting_dates(tmp_path):
     assert "日期不明" in markdown
 
     rows = list(csv.DictReader(StringIO(render_csv(reviewed))))
+    assert [row["事件编号"] for row in rows] == [
+        "month",
+        "opening-agenda",
+        "opening-newsletter",
+        "unknown",
+    ]
     month_row = next(row for row in rows if row["事件描述"] == "人工核对后的临时服务开放说明。")
     unknown_row = next(row for row in rows if row["事件描述"] == "A book-return station supported service.")
     assert month_row["事件日期"] == "2024-04"
+    assert month_row["依据摘录"] == "A temporary service opened in April 2024."
     assert unknown_row["事件日期"] == "日期不明"
     assert unknown_row["依据摘录"] == "The book-return station supported service during construction."
     assert "http://127.0.0.1:8767/newsletter.html" == unknown_row["来源链接"]
+
+
+def test_review_rejects_duplicate_source_ids():
+    with pytest.raises(ValueError, match="Source IDs must be unique"):
+        timeline_from_dict(
+            {
+                "schema_version": 1,
+                "sources": [{"id": "duplicate"}, {"id": "duplicate"}],
+                "events": [],
+            }
+        )

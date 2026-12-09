@@ -211,6 +211,9 @@ def timeline_from_dict(data: Any) -> Timeline:
         for raw in raw_sources
         if isinstance(raw, dict)
     ]
+    source_ids = [source.id for source in sources]
+    if len(source_ids) != len(set(source_ids)):
+        raise ValueError("Source IDs must be unique")
     source_ids = {source.id for source in sources}
     events = [
         _event_from_data(raw, index, source_ids)

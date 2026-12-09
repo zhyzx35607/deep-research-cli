@@ -148,6 +148,33 @@ deep-research feed entries --run runs/储能研究.json --subscription feed-3
 
 实际 CLI 验收、公开订阅源联网冒烟和开发检查结果详见验收记录。[订阅收件箱验收记录](examples/feed_inbox/acceptance.md)
 
+## 从研究项目导出参考文献
+
+`bibliography preview` 按来源列出题名、作者、发布日期、访问日期、链接和标识符，并提示缺少的作者、日期等字段。确认资料后，可导出 Markdown、BibTeX 或 RIS。用 `--overrides` 通过 JSON 按来源编号补充核实过的字段，预览和导出会使用补充内容。
+
+仓库附带一个原创的社区储能研究项目示例。先查看来源元数据，再导出 Markdown 清单：
+
+```sh
+deep-research bibliography preview examples/bibliography_export/run.json
+deep-research bibliography export examples/bibliography_export/run.json \
+  --format markdown --out /tmp/社区储能参考文献.md
+```
+
+示例中的 `source-2` 缺少作者和发布日期。可用随示例提供的覆盖文件预览补充后的字段，再导出其他格式：
+
+```sh
+deep-research bibliography preview examples/bibliography_export/run.json \
+  --overrides examples/bibliography_export/overrides.json
+deep-research bibliography export examples/bibliography_export/run.json \
+  --format bibtex --overrides examples/bibliography_export/overrides.json \
+  --out /tmp/社区储能参考文献.bib
+deep-research bibliography export examples/bibliography_export/run.json \
+  --format ris --overrides examples/bibliography_export/overrides.json \
+  --out /tmp/社区储能参考文献.ris
+```
+
+文件导出会同时生成来源编号与引文键对照表。命令不会改写研究项目 JSON。完整示例见[参考文献导出示例](examples/bibliography_export/README.md)。
+
 ## 把研究资料整理成事件时间线
 
 `timeline` 读取选定研究任务中已保存的来源正文，提取事件日期、事件描述、来源链接和依据摘录。事件发生日期与文章发布日期分别记录；只有年月时保留为月份，没有日期时保持未标注，不会推定具体日期。来源说法不同时，时间线会保留各自的说法和摘录，供人工核对。
