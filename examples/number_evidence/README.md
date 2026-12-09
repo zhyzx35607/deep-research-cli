@@ -11,7 +11,7 @@ deep-research import examples/number_evidence/sources --name 岚江公交研究 
 python -m deep_research.number_evidence --run .number-evidence-demo/岚江公交研究.json --out .number-evidence-demo/岚江数字证据.html --csv-out .number-evidence-demo/岚江数字摘录.csv
 ```
 
-`岚江数字摘录.csv` 保存初始提取记录，包含来源文件名、可打开的本地来源链接、段落位置、原句、年份和统计范围。打开 `.number-evidence-demo/岚江数字证据.html` 后，可将“全线准点率”填入 `82%` 和 `89%` 两条记录并分到同一组；`93%` 来自不同统计范围，可单独保留。将 `37%` 满意度记录排除，再导出整理后的 CSV。
+`岚江数字摘录.csv` 保存初始提取记录，包含来源文件名、可打开的本地来源链接、段落位置、原句、年份和统计范围。打开 `.number-evidence-demo/岚江数字证据.html` 后，可按单位筛选、编辑指标名称并手动分组：将“全线准点率”填入 `82%` 和 `89%` 两条记录并分到同一组；`93%` 来自不同统计范围，可单独保留。将 `37%` 满意度记录排除，再导出整理后的 CSV。表内缺失的年份或范围会标为“未提供”，金额保留原币种，不自动换算或合并不同口径。
 
 示例中的预期数字和原句如下：
 
