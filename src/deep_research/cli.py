@@ -141,26 +141,6 @@ def _parser() -> argparse.ArgumentParser:
     topic_update.add_argument("--out", type=Path, help="简报 Markdown 路径（默认保存到主题目录）")
     topic_update.add_argument("--limit", type=int, default=3, help="维基百科最多检索的文章数（默认：3）")
 
-    outline = commands.add_parser(
-        "outline",
-        help="从研究来源生成可编辑的报告大纲",
-        description="生成来源关联的大纲 JSON，编辑要点后导出带来源链接的 Markdown。",
-    )
-    outline_actions = outline.add_subparsers(dest="outline_action", required=True)
-    outline_generate = outline_actions.add_parser("generate", help="从已保存研究项目生成大纲")
-    outline_generate.add_argument("run", type=Path, help="已保存的研究运行 JSON 文件")
-    outline_generate.add_argument("--out", type=Path, required=True, help="大纲 JSON 输出路径")
-    outline_generate.add_argument("--title", help="大纲标题（默认使用研究问题）")
-
-    outline_edit = outline_actions.add_parser("edit", help="编辑大纲中的要点")
-    outline_edit.add_argument("outline", type=Path, help="大纲 JSON 文件")
-    outline_edit.add_argument("--item", required=True, help="要点 ID，例如 item-001")
-    outline_edit.add_argument("--text", required=True, help="替换后的要点文字")
-
-    outline_export = outline_actions.add_parser("export", help="导出 Markdown 研究大纲")
-    outline_export.add_argument("outline", type=Path, help="大纲 JSON 文件")
-    outline_export.add_argument("--out", type=Path, required=True, help="Markdown 输出路径")
-
     questions = commands.add_parser(
         "questions",
         aliases=["question-tree"],
@@ -681,6 +661,23 @@ def _parser() -> argparse.ArgumentParser:
         help="是否包含原始证据摘录（默认：include）",
     )
 
+    outline = commands.add_parser(
+        "outline",
+        help="生成、编辑和导出带来源引用的研究报告大纲",
+        description="从已保存研究项目生成可编辑的大纲 JSON，并导出带来源引用的 Markdown。",
+    )
+    outline_actions = outline.add_subparsers(dest="outline_action", required=True)
+    outline_generate = outline_actions.add_parser("generate", help="从已保存研究项目生成大纲")
+    outline_generate.add_argument("run", type=Path, help="已保存的研究项目 JSON 文件")
+    outline_generate.add_argument("--title", help="报告标题（默认使用研究问题）")
+    outline_generate.add_argument("--out", type=Path, required=True, help="大纲 JSON 输出路径")
+    outline_edit = outline_actions.add_parser("edit", help="修改大纲中的一条要点")
+    outline_edit.add_argument("outline", type=Path, help="大纲 JSON 文件")
+    outline_edit.add_argument("--item", required=True, help="要点 ID")
+    outline_edit.add_argument("--text", required=True, help="修订后的要点文字")
+    outline_export = outline_actions.add_parser("export", help="导出带来源链接的 Markdown 大纲")
+    outline_export.add_argument("outline", type=Path, help="大纲 JSON 文件")
+    outline_export.add_argument("--out", type=Path, help="Markdown 输出路径（默认输出到终端）")
     return parser
 
 
@@ -1263,43 +1260,6 @@ def _topic(args: argparse.Namespace) -> int:
     return _topic_update(args)
 
 
-def _outline(args: argparse.Namespace) -> int:
-    if args.outline_action == "generate":
-        run = load_saved_run(args.run)
-        outline = generate_outline(run, title=args.title)
-        args.out.parent.mkdir(parents=True, exist_ok=True)
-        save_outline(outline, args.out)
-        print(f"已生成研究大纲：{args.out}")
-        return 0
-
-    outline = load_outline(args.outline)
-    if args.outline_action == "edit":
-        text = args.text.strip()
-        if not text:
-            raise ValueError("要点文字不能为空")
-        item = next(
-            (
-                item
-                for section in outline["sections"]
-                for item in section["items"]
-                if item["id"] == args.item
-            ),
-            None,
-        )
-        if item is None:
-            raise ValueError(f"大纲中不存在要点 ID {args.item!r}")
-        item["text"] = text
-        save_outline(outline, args.outline)
-        print(f"已更新大纲要点：{args.item}")
-        return 0
-
-    rendered = render_outline_markdown(outline)
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(rendered, encoding="utf-8")
-    print(f"已导出 Markdown 研究大纲：{args.out}")
-    return 0
-
-
 def _questions(args: argparse.Namespace) -> int:
     from .question_tree import (
         add_question,
@@ -1788,6 +1748,42 @@ def _reading_list(args: argparse.Namespace) -> int:
         print(f"- [{source['id']}] {title}（{source['status']}）")
         if source.get("url"):
             print(f"  {source['url']}")
+    return 0
+
+
+def _outline(args: argparse.Namespace) -> int:
+    if args.outline_action == "generate":
+        try:
+            project = json.loads(args.run.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as error:
+            raise ValueError(f"研究项目不是有效的 JSON：{args.run}") from error
+        outline = generate_outline(project, title=args.title)
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        save_outline(outline, args.out)
+        print(f"已生成研究报告大纲：{args.out}")
+        return 0
+
+    outline = load_outline(args.outline)
+    if args.outline_action == "edit":
+        text = args.text.strip()
+        if not text:
+            raise ValueError("要点文字不能为空")
+        for section in outline["sections"]:
+            for item in section["items"]:
+                if item["id"] == args.item:
+                    item["text"] = text
+                    save_outline(outline, args.outline)
+                    print(f"已更新大纲要点：{args.item}")
+                    return 0
+        raise ValueError(f"大纲中不存在要点 ID {args.item!r}")
+
+    rendered = render_outline_markdown(outline)
+    if args.out:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(rendered, encoding="utf-8")
+        print(f"已导出 Markdown 大纲：{args.out}")
+    else:
+        sys.stdout.write(rendered)
     return 0
 
 

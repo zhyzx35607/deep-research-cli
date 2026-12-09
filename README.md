@@ -292,6 +292,7 @@ deep-research outline export runs/library-outline.json \
 ```
 
 导出的要点带有方括号引用标记，文末来源清单将标记对应到来源标题、链接和来源 ID。可运行 `deep-research outline --help` 查看全部选项。
+完整离线示例见[报告大纲示例](examples/report_outline/README.md)。
 
 ## 预览并导出参考文献
 

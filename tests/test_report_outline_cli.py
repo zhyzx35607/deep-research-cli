@@ -1,6 +1,5 @@
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -28,6 +27,7 @@ def test_cli_generates_edits_and_exports_source_linked_outline(tmp_path):
     _run_cli("outline", "generate", EXAMPLE_RUN, "--out", outline_path)
 
     outline = json.loads(outline_path.read_text(encoding="utf-8"))
+    assert outline["title"]
     assert len(outline["sections"]) >= 2
     sources = {source["id"]: source for source in outline["sources"]}
     items = [item for section in outline["sections"] for item in section["items"]]
@@ -40,20 +40,39 @@ def test_cli_generates_edits_and_exports_source_linked_outline(tmp_path):
     )
 
     edited_text = "人工修订后的研究结论"
+    edited_item = outline["sections"][0]["items"][0]
     _run_cli(
         "outline",
         "edit",
         outline_path,
         "--item",
-        outline["sections"][0]["items"][0]["id"],
+        edited_item["id"],
         "--text",
         edited_text,
     )
+    outline = json.loads(outline_path.read_text(encoding="utf-8"))
+    edited_item = next(
+        item
+        for section in outline["sections"]
+        for item in section["items"]
+        if item["id"] == edited_item["id"]
+    )
+    assert edited_item["text"] == edited_text
+    assert edited_item["source_ids"]
+
     _run_cli("outline", "export", outline_path, "--out", markdown_path)
 
     markdown = markdown_path.read_text(encoding="utf-8")
-    assert "## " in markdown
-    assert edited_text in markdown
-    assert re.search(r"\[\d+\]", markdown)
-    for source_id in outline["sections"][0]["items"][0]["source_ids"]:
-        assert sources[source_id]["url"] in markdown
+    for section_number, section in enumerate(outline["sections"], start=1):
+        assert f"## {section_number}. {section['title']}" in markdown
+        for item in section["items"]:
+            citations = []
+            for source_id in item["source_ids"]:
+                source = sources[source_id]
+                source_number = list(sources).index(source_id) + 1
+                citations.append(f"[{source_number}](<{source['url']}>)")
+            assert f"- {item['text']} {' '.join(citations)}" in markdown
+
+    assert "## 来源" in markdown
+    for source_number, source in enumerate(sources.values(), start=1):
+        assert f"[{source_number}] [{source['title']}](<{source['url']}>)" in markdown
