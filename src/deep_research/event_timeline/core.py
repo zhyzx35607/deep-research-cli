@@ -241,19 +241,36 @@ _MONTHS = {
 _MONTH_PATTERN = "|".join(_MONTHS)
 _DATE_VALUE = (
     rf"(?:{_MONTH_PATTERN})\s+\d{{1,2}},?\s+\d{{4}}|"
-    rf"(?:{_MONTH_PATTERN})\s+\d{{4}}|\d{{4}}(?:-\d{{2}}(?:-\d{{2}})?)?"
+    rf"(?:{_MONTH_PATTERN})\s+\d{{4}}|"
+    rf"\d{{4}}年(?:\d{{1,2}}月(?:\d{{1,2}}[日号]?)?)?|"
+    rf"\d{{4}}(?:-\d{{2}}(?:-\d{{2}})?)?"
 )
 _DATE_RANGE = re.compile(
     rf"(?P<whole>(?:(?:between|from)\s+)?(?P<start>{_DATE_VALUE})\s*"
-    rf"(?:to|through|until|and|[-–—])\s*(?P<end>{_DATE_VALUE}))",
+    rf"(?:to|through|until|and|至|到|[-–—])\s*(?P<end>{_DATE_VALUE}))",
     re.IGNORECASE,
 )
 _DATE_SINGLE = re.compile(rf"(?P<date>{_DATE_VALUE})", re.IGNORECASE)
 _SENTENCES = re.compile(r"(?<=[.!?。！？])\s*|\n+")
+_STATIC_BACKGROUND = re.compile(
+    r"\b(?:is|are|was|were)\s+"
+    r"(?:overseen|managed|operated|governed|administered|located|situated|based|led|owned)\b",
+    re.IGNORECASE,
+)
 
 
 def _date_value(value: str) -> str:
     value = re.sub(r"\s+", " ", value.strip().rstrip(","))
+    chinese_date = re.fullmatch(r"(\d{4})年(?:(\d{1,2})月(?:(\d{1,2})[日号]?)?)?", value)
+    if chinese_date:
+        year, month, day = chinese_date.groups()
+        normalized = year
+        if month:
+            normalized += f"-{int(month):02d}"
+        if day:
+            normalized += f"-{int(day):02d}"
+        _date_key(normalized)
+        return normalized
     month_day = re.fullmatch(rf"({_MONTH_PATTERN})\s+(\d{{1,2}}),?\s+(\d{{4}})", value, re.IGNORECASE)
     if month_day:
         month = _MONTHS[month_day.group(1).lower()]
@@ -326,7 +343,9 @@ def _local_events(run: SavedRun) -> list[Event]:
                 end = _date_value(range_match.group("end"))
                 uncertain = bool(
                     re.search(
-                        r"\b(?:about|around|circa|approximately|possibly|perhaps|uncertain|estimated)\b",
+                        r"\b(?:about|around|circa|approximately|possibly|perhaps|uncertain|estimated)\b"
+                        r"|约|大约|大致|左右|上下|前后|上旬|中旬|下旬|月初|月底|年初|年末|"
+                        r"可能|或许|不确定|估计|预计|暂定",
                         sentence,
                         re.IGNORECASE,
                     )
@@ -334,6 +353,8 @@ def _local_events(run: SavedRun) -> list[Event]:
             else:
                 date_match = _DATE_SINGLE.search(sentence)
                 if not date_match:
+                    if _STATIC_BACKGROUND.search(sentence):
+                        continue
                     events.append(
                         Event(
                             id=f"event-{len(events) + 1}",
@@ -351,7 +372,9 @@ def _local_events(run: SavedRun) -> list[Event]:
                 start = end = _date_value(date_text)
                 uncertain = bool(
                     re.search(
-                        r"\b(?:about|around|circa|approximately|possibly|perhaps|uncertain|estimated)\b",
+                        r"\b(?:about|around|circa|approximately|possibly|perhaps|uncertain|estimated)\b"
+                        r"|约|大约|大致|左右|上下|前后|上旬|中旬|下旬|月初|月底|年初|年末|"
+                        r"可能|或许|不确定|估计|预计|暂定",
                         sentence,
                         re.IGNORECASE,
                     )

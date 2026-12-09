@@ -33,6 +33,7 @@ def test_extracts_dates_without_confusing_publication_date_or_inventing_precisio
                             "The pilot launched in 2016. The expansion possibly ran "
                             "between 2018 and 2020. The summer phase began in April 2021. "
                             "The team later shared an undated update. "
+                            "2024年4月，项目启动室内测试。预计于2024年5月左右完成第二阶段。"
                             "2024-06-03，设计团队公布无障碍入口方案。2024-06-04，团队开放公众评论。"
                         ),
                     },
@@ -63,6 +64,10 @@ def test_extracts_dates_without_confusing_publication_date_or_inventing_precisio
     assert range_event.event_date_uncertain is True
     assert by_quote["The summer phase began in April 2021."].event_date_start == "2021-04"
     assert by_quote["The team later shared an undated update."].event_date_start is None
+    assert by_quote["2024年4月，项目启动室内测试。"].event_date_start == "2024-04"
+    chinese_uncertain = by_quote["预计于2024年5月左右完成第二阶段。"]
+    assert chinese_uncertain.event_date_start == "2024-05"
+    assert chinese_uncertain.event_date_uncertain is True
     assert by_quote["2024-06-03，设计团队公布无障碍入口方案。"].event_date_start == "2024-06-03"
     assert by_quote["2024-06-04，团队开放公众评论。"].event_date_start == "2024-06-04"
     assert timeline.sources[0].publication_date == "2025-03-10"

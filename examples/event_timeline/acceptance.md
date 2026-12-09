@@ -1,27 +1,27 @@
 # 事件时间线验收记录
 
-验收日期为 2026 年 12 月 8 日，使用 Python 3.12.3。验收通过仓库附带的原创本地资料站和真实命令行流程完成。
+验收日期为 2026 年 12 月 9 日，使用 Python 3.12.3。验收通过仓库附带的原创本地资料站和真实命令行流程完成。
 
 ## 端到端示例
 
 从仓库根目录运行事件时间线烟雾检查：
 
 ```sh
-/tmp/venv/bin/python scripts/smoke_event_timeline.py
+"${TMPDIR:-/tmp}/venv/bin/python" scripts/smoke_event_timeline.py
 ```
 
 脚本启动本地 HTTP 资料站，抓取四篇文章并创建研究任务，再运行离线时间线提取。检查确认事件日期来自原文摘录，文章发布日期独立保存，未标日期的临时还书点保持日期不明，两个来源对重新开放日期的不同说法分别保留。脚本随后修改中间审阅 JSON 中的临时还书点描述，并从修改后的 JSON 分别导出 Markdown 和 CSV，确认两种导出都保留人工修改、来源链接和日期不明标记。
 
-烟雾检查退出码为 0，输出“事件时间线验收通过（本地来源句子提取）”。该次提取使用示例支持的 `--offline` 模式，没有调用模型服务。
+本次实际运行退出码为 0，输出“事件时间线验收通过（本地来源句子提取）：本地抓取、日期与出处、人工修改、Markdown 和 CSV 导出。”脚本从四篇本地文章真实创建研究任务并提取事件，核对了 2024-01-15、2024-04、2024-06-03 及两个相冲突的开放日期；它也确认文章发布日期没有混作事件日期，未标具体日期的临时还书点仍为日期不明。随后脚本修改可编辑审阅 JSON 中的事件描述，再从该文件实际导出 Markdown 和 CSV，并确认两种文件都保留修改、来源链接和日期不明标记。此路径使用本地日期与句子提取，不调用模型接口。
 
 ## 自动检查与脱敏
 
 以下仓库检查均已通过：
 
 ```sh
-/tmp/venv/bin/ruff check .
-/tmp/venv/bin/python -m pytest -q
+"${TMPDIR:-/tmp}/venv/bin/ruff" check .
+"${TMPDIR:-/tmp}/venv/bin/python" -m pytest -q
 gitleaks detect --source . --no-git --redact
 ```
 
-Ruff 检查通过。pytest 结果为 46 passed、5 subtests passed。Gitleaks 对工作树进行脱敏扫描，未发现密钥。新增验收记录只包含虚构示例流程和检查结果。
+Ruff 检查通过。pytest 结果为 48 passed、5 subtests passed。Gitleaks 对工作区执行脱敏扫描并完成密钥检查，未发现泄露内容。示例资料为原创虚构内容，烟雾检查生成的临时文件在运行结束后删除。

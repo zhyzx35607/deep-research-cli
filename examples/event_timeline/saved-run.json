@@ -1,27 +1,41 @@
 {
   "run_id": "westhaven-library-renewal-example",
-  "topic": "How did the fictional Westhaven Library renewal develop?",
+  "topic": "虚构的西港市中央图书馆翻修经过",
   "sources": [
     {
       "id": "council-archive",
-      "title": "Westhaven Council renewal archive",
-      "url": "https://example.org/westhaven/council-archive",
-      "publication_date": "2024-02-12",
-      "text": "On 2020-01-15, the Westhaven council approved the library renewal plan and set a $1.8 million project budget. On 2020-04-20, the design team published accessible entrance plans after community review. Crews possibly completed the west-side roof repairs sometime between 2020-06-03 and 2020-06-21 while the reading room remained open."
+      "title": "西港市议会图书馆翻修纪要",
+      "url": "https://example.org/xigang/council-archive",
+      "publication_date": "2025-03-02",
+      "text": "市议会会议纪要记载，西港市议会于 2024-01-15 批准中央图书馆翻修计划及 180 万美元预算。理事会要求保留儿童阅览区、改善无障碍入口，并在施工期间维持基本借还服务。这份纪要于次年整理发布。"
     },
     {
       "id": "construction-diary",
-      "title": "Westhaven Library construction diary",
-      "url": "https://example.org/westhaven/construction-diary",
-      "publication_date": "2024-03-08",
-      "text": "On 2020-09-14, builders began the interior renovation, moving the children's collection to a temporary room. On 2021-02-08, electricians completed the new lighting installation. On 2021-05-17, the renovated Westhaven Library reopened to the public."
+      "title": "西港市中央图书馆施工通报",
+      "url": "https://example.org/xigang/construction-diary",
+      "publication_date": "2025-06-14",
+      "text": "工程通报称，临时还书点于 2024-04 设立，但没有给出具体日期。中央图书馆闭馆施工期间，居民可以继续在这里归还图书。同一通报记载，设计团队于 2024-06-03 发布无障碍入口方案。"
     },
     {
       "id": "operations-note",
-      "title": "Westhaven Library service continuity note",
-      "url": "https://example.org/westhaven/service-note",
-      "publication_date": "2024-04-19",
-      "text": "An undated operations note credits a temporary book-return station with keeping library services accessible during construction, but it does not say when the station operated. The note also says that the renewal added quiet study rooms and a larger children's reading area."
+      "title": "西港市中央图书馆重新开放议程",
+      "url": "https://example.org/xigang/opening-agenda",
+      "publication_date": "2025-07-01",
+      "text": "西港市中央图书馆于 2024-07-11 重新向公众开放。议程邀请居民参加剪彩活动，并介绍翻修后的阅览区、儿童空间和无障碍入口。"
+    },
+    {
+      "id": "community-newsletter",
+      "title": "西港市社区通讯开放日回顾",
+      "url": "https://example.org/xigang/opening-newsletter",
+      "publication_date": "2025-07-15",
+      "text": "西港市中央图书馆于 2024-07-18 重新向公众开放。社区通讯记录了居民当天参观翻修后的阅览区和儿童空间。"
+    },
+    {
+      "id": "service-note",
+      "title": "西港市中央图书馆临时服务安排",
+      "url": "https://example.org/xigang/service-note",
+      "publication_date": "2025-06-14",
+      "text": "施工期间，居民可以在临时还书点归还图书。资料没有记载这项服务何时开始或结束。"
     }
   ]
 }

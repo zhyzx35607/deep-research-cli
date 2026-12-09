@@ -21,7 +21,7 @@ python examples/event_timeline/site.py --dir "$DEMO_DIR/site"
 
 ```sh
 DEMO_DIR="${TMPDIR:-/tmp}/deep-research-timeline-demo"
-deep-research research "Westhaven 图书馆翻修经过" \
+deep-research research "西港市中央图书馆翻修经过" \
   --source http://127.0.0.1:8767/articles/council-decision.html \
   --source http://127.0.0.1:8767/articles/april-work.html \
   --source http://127.0.0.1:8767/articles/opening-agenda.html \
@@ -34,7 +34,7 @@ deep-research timeline "$DEMO_DIR/研究任务.json" \
   --review "$DEMO_DIR/事件时间线.json"
 ```
 
-提取默认使用已配置的模型服务；配置方式与 `deep-research research` 相同：`OPENAI_API_KEY`，以及可选的 `OPENAI_BASE_URL` 和 `OPENAI_MODEL`。若要检查无模型的本地句子提取，可加 `--offline`；它不会补出来源中没有的具体日期。
+提取默认使用已配置的模型服务；配置方式与 `deep-research research` 相同：`OPENAI_API_KEY`，以及可选的 `OPENAI_BASE_URL` 和 `OPENAI_MODEL`。本示例的验收也可加 `--offline`，使用本地句子提取检查流程；它不会补出来源中没有的具体日期。
 
 ## 修改并重新导出
 
@@ -49,6 +49,6 @@ deep-research timeline --review "$DEMO_DIR/事件时间线.json" \
   --out "$DEMO_DIR/事件时间线.csv" --format csv
 ```
 
-Markdown 和 CSV 导出保留来源链接、依据摘录及日期不确定标注。示例文章位于 [site/](site/)；它们全部是为本示例编写的虚构资料。
+Markdown 和 CSV 导出保留来源链接、依据摘录及日期不确定标注。示例文章位于 [site/](site/)；西港市与文章内容均为本示例原创的虚构资料。
 
 本地端到端流程、导出和开发检查的实际验收结果见[事件时间线验收记录](acceptance.md)。
