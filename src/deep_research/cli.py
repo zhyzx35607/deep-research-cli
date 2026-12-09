@@ -513,6 +513,29 @@ def _parser() -> argparse.ArgumentParser:
         metavar="ID",
         help="仅包含此已保存来源，可重复指定（默认包含全部来源）",
     )
+
+    report_export = commands.add_parser(
+        "report-export",
+        help="将研究项目导出为带目录和引用的 Markdown 或 HTML 阅读报告",
+        description="从已保存的研究项目整理问题、证据、结论和参考文献，并提示来源元数据缺失项。",
+    )
+    report_export.add_argument("project", type=Path, help="已保存的研究项目 JSON 文件")
+    report_export.add_argument(
+        "--format",
+        choices=("markdown", "html"),
+        default="markdown",
+        help="报告格式（默认：markdown）",
+    )
+    report_export.add_argument(
+        "--out", type=Path, help="报告输出路径（默认：<项目名>.report.md 或 .report.html）"
+    )
+    report_export.add_argument("--title", help="报告标题（默认使用研究问题）")
+    report_export.add_argument(
+        "--evidence",
+        choices=("include", "omit"),
+        default="include",
+        help="是否包含原始证据摘录（默认：include）",
+    )
     return parser
 
 
@@ -1385,6 +1408,38 @@ def _brief_export(args: argparse.Namespace) -> int:
     return 0
 
 
+def _report_export(args: argparse.Namespace) -> int:
+    from .report_export import (
+        compose_report,
+        missing_source_fields,
+        render_html,
+        render_markdown,
+    )
+
+    project = json.loads(args.project.read_text(encoding="utf-8"))
+    for source in missing_source_fields(project):
+        missing = "、".join(source["missing"])
+        label = source.get("title") or source.get("id") or "未命名来源"
+        print(f"来源字段提示：{label} 缺少{missing}", file=sys.stderr)
+
+    suffix = "html" if args.format == "html" else "md"
+    output = args.out or args.project.with_name(f"{args.project.stem}.report.{suffix}")
+    if output.resolve() == args.project.resolve():
+        raise ValueError("报告输出路径不能覆盖研究项目文件")
+
+    report = compose_report(
+        project,
+        title=args.title,
+        include_evidence=args.evidence == "include",
+    )
+    rendered = render_html(report) if args.format == "html" else render_markdown(report)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(rendered, encoding="utf-8")
+    format_name = "HTML" if args.format == "html" else "Markdown"
+    print(f"已导出{format_name}研究报告：{output}")
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
@@ -1432,6 +1487,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _claims(args)
         if args.command == "brief-export":
             return _brief_export(args)
+        if args.command == "report-export":
+            return _report_export(args)
         return 2
     except (
         OSError,

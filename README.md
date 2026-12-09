@@ -238,6 +238,21 @@ deep-research bibliography export examples/bibliography_export/run.json \
 
 缺失信息会使用明确的占位值或省略日期，不会从网页内容推测作者或发布日期。请根据原始来源核对后再把清单用于正式报告。更完整的示例见 [参考文献导出示例](examples/bibliography_export/README.md)。
 
+## 导出完整研究报告
+
+`report-export` 将已保存研究项目中的问题、结论、证据摘录和参考文献整理为带目录的 Markdown 或独立 HTML。正文引用可跳转到参考文献，参考文献保留来源链接。导出前会提示来源中缺少的标题、作者、发布日期或网址。原始证据摘录默认包含，也可选择省略。
+
+下面使用仓库中的可再生能源研究项目生成两种格式。项目来源包含 IEA、IRENA 和 COP28 的公开页面及保存的摘录。
+
+```sh
+deep-research report-export examples/renewables-run.json \
+  --format markdown --out reports/renewables-report.md
+deep-research report-export examples/renewables-run.json \
+  --format html --evidence omit --out reports/renewables-report.html
+```
+
+`--format` 可选 `markdown` 或 `html`，默认 Markdown。省略 `--out` 时会按项目文件名生成 `.report.md` 或 `.report.html` 文件。`--evidence omit` 仅省略原始摘录块，整理出的发现、文内引用和参考文献仍会保留。示例项目与输出说明见[报告导出示例](examples/report_export/README.md)。
+
 ## 其他常用命令
 
 ```sh
