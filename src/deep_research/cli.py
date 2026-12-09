@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError, URLError
 
-from .bibliography import export_run, preview_run
+from .bibliography_export import export_run, preview_run
 from .briefing import render_briefing
 from .claim_comparison import (
     build_comparison,
@@ -65,15 +65,18 @@ class _ChineseArgumentParser(argparse.ArgumentParser):
     def error(self, message: str) -> None:
         if message.startswith("the following arguments are required: "):
             required = message.partition(": ")[2]
-            required = required.replace("feed_action", "子命令").replace("topic_action", "子命令")
+            for action_name in ("feed_action", "topic_action", "bibliography_action"):
+                required = required.replace(action_name, "子命令")
             localized = f"缺少必需参数：{required}"
         elif message.startswith("unrecognized arguments: "):
             localized = f"无法识别参数：{message.partition(': ')[2]}"
         elif message.startswith("argument "):
             argument, _, detail = message.removeprefix("argument ").partition(": ")
-            argument = {"feed_action": "子命令", "topic_action": "子命令"}.get(
-                argument, argument
-            )
+            argument = {
+                "feed_action": "子命令",
+                "topic_action": "子命令",
+                "bibliography_action": "子命令",
+            }.get(argument, argument)
             if detail.startswith("invalid choice: "):
                 localized = f"参数 {argument} 的取值无效，请使用 --help 查看可用选项"
             elif detail == "expected one argument":
@@ -175,12 +178,18 @@ def _parser() -> argparse.ArgumentParser:
     )
 
     bibliography = commands.add_parser(
-        "bibliography", help="预览并导出已保存研究的引文"
+        "bibliography",
+        help="预览研究来源并导出参考文献清单",
+        description="从研究项目中收集的来源生成参考文献，并提示缺失的题录信息。",
     )
     bibliography_actions = bibliography.add_subparsers(dest="bibliography_action", required=True)
-    preview = bibliography_actions.add_parser("preview", help="查看可用的来源元数据")
-    preview.add_argument("run", type=Path, help="已保存的研究运行 JSON 文件")
-    preview.add_argument("--overrides", type=Path, help="按来源 ID 设置元数据覆盖值的 JSON 文件")
+    preview = bibliography_actions.add_parser("preview", help="核对来源字段及缺失信息")
+    preview.add_argument("run", type=Path, help="已保存的研究项目 JSON 文件")
+    preview.add_argument(
+        "--overrides",
+        type=Path,
+        help="按来源 ID 补充作者、日期、标题等字段的 JSON 文件",
+    )
 
     literature = commands.add_parser(
         "literature",
@@ -236,11 +245,20 @@ def _parser() -> argparse.ArgumentParser:
         help="指定要导出的文献引文键，可重复指定，省略时导出综述引用的文献",
     )
 
-    export = bibliography_actions.add_parser("export", help="导出来源引文")
-    export.add_argument("run", type=Path, help="已保存的研究运行 JSON 文件")
-    export.add_argument("--format", choices=("bibtex", "ris", "markdown"), required=True)
+    export = bibliography_actions.add_parser("export", help="导出参考文献清单")
+    export.add_argument("run", type=Path, help="已保存的研究项目 JSON 文件")
+    export.add_argument(
+        "--format",
+        choices=("bibtex", "ris", "markdown"),
+        required=True,
+        help="参考文献格式：BibTeX、RIS 或 Markdown",
+    )
     export.add_argument("--out", type=Path, help="输出文件路径（省略时输出到终端）")
-    export.add_argument("--overrides", type=Path, help="按来源 ID 设置元数据覆盖值的 JSON 文件")
+    export.add_argument(
+        "--overrides",
+        type=Path,
+        help="按来源 ID 补充作者、日期、标题等字段的 JSON 文件",
+    )
 
     decision = commands.add_parser(
         "decision",
@@ -1109,8 +1127,8 @@ def _bibliography(args: argparse.Namespace) -> int:
             sys.stdout.write("\n")
         return 0
 
-    print(f"Exported {args.format} to {args.out}")
-    print(f"Citation key listing: {result}")
+    print(f"已导出 {args.format} 参考文献清单：{args.out}")
+    print(f"来源与引用键对照表：{result}")
     return 0
 
 

@@ -1,0 +1,22 @@
+{
+  "run_id": "community-storage-dispatch",
+  "question": "社区储能如何参与晚间调峰",
+  "sources": [
+    {
+      "id": "source-1",
+      "type": "webpage",
+      "title": "河湾社区储能站首轮调度记录",
+      "authors": ["林澄"],
+      "publication_date": "2025-11-16",
+      "url": "https://example.org/research/river-battery-dispatch",
+      "text": "河湾社区储能站在秋季完成了为期六周的运行观察。站点在午间光伏发电超过社区即时需求时吸收电能，并在傍晚居民用电上升后向配电网释放电能。记录同时说明了该观察只覆盖一个社区，尚不能代表其他地区的储能收益。"
+    },
+    {
+      "id": "source-2",
+      "type": "webpage",
+      "title": "社区储能运行记录补充说明",
+      "url": "https://example.org/research/community-storage-notes",
+      "text": "补充记录列出社区储能设备的维护周期和调度注意事项，但页面没有注明作者姓名或发布日期。读者在引用前应核对原始发布记录，并补充可确认的题录信息。"
+    }
+  ]
+}

@@ -73,9 +73,10 @@ class BibliographyCliTest(unittest.TestCase):
     def test_preview_and_file_exports_preserve_metadata(self):
         self.write_run()
         preview = self.invoke("bibliography", "preview", self.run_path).stdout
-        self.assertIn("4 (3 unique)", preview)
-        self.assertIn("identifiers: doi", preview)
-        self.assertIn("access date", preview)
+        self.assertIn("来源：4 条（去重后 3 条）", preview)
+        self.assertIn("标识符：doi", preview)
+        self.assertIn("访问日期", preview)
+        self.assertIn("待补充信息", preview)
 
         for format_name, suffix in (
             ("bibtex", ".bib"),
@@ -182,6 +183,33 @@ class BibliographyCliTest(unittest.TestCase):
         content = output.read_text(encoding="utf-8")
         self.assertIn("year = {1650}", content)
         self.assertIn("Source1650AnOlderStudy-", content)
+
+    def test_override_wins_after_duplicate_sources_are_merged(self):
+        self.write_run(
+            [
+                {"id": "source-a", "title": "A much longer original title", "url": "https://example.org/shared"},
+                {"id": "source-b", "title": "Short title", "url": "https://example.org/shared"},
+            ]
+        )
+        overrides = self.root / "overrides.json"
+        overrides.write_text(
+            json.dumps({"source-b": {"title": "Verified title"}}), encoding="utf-8"
+        )
+        output = self.root / "merged.md"
+        self.invoke(
+            "bibliography",
+            "export",
+            self.run_path,
+            "--format",
+            "markdown",
+            "--out",
+            output,
+            "--overrides",
+            overrides,
+        )
+        content = output.read_text(encoding="utf-8")
+        self.assertIn("Verified title", content)
+        self.assertNotIn("A much longer original title", content)
 
     def test_export_does_not_overwrite_the_saved_run(self):
         self.write_run()
