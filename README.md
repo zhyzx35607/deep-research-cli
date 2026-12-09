@@ -177,6 +177,32 @@ deep-research bibliography export examples/bibliography_export/run.json \
 
 文件导出会同时生成来源编号与引文键对照表。命令不会改写研究项目 JSON。完整示例见[参考文献导出示例](examples/bibliography_export/README.md)。
 
+## 整理来源待读清单
+
+`reading-list` 为研究项目中的来源记录阅读状态，支持“待读”“阅读中”和“已读”。状态保存在项目旁边的 `.reading.json` 文件中，例如 `run.json` 对应 `run.json.reading.json`；来源本身和现有报告数据不会被改写。省略筛选条件时，列表显示项目的全部来源，新来源默认显示为“待读”。
+
+下面使用仓库中的本地研究项目查看来源，将一项标记为阅读中，再筛出仍待读的材料：
+
+```sh
+deep-research reading-list list --run examples/event_timeline/saved-run.json
+deep-research reading-list set council-archive --status 阅读中 \
+  --run examples/event_timeline/saved-run.json
+deep-research reading-list list --run examples/event_timeline/saved-run.json \
+  --status 待读
+```
+
+状态可以设为 `待读`、`阅读中` 或 `已读`。之后再次运行 `list` 会从旁边的状态文件读取更新；也可以按其他状态筛选。整理完成后，来源仍可按原来源 ID 纳入简报或报告，例如：
+
+```sh
+mkdir -p runs
+deep-research reading-list set council-archive --status 已读 \
+  --run examples/event_timeline/saved-run.json
+deep-research brief-export examples/event_timeline/saved-run.json \
+  --source council-archive --out runs/图书馆议会纪要引用.md
+```
+
+运行 `deep-research reading-list --help` 查看全部选项。
+
 ## 把研究资料整理成事件时间线
 
 `timeline` 读取选定研究任务中已保存的来源正文，提取事件日期、事件描述、来源链接和依据摘录。事件发生日期与文章发布日期分别记录；只有年月时保留为月份，没有日期时保持未标注，不会推定具体日期。来源说法不同时，时间线会保留各自的说法和摘录，供人工核对。
