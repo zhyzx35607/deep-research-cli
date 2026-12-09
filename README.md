@@ -9,6 +9,7 @@
 - 保存主题的问题、检索时间范围、来源和上次检查时间；手动执行更新时比较来源并突出新增来源。
 - 为研究项目订阅 RSS 和 Atom，按标题或摘要筛选新文章，并可抓取所选链接正文加入原有来源列表。
 - 对已保存研究进行全文搜索、引用核对和后续问答；还可将来源整理为逐项带链接与原文摘录的事件时间线，并导出文献、决策矩阵等成果。
+- 根据已收集来源生成分层报告大纲，逐项保留支持出处；可编辑要点并导出带来源链接的 Markdown。
 - 所有资料和简报保存在本地；主题更新由用户手动触发，不会建立后台定时任务。
 
 ## 安装与一键运行
@@ -206,6 +207,24 @@ python examples/event_timeline/site.py --dir "$DEMO_DIR/site"
 ```
 
 在另一个终端执行示例文档中的 `deep-research research` 命令，将资料站文章保存为研究任务，然后运行 `deep-research timeline --help` 查看选项。提取使用与研究简报相同的模型配置；修改 JSON 后重新运行 `timeline --review` 可重复导出，不会重新抓取来源。
+
+## 根据研究证据生成报告大纲
+
+`outline generate` 从已保存研究项目的来源正文生成分层大纲，并为每个要点保留支持它的来源。正文已有 Markdown 标题时沿用标题，否则按背景与目标、主要发现、实施进展、挑战与资料局限归类。要点保留来源原句，生成过程完全离线；大纲 JSON 可先人工修改，再导出为带引用标记和来源链接的 Markdown。编辑要点时使用稳定 ID，生成文件中的第一条要点为 `item-001`。
+
+下面使用仓库内关于西港市中央图书馆翻修的示例研究项目。命令生成可编辑文件、修改一条要点，再导出 Markdown：
+
+```sh
+mkdir -p runs
+deep-research outline generate examples/event_timeline/saved-run.json \
+  --title "西港市中央图书馆翻修报告" --out runs/library-outline.json
+deep-research outline edit runs/library-outline.json \
+  --item item-001 --text "议会批准翻修计划并提出服务与无障碍要求。"
+deep-research outline export runs/library-outline.json \
+  --out runs/library-outline.md
+```
+
+导出的要点带有方括号引用标记，文末来源清单将标记对应到来源标题、链接和来源 ID。可运行 `deep-research outline --help` 查看全部选项。
 
 ## 预览并导出参考文献
 

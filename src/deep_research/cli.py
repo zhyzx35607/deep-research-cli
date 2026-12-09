@@ -65,7 +65,7 @@ class _ChineseArgumentParser(argparse.ArgumentParser):
     def error(self, message: str) -> None:
         if message.startswith("the following arguments are required: "):
             required = message.partition(": ")[2]
-            for action_name in ("feed_action", "topic_action", "bibliography_action"):
+            for action_name in ("feed_action", "topic_action", "bibliography_action", "outline_action"):
                 required = required.replace(action_name, "子命令")
             localized = f"缺少必需参数：{required}"
         elif message.startswith("unrecognized arguments: "):
@@ -76,6 +76,7 @@ class _ChineseArgumentParser(argparse.ArgumentParser):
                 "feed_action": "子命令",
                 "topic_action": "子命令",
                 "bibliography_action": "子命令",
+                "outline_action": "子命令",
             }.get(argument, argument)
             if detail.startswith("invalid choice: "):
                 localized = f"参数 {argument} 的取值无效，请使用 --help 查看可用选项"
@@ -513,6 +514,38 @@ def _parser() -> argparse.ArgumentParser:
         metavar="ID",
         help="仅包含此已保存来源，可重复指定（默认包含全部来源）",
     )
+
+    outline = commands.add_parser(
+        "outline",
+        help="根据已收集来源生成、编辑和导出带出处的报告大纲",
+        description="使用已保存研究项目中的证据创建分层大纲，每个要点保留对应来源。",
+    )
+    outline_actions = outline.add_subparsers(dest="outline_action", required=True)
+
+    outline_generate = outline_actions.add_parser(
+        "generate", help="从已保存研究项目生成可编辑大纲 JSON"
+    )
+    outline_generate.add_argument("run", type=Path, help="已保存的研究运行 JSON 文件")
+    outline_generate.add_argument("--title", help="大纲标题（默认使用研究问题）")
+    outline_generate.add_argument(
+        "--out", type=Path, help="大纲 JSON 输出路径（默认：<研究文件名>.outline.json）"
+    )
+
+    outline_edit = outline_actions.add_parser(
+        "edit", help="修改大纲中的一个要点并保留其来源标记"
+    )
+    outline_edit.add_argument("outline", type=Path, help="由 outline generate 生成的大纲 JSON 文件")
+    outline_edit.add_argument("--item", required=True, metavar="ID", help="要点 ID")
+    outline_edit.add_argument("--text", required=True, help="修改后的要点文字")
+    outline_edit.add_argument(
+        "--out", type=Path, help="另存为此 JSON 路径（默认覆盖输入文件）"
+    )
+
+    outline_export = outline_actions.add_parser(
+        "export", help="将大纲 JSON 导出为带来源链接的 Markdown"
+    )
+    outline_export.add_argument("outline", type=Path, help="可编辑的大纲 JSON 文件")
+    outline_export.add_argument("--out", type=Path, help="Markdown 输出路径（省略时打印到终端）")
     return parser
 
 
@@ -1385,6 +1418,52 @@ def _brief_export(args: argparse.Namespace) -> int:
     return 0
 
 
+def _outline(args: argparse.Namespace) -> int:
+    from .report_outline.core import (
+        generate_outline,
+        load_outline,
+        render_outline_markdown,
+        save_outline,
+    )
+
+    if args.outline_action == "generate":
+        run = load_saved_run(args.run)
+        outline = generate_outline(run, title=args.title)
+        output_path = args.out or args.run.with_name(f"{args.run.stem}.outline.json")
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        save_outline(outline, output_path)
+        print(f"已生成带来源的大纲：{output_path}")
+        return 0
+
+    if args.outline_action == "edit":
+        if not args.text.strip():
+            raise ValueError("--text 不能为空")
+        outline = load_outline(args.outline)
+        for section in outline["sections"]:
+            for item in section["items"]:
+                if item["id"] == args.item:
+                    item["text"] = args.text.strip()
+                    output_path = args.out or args.outline
+                    output_path.parent.mkdir(parents=True, exist_ok=True)
+                    save_outline(outline, output_path)
+                    print(f"已更新要点 {args.item}：{output_path}")
+                    return 0
+        raise ValueError(f"大纲中不存在要点 ID：{args.item}")
+
+    if args.outline_action == "export":
+        outline = load_outline(args.outline)
+        markdown = render_outline_markdown(outline)
+        if args.out:
+            args.out.parent.mkdir(parents=True, exist_ok=True)
+            args.out.write_text(markdown, encoding="utf-8")
+            print(f"已导出 Markdown 大纲：{args.out}")
+        else:
+            sys.stdout.write(markdown)
+        return 0
+
+    return 2
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
@@ -1432,6 +1511,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _claims(args)
         if args.command == "brief-export":
             return _brief_export(args)
+        if args.command == "outline":
+            return _outline(args)
         return 2
     except (
         OSError,
