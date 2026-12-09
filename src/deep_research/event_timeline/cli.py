@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from ..source_search import resolve_run_paths
 from .core import extract_timeline, load_review, load_saved_run, write_review
 from .render import render_csv, render_html, render_markdown
 
@@ -14,7 +15,10 @@ def run_timeline(args: object) -> int:
     if review_path.exists():
         timeline = load_review(review_path)
     elif args.run_path:
-        run = load_saved_run(args.run_path)
+        run_path = args.run_path
+        if not run_path.is_file():
+            run_path = resolve_run_paths(str(run_path), False, args.runs_dir)[0]
+        run = load_saved_run(run_path)
         timeline = extract_timeline(run, args.model, use_model=not args.offline)
         write_review(timeline, review_path)
         print(f"已创建可编辑时间线：{review_path}")

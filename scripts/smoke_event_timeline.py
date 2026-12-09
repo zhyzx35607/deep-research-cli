@@ -125,6 +125,8 @@ def main() -> None:
 
     prefix = command_prefix(args.installed_cli)
     command_env = os.environ.copy()
+    research_env = command_env.copy()
+    research_env.pop("OPENAI_API_KEY", None)
     if not args.live_model:
         command_env.pop("OPENAI_API_KEY", None)
     with socket.socket() as probe:
@@ -158,7 +160,7 @@ def main() -> None:
                 "--bundle",
                 str(saved_run_path),
             ]
-            run(prefix, research_arguments, env=command_env)
+            run(prefix, research_arguments, env=research_env)
             saved_run = json.loads(saved_run_path.read_text(encoding="utf-8"))
             extraction = ["timeline", str(saved_run_path), "--review", str(review_path)]
             if not args.live_model:

@@ -326,7 +326,13 @@ def _parser() -> argparse.ArgumentParser:
         "run_path",
         nargs="?",
         type=Path,
-        help="已有研究运行 JSON 文件；重新导出审阅文件时可省略",
+        help="已有研究运行 JSON 文件或研究任务 ID；重新导出审阅文件时可省略",
+    )
+    timeline.add_argument(
+        "--runs-dir",
+        type=Path,
+        default=Path("runs"),
+        help="按研究任务 ID 查找 JSON 文件的目录（默认：runs）",
     )
     timeline.add_argument(
         "--review",

@@ -241,11 +241,13 @@ _MONTHS = {
 _MONTH_PATTERN = "|".join(_MONTHS)
 _DATE_VALUE = (
     rf"(?:{_MONTH_PATTERN})\s+\d{{1,2}},?\s+\d{{4}}|"
-    rf"(?:{_MONTH_PATTERN})\s+\d{{4}}|\d{{4}}(?:-\d{{2}}(?:-\d{{2}})?)?"
+    rf"(?:{_MONTH_PATTERN})\s+\d{{4}}|"
+    rf"\d{{4}}年\s*\d{{1,2}}月(?:\s*\d{{1,2}}日)?|\d{{4}}年|"
+    rf"\d{{4}}(?:-\d{{2}}(?:-\d{{2}})?)?"
 )
 _DATE_RANGE = re.compile(
     rf"(?P<whole>(?:(?:between|from)\s+)?(?P<start>{_DATE_VALUE})\s*"
-    rf"(?:to|through|until|and|[-–—])\s*(?P<end>{_DATE_VALUE}))",
+    rf"(?:to|through|until|and|至|到|[-–—])\s*(?P<end>{_DATE_VALUE}))",
     re.IGNORECASE,
 )
 _DATE_SINGLE = re.compile(rf"(?P<date>{_DATE_VALUE})", re.IGNORECASE)
@@ -254,6 +256,17 @@ _SENTENCES = re.compile(r"(?<=[.!?。！？])\s*|\n+")
 
 def _date_value(value: str) -> str:
     value = re.sub(r"\s+", " ", value.strip().rstrip(","))
+    chinese_date = re.fullmatch(r"(\d{4})年\s*(\d{1,2})月(?:\s*(\d{1,2})日)?", value)
+    if chinese_date:
+        year, month, day = chinese_date.groups()
+        normalized = f"{year}-{int(month):02d}"
+        if day:
+            normalized += f"-{int(day):02d}"
+        _date_key(normalized)
+        return normalized
+    chinese_year = re.fullmatch(r"(\d{4})年", value)
+    if chinese_year:
+        return chinese_year.group(1)
     month_day = re.fullmatch(rf"({_MONTH_PATTERN})\s+(\d{{1,2}}),?\s+(\d{{4}})", value, re.IGNORECASE)
     if month_day:
         month = _MONTHS[month_day.group(1).lower()]
@@ -320,17 +333,18 @@ def _local_events(run: SavedRun) -> list[Event]:
             if not sentence:
                 continue
             range_match = _DATE_RANGE.search(sentence)
+            uncertain = bool(
+                re.search(
+                    r"\b(?:about|around|circa|approximately|possibly|perhaps|uncertain|estimated)\b"
+                    r"|大约|约(?:在)?|左右|前后|可能|预计|估计|不确定",
+                    sentence,
+                    re.IGNORECASE,
+                )
+            )
             if range_match:
                 date_text = range_match.group("whole")
                 start = _date_value(range_match.group("start"))
                 end = _date_value(range_match.group("end"))
-                uncertain = bool(
-                    re.search(
-                        r"\b(?:about|around|circa|approximately|possibly|perhaps|uncertain|estimated)\b",
-                        sentence,
-                        re.IGNORECASE,
-                    )
-                )
             else:
                 date_match = _DATE_SINGLE.search(sentence)
                 if not date_match:
@@ -349,13 +363,6 @@ def _local_events(run: SavedRun) -> list[Event]:
                     continue
                 date_text = date_match.group("date")
                 start = end = _date_value(date_text)
-                uncertain = bool(
-                    re.search(
-                        r"\b(?:about|around|circa|approximately|possibly|perhaps|uncertain|estimated)\b",
-                        sentence,
-                        re.IGNORECASE,
-                    )
-                )
             events.append(
                 Event(
                     id=f"event-{len(events) + 1}",
