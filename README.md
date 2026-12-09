@@ -180,6 +180,37 @@ python examples/event_timeline/site.py --dir "$DEMO_DIR/site"
 
 在另一个终端执行示例文档中的 `deep-research research` 命令，将资料站文章保存为研究任务，然后运行 `deep-research timeline --help` 查看选项。提取使用与研究简报相同的模型配置；修改 JSON 后重新运行 `timeline --review` 可重复导出，不会重新抓取来源。
 
+## 预览并导出参考文献
+
+研究项目保存的网页和文档来源可以整理成参考文献清单。先预览来源已有的题录字段，检查作者、发布日期等缺失信息；需要补充时，将核实后的值写入按来源 ID 索引的 JSON 文件，再导出 Markdown、BibTeX 或 RIS。补充值只用于本次预览和导出，不会改写原研究项目。
+
+```sh
+# 查看示例项目的来源信息和待核对字段
+deep-research bibliography preview examples/bibliography_export/run.json
+
+# 输出适合报告正文的 Markdown 清单
+deep-research bibliography export examples/bibliography_export/run.json \
+  --format markdown --out runs/references.md
+
+# 也可生成供文献管理软件导入的 BibTeX 或 RIS
+deep-research bibliography export examples/bibliography_export/run.json \
+  --format bibtex --out runs/references.bib
+deep-research bibliography export examples/bibliography_export/run.json \
+  --format ris --out runs/references.ris
+```
+
+如果预览发现来源没有作者或日期，可在 JSON 中按来源 ID 补充核实过的字段，然后用 `--overrides` 同时预览和导出。字段名支持 `title`、`authors`、`publication_date`、`access_date`、`url` 和 `identifiers`。下面复用示例项目配套的覆盖文件；实际使用时应先核对来源，再编辑自己的覆盖文件。写入文件时，命令还会生成同名 `.sources.md` 对照表，记录引文键、研究来源 ID 及链接，便于从文献条目返回原始出处。
+
+```sh
+deep-research bibliography preview examples/bibliography_export/run.json \
+  --overrides examples/bibliography_export/overrides.json
+deep-research bibliography export examples/bibliography_export/run.json \
+  --format markdown --overrides examples/bibliography_export/overrides.json \
+  --out runs/references.md
+```
+
+缺失信息会使用明确的占位值或省略日期，不会从网页内容推测作者或发布日期。请根据原始来源核对后再把清单用于正式报告。更完整的示例见 [参考文献导出示例](examples/bibliography_export/README.md)。
+
 ## 其他常用命令
 
 ```sh

@@ -73,9 +73,11 @@ class BibliographyCliTest(unittest.TestCase):
     def test_preview_and_file_exports_preserve_metadata(self):
         self.write_run()
         preview = self.invoke("bibliography", "preview", self.run_path).stdout
-        self.assertIn("4 (3 unique)", preview)
-        self.assertIn("identifiers: doi", preview)
-        self.assertIn("access date", preview)
+        self.assertIn("来源数：4（3 条独立来源）", preview)
+        self.assertIn("标识符：doi", preview)
+        self.assertIn("访问日期", preview)
+        self.assertIn("缺失待核对", preview)
+        self.assertIn("作者、出版日期、标题、URL", preview)
 
         for format_name, suffix in (
             ("bibtex", ".bib"),
@@ -206,6 +208,31 @@ class BibliographyCliTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("must not overwrite", result.stderr)
         self.assertEqual(self.run_path.read_text(encoding="utf-8"), original)
+
+    def test_repository_example_exports_a_checkable_bibliography(self):
+        example_dir = Path(__file__).resolve().parents[1] / "examples/bibliography_export"
+        run_path = example_dir / "run.json"
+        overrides_path = example_dir / "overrides.json"
+        output_path = self.root / "references.md"
+
+        self.invoke(
+            "bibliography",
+            "export",
+            run_path,
+            "--format",
+            "markdown",
+            "--overrides",
+            overrides_path,
+            "--out",
+            output_path,
+        )
+
+        bibliography = output_path.read_text(encoding="utf-8")
+        source_listing = Path(str(output_path) + ".sources.md").read_text(encoding="utf-8")
+        self.assertIn("Heat Island Reduction Solutions", bibliography)
+        self.assertIn("US EPA. (2014-06-17)", bibliography)
+        self.assertIn("epa-heat-islands", source_listing)
+        self.assertIn("引用键与来源编号对照", source_listing)
 
 
 if __name__ == "__main__":

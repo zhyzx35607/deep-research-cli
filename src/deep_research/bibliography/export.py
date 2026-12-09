@@ -314,7 +314,7 @@ def _ris(sources: list[Source]) -> str:
 
 
 def _markdown(sources: list[Source]) -> str:
-    lines = ["# Research sources", ""]
+    lines = ["# 参考文献", ""]
     for source in sources:
         title = source.title or "Untitled source"
         title_text = f"[{title}]({source.url})" if source.url else title
@@ -335,7 +335,7 @@ def _markdown(sources: list[Source]) -> str:
 
 
 def _source_listing(run_id: str, sources: list[Source]) -> str:
-    lines = [f"# Citation key to source mapping: {run_id}", "", "| Citation key | Source IDs | Title | URL / identifiers |", "| --- | --- | --- | --- |"]
+    lines = [f"# 引用键与来源编号对照：{run_id}", "", "| 引用键 | 来源编号 | 标题 | URL / 标识符 |", "| --- | --- | --- | --- |"]
     for source in sources:
         refs = ", ".join(source.source_refs)
         title = source.title.replace("|", "\\|")
@@ -349,19 +349,35 @@ def _source_listing(run_id: str, sources: list[Source]) -> str:
 def preview_run(run_path: Path, overrides_path: Path | None = None) -> str:
     run_id, sources = _load_run(run_path, overrides_path)
     _assign_keys(sources)
-    lines = [f"Run: {run_id}", f"Sources: {sum(len(source.source_refs) for source in sources)} ({len(sources)} unique)", ""]
-    lines.append("Citation key | Source IDs | Title | Available metadata")
-    lines.append("--- | --- | --- | ---")
+    lines = [
+        f"研究运行：{run_id}",
+        f"来源数：{sum(len(source.source_refs) for source in sources)}（{len(sources)} 条独立来源）",
+        "",
+    ]
+    lines.append("引用键 | 来源编号 | 标题 | 已有元数据 | 缺失待核对")
+    lines.append("--- | --- | --- | --- | ---")
     for source in sources:
-        available = ["title"] if source.title else []
-        available += ["authors"] if source.authors else []
-        available += ["publication date"] if source.publication_date else []
-        available += ["access date"] if source.access_date else []
+        available = ["标题"] if source.title else []
+        available += ["作者"] if source.authors else []
+        available += ["出版日期"] if source.publication_date else []
+        available += ["访问日期"] if source.access_date else []
         available += ["URL"] if source.url else []
-        available += ["type"] if source.reference_type else []
-        available += ["identifiers: " + ", ".join(sorted(source.identifiers))] if source.identifiers else []
+        available += ["类型"] if source.reference_type else []
+        available += ["标识符：" + ", ".join(sorted(source.identifiers))] if source.identifiers else []
+        missing = []
+        if not source.authors:
+            missing.append("作者")
+        if not source.publication_date:
+            missing.append("出版日期")
+        if not source.title:
+            missing.append("标题")
+        if not source.url:
+            missing.append("URL")
         title = source.title.replace("|", "\\|")
-        lines.append(f"`{source.citation_key}` | {', '.join(source.source_refs)} | {title} | {', '.join(available) or 'none'}")
+        lines.append(
+            f"`{source.citation_key}` | {', '.join(source.source_refs)} | {title} | "
+            f"{', '.join(available) or '无'} | {'、'.join(missing) or '无'}"
+        )
     return "\n".join(lines)
 
 

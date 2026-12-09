@@ -1,0 +1,24 @@
+{
+  "run_id": "community-cooling-study",
+  "question": "社区降温措施如何降低热风险？",
+  "sources": [
+    {
+      "id": "who-heat-health",
+      "type": "report",
+      "title": "Heat and health",
+      "authors": ["World Health Organization"],
+      "publication_date": "2024-05-28",
+      "url": "https://www.who.int/news-room/fact-sheets/detail/climate-change-heat-and-health"
+    },
+    {
+      "id": "epa-heat-islands",
+      "type": "webpage",
+      "title": "Heat Island Reduction Solutions",
+      "url": "https://www.epa.gov/heatislands/heat-island-reduction-solutions"
+    },
+    {
+      "id": "local-cooling-notes",
+      "type": "document"
+    }
+  ]
+}

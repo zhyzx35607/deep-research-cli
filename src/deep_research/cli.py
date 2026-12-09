@@ -178,7 +178,9 @@ def _parser() -> argparse.ArgumentParser:
         "bibliography", help="预览并导出已保存研究的引文"
     )
     bibliography_actions = bibliography.add_subparsers(dest="bibliography_action", required=True)
-    preview = bibliography_actions.add_parser("preview", help="查看可用的来源元数据")
+    preview = bibliography_actions.add_parser(
+        "preview", help="查看来源元数据并核对缺失字段"
+    )
     preview.add_argument("run", type=Path, help="已保存的研究运行 JSON 文件")
     preview.add_argument("--overrides", type=Path, help="按来源 ID 设置元数据覆盖值的 JSON 文件")
 
@@ -236,10 +238,15 @@ def _parser() -> argparse.ArgumentParser:
         help="指定要导出的文献引文键，可重复指定，省略时导出综述引用的文献",
     )
 
-    export = bibliography_actions.add_parser("export", help="导出来源引文")
+    export = bibliography_actions.add_parser("export", help="导出来源参考文献")
     export.add_argument("run", type=Path, help="已保存的研究运行 JSON 文件")
-    export.add_argument("--format", choices=("bibtex", "ris", "markdown"), required=True)
-    export.add_argument("--out", type=Path, help="输出文件路径（省略时输出到终端）")
+    export.add_argument(
+        "--format",
+        choices=("bibtex", "ris", "markdown"),
+        required=True,
+        help="参考文献格式：bibtex、ris 或 markdown",
+    )
+    export.add_argument("--out", type=Path, help="输出文件路径（省略时打印到终端）")
     export.add_argument("--overrides", type=Path, help="按来源 ID 设置元数据覆盖值的 JSON 文件")
 
     decision = commands.add_parser(
@@ -1109,8 +1116,8 @@ def _bibliography(args: argparse.Namespace) -> int:
             sys.stdout.write("\n")
         return 0
 
-    print(f"Exported {args.format} to {args.out}")
-    print(f"Citation key listing: {result}")
+    print(f"已导出 {args.format} 参考文献：{args.out}")
+    print(f"来源编号对照表：{result}")
     return 0
 
 

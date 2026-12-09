@@ -1,0 +1,14 @@
+{
+  "epa-heat-islands": {
+    "authors": ["US EPA"],
+    "publication_date": "2014-06-17",
+    "access_date": "2026-12-09"
+  },
+  "local-cooling-notes": {
+    "title": "社区降温调研记录",
+    "authors": ["研究小组"],
+    "publication_date": "2026-11-18",
+    "access_date": "2026-12-09",
+    "url": "https://example.org/community-cooling-notes"
+  }
+}
