@@ -12,7 +12,10 @@ from typing import Any
 
 from deep_research.saved_runs import load_saved_run
 
-_NUMBER = r"[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"
+_SCALAR_NUMBER = r"[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"
+# Keep a range together so a unit written after the upper bound also applies to
+# the lower bound (for example, ``5–10%`` or ``3至5人``).
+_NUMBER = rf"{_SCALAR_NUMBER}(?:\s*(?:-|–|—|~|～|至|到)\s*{_SCALAR_NUMBER})?"
 _CURRENCY = (
     r"(?:US\s*\$|C\s*\$|A\s*\$|RMB|USD|EUR|CNY|GBP|JPY|人民币|美元|欧元|英镑|日元|[$€£¥￥])"
 )

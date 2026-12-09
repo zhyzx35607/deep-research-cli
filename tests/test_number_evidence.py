@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 from deep_research.cli import main
-from deep_research.number_evidence import render_csv
+from deep_research.number_evidence import extract_number_evidence, render_csv
 
 EXAMPLE_FOLDER = (
     Path(__file__).resolve().parents[1] / "examples" / "number_evidence" / "sources"
@@ -233,4 +233,22 @@ def test_csv_preserves_quoted_multiline_text_and_escapes_formula_cells():
     assert row["年份"] == "未提供"
     assert row["统计范围"] == "未提供"
     assert rows[1]["数字"] == "0"
+
+def test_numeric_ranges_keep_the_full_value_and_unit():
+    records = extract_number_evidence(
+        {
+            "sources": [
+                {
+                    "title": "范围示例",
+                    "url": "https://example.org/range",
+                    "text": "覆盖率为5–10%。调查涉及3至5人。",
+                }
+            ]
+        }
+    )
+
+    assert [(record["value"], record["unit"]) for record in records] == [
+        ("5–10", "%"),
+        ("3至5", "人"),
+    ]
 
