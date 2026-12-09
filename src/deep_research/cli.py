@@ -141,6 +141,26 @@ def _parser() -> argparse.ArgumentParser:
     topic_update.add_argument("--out", type=Path, help="简报 Markdown 路径（默认保存到主题目录）")
     topic_update.add_argument("--limit", type=int, default=3, help="维基百科最多检索的文章数（默认：3）")
 
+    outline = commands.add_parser(
+        "outline",
+        help="从研究来源生成可编辑的报告大纲",
+        description="生成来源关联的大纲 JSON，编辑要点后导出带来源链接的 Markdown。",
+    )
+    outline_actions = outline.add_subparsers(dest="outline_action", required=True)
+    outline_generate = outline_actions.add_parser("generate", help="从已保存研究项目生成大纲")
+    outline_generate.add_argument("run", type=Path, help="已保存的研究运行 JSON 文件")
+    outline_generate.add_argument("--out", type=Path, required=True, help="大纲 JSON 输出路径")
+    outline_generate.add_argument("--title", help="大纲标题（默认使用研究问题）")
+
+    outline_edit = outline_actions.add_parser("edit", help="编辑大纲中的要点")
+    outline_edit.add_argument("outline", type=Path, help="大纲 JSON 文件")
+    outline_edit.add_argument("--item", required=True, help="要点 ID，例如 item-001")
+    outline_edit.add_argument("--text", required=True, help="替换后的要点文字")
+
+    outline_export = outline_actions.add_parser("export", help="导出 Markdown 研究大纲")
+    outline_export.add_argument("outline", type=Path, help="大纲 JSON 文件")
+    outline_export.add_argument("--out", type=Path, required=True, help="Markdown 输出路径")
+
     questions = commands.add_parser(
         "questions",
         aliases=["question-tree"],
