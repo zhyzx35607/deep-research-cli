@@ -12,6 +12,7 @@
 - 为项目来源标记待读、阅读中或已读，重新打开项目后按状态筛选尚未处理的材料。
 - 对已保存研究进行全文搜索、引用核对和后续问答；还可将来源整理为逐项带链接与原文摘录的事件时间线，并导出文献、决策矩阵等成果。
 - 可按主题并排对照同一研究项目中的多个来源，快速查看一致结论、观点分歧及其来源标记。
+- 把研究主题拆成可编辑的问题树，关联已有来源中的证据并追踪待查、进行中和已回答状态，导出附带摘要、原文摘录及来源定位的 Markdown 提纲。
 - 根据已收集来源生成分层报告大纲，逐项保留支持出处；可编辑要点并导出带来源链接的 Markdown。
 - 所有资料和简报保存在本地；主题更新由用户手动触发，不会建立后台定时任务。
 
@@ -425,7 +426,7 @@ deep-research search "储能成本" --run runs/energy.json
 deep-research brief-export runs/energy.json --format html --out energy.html
 ```
 
-运行 `deep-research --help`、`deep-research topic --help`、`deep-research feed --help` 或 `deep-research timeline --help` 查看命令帮助。更完整的离线搜索示例见 [examples/source_search](examples/source_search/README.md)。
+运行 `deep-research --help`、`deep-research questions --help`、`deep-research topic --help`、`deep-research feed --help` 或 `deep-research timeline --help` 查看命令帮助。更完整的离线搜索示例见 [examples/source_search](examples/source_search/README.md)。
 
 ## 摘录数字并核对出处
 
