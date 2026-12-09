@@ -65,7 +65,7 @@ class _ChineseArgumentParser(argparse.ArgumentParser):
     def error(self, message: str) -> None:
         if message.startswith("the following arguments are required: "):
             required = message.partition(": ")[2]
-            for action_name in ("feed_action", "topic_action", "bibliography_action"):
+            for action_name in ("feed_action", "topic_action", "bibliography_action", "outline_action"):
                 required = required.replace(action_name, "子命令")
             localized = f"缺少必需参数：{required}"
         elif message.startswith("unrecognized arguments: "):
@@ -76,6 +76,7 @@ class _ChineseArgumentParser(argparse.ArgumentParser):
                 "feed_action": "子命令",
                 "topic_action": "子命令",
                 "bibliography_action": "子命令",
+                "outline_action": "子命令",
             }.get(argument, argument)
             if detail.startswith("invalid choice: "):
                 localized = f"参数 {argument} 的取值无效，请使用 --help 查看可用选项"
