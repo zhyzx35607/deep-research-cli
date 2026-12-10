@@ -48,6 +48,7 @@ class _Use:
     key: str
     citation: str
     chapter: str
+    url: str = ""
 
 
 _CITATION = re.compile(
@@ -56,10 +57,12 @@ _CITATION = re.compile(
 )
 _HEADING = re.compile(r"^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$")
 _URL = re.compile(r"https?://[^\s<>\])}]+", re.IGNORECASE)
+_MARKDOWN_LINK_DESTINATION = re.compile(r"^\(\s*(?:<([^>]*)>|([^\s)]+))")
 _ANCHOR = re.compile(r"<a\s+[^>]*id=[\"'](?:ref|source)-([^\"']+)[\"'][^>]*>", re.IGNORECASE)
 _REFERENCE_HEADINGS = {
     "bibliography",
     "references",
+    "references and notes",
     "sources",
     "works cited",
     "来源",
@@ -75,6 +78,7 @@ _NUMBERED_REFERENCE = re.compile(r"^\s*(?:[-*]\s*)?(?:\[(\d+)\]\s*|(\d+)[.)、:�
 
 def _is_reference_heading(title: str) -> bool:
     normalized = title.casefold().strip().strip("：:")
+    normalized = re.sub(r"\s*[（(][^（）()]*[）)]\s*$", "", normalized).strip()
     return normalized in _REFERENCE_HEADINGS
 
 
@@ -96,6 +100,8 @@ def _report_references_and_uses(text: str) -> tuple[list[_Source], list[_Use]]:
             continue
         if in_code_fence:
             continue
+        if line.startswith(("    ", "\t")):
+            continue
 
         heading = _HEADING.match(line)
         if heading:
@@ -114,12 +120,26 @@ def _report_references_and_uses(text: str) -> tuple[list[_Source], list[_Use]]:
                 pending_anchor = ""
             continue
 
-        for match in _CITATION.finditer(line):
-            link_tail = line[match.end() :].lstrip()
-            if link_tail.startswith("(") and not link_tail.startswith("(#"):
+        citation_text = re.sub(r"(`+).*?\1", "", line)
+        for match in _CITATION.finditer(citation_text):
+            link_tail = citation_text[match.end() :].lstrip()
+            raw_tokens = re.split(r"\s*[,;，、]\s*", match.group(1))
+            is_numeric_or_at_label = all(
+                token.strip().isdigit() or token.strip().startswith("@")
+                for token in raw_tokens
+            )
+            if (
+                link_tail.startswith("(")
+                and not link_tail.startswith("(#")
+                and not is_numeric_or_at_label
+            ):
                 continue
+            link = _MARKDOWN_LINK_DESTINATION.match(link_tail)
+            link_url = ""
+            if link and is_numeric_or_at_label:
+                link_url = link.group(1) or link.group(2) or ""
             for key in _split_citation_tokens(match.group(1)):
-                uses.append(_Use(key, match.group(0), chapter))
+                uses.append(_Use(key, match.group(0), chapter, link_url))
 
     return references, uses
 
@@ -143,6 +163,7 @@ def _parse_reference_line(line: str, anchor: str) -> _Source | None:
         content,
     )
     content = re.sub(r"https?://[^\s<>]+", "", content).strip()
+    content = re.sub(r"<\s*>", "", content).strip()
     content = re.sub(r"`@?[^`]+`", "", content).strip(" \t—–-:：。；;")
     return _Source(key=key, title=content or key, url=url)
 
@@ -251,7 +272,18 @@ def check_report(
 
     issues: list[CitationIssue] = []
     source_uses: dict[str, list[_Use]] = defaultdict(list)
+    relevant_source_keys: set[str] = set()
+    linked_url_uses: dict[str, list[_Use]] = defaultdict(list)
     for use in uses:
+        if use.url:
+            if _valid_url(use.url):
+                linked_url_uses[_normalize_url(use.url)].append(use)
+            else:
+                issues.append(
+                    CitationIssue(
+                        "missing_url", use.chapter, use.citation, "引用链接格式无效", use.url
+                    )
+                )
         source = by_number.get(use.key) if use.key.isdigit() else by_key.get(use.key)
         if source is None:
             issues.append(
@@ -259,8 +291,16 @@ def check_report(
             )
         else:
             source_uses[source.key].append(use)
+            relevant_source_keys.add(source.key)
+
+    for reference in report_sources:
+        source = by_number.get(reference.key) if reference.key.isdigit() else by_key.get(reference.key)
+        if source is not None:
+            relevant_source_keys.add(source.key)
 
     for source in sources:
+        if source.key not in relevant_source_keys:
+            continue
         related_uses = source_uses.get(source.key) or [
             _Use(source.key, f"[{source.key}]", "参考文献")
         ]
@@ -285,11 +325,18 @@ def check_report(
 
     url_groups: dict[str, list[_Source]] = defaultdict(list)
     for source in sources:
-        if _valid_url(source.url):
+        if source.key in relevant_source_keys and _valid_url(source.url):
             url_groups[_normalize_url(source.url)].append(source)
 
-    checked_urls: dict[str, tuple[bool, str]] = {}
-    for normalized_url, group in url_groups.items():
+    checked_urls: dict[str, tuple[bool, str, str]] = {}
+    urls_to_check = dict.fromkeys((*url_groups, *linked_url_uses))
+    for normalized_url in urls_to_check:
+        group = url_groups.get(normalized_url, [])
+        url = group[0].url if group else linked_url_uses[normalized_url][0].url
+        reachable, detail = _check_url(url, timeout)
+        checked_urls[normalized_url] = (reachable, detail, url)
+        if not group:
+            continue
         first = group[0]
         for duplicate in group[1:]:
             related_uses = source_uses.get(duplicate.key) or [
@@ -305,13 +352,12 @@ def check_report(
                         duplicate.url,
                     )
                 )
-        checked_urls[normalized_url] = _check_url(first.url, timeout)
 
     valid_sources: list[CheckedSource] = []
     for source in sources:
-        if not _valid_url(source.url):
+        if source.key not in relevant_source_keys or not _valid_url(source.url):
             continue
-        reachable, detail = checked_urls[_normalize_url(source.url)]
+        reachable, detail, _ = checked_urls[_normalize_url(source.url)]
         related_uses = source_uses.get(source.key) or [
             _Use(source.key, f"[{source.key}]", "参考文献")
         ]
@@ -328,6 +374,23 @@ def check_report(
                         source.url,
                     )
                 )
+
+    for normalized_url, linked_uses in linked_url_uses.items():
+        reachable, detail, url = checked_urls[normalized_url]
+        for use in linked_uses:
+            if reachable:
+                title = use.citation.strip("[]")
+                valid_sources.append(CheckedSource(title, title, url))
+                continue
+            issue = CitationIssue(
+                "unreachable_url",
+                use.chapter,
+                use.citation,
+                f"网页无法打开：{detail}",
+                url,
+            )
+            if issue not in issues:
+                issues.append(issue)
 
     return CitationCheck(str(report_file), len(uses), tuple(issues), tuple(valid_sources))
 
