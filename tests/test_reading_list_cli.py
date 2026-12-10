@@ -4,6 +4,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from deep_research.source_snapshots import save_snapshot
+
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE = ROOT / "examples" / "local_import"
 
@@ -24,64 +26,66 @@ def _run_cli(*args):
     )
 
 
-def test_local_sources_can_be_tracked_filtered_after_restart_and_cited(tmp_path):
+def test_reading_list_tracks_selected_sources_and_next_item_after_restart(tmp_path):
     project = tmp_path / "cooling-pilot.json"
     report = tmp_path / "cooling-pilot.md"
     _run_cli("import", EXAMPLE, "--name", "cooling-pilot", "--output", project)
-    sources = json.loads(project.read_text(encoding="utf-8"))["sources"]
-    assert len(sources) == 5
-    assert sources[0]["id"].startswith("local-")
-    initial_list = _run_cli("reading-list", "list", "--run", project).stdout
-    assert all(f"[{source['id']}]" in initial_list for source in sources)
-    assert initial_list.count("（待读）") == len(sources)
+    imported_sources = json.loads(project.read_text(encoding="utf-8"))["sources"]
+    assert len(imported_sources) == 5
+    second_id = imported_sources[1]["id"]
+    snapshot = save_snapshot(project, second_id)
+    original_sources = json.loads(project.read_text(encoding="utf-8"))["sources"]
+    sources = original_sources[:2]
+    assert original_sources[1]["snapshot"] == snapshot
+
+    first, second = sources
+    for source in sources:
+        _run_cli("reading-list", "add", source["id"], "--run", project)
 
     _run_cli(
-        "reading-list",
-        "set",
-        "local-1",
-        "--status",
-        "阅读中",
-        "--run",
-        project,
+        "reading-list", "reorder", second["id"], "--position", "1", "--run", project
+    )
+    note = "先核对样本范围，再比较观测结果。"
+    _run_cli("reading-list", "note", second["id"], "--note", note, "--run", project)
+
+    queued = _run_cli("reading-list", "list", "--run", project).stdout
+    assert queued.index(f"[{second['id']}]") < queued.index(f"[{first['id']}]")
+    assert "（未读）" in queued and note in queued
+    assert all(f"[{source['id']}]" in queued for source in sources)
+    assert all(f"[{source['id']}]" not in queued for source in original_sources[2:])
+
+    next_item = _run_cli("reading-list", "next", "--run", project).stdout
+    assert f"[{second['id']}]" in next_item
+    snapshot_file = project.parent / snapshot["path"]
+    assert snapshot_file.is_file()
+    assert f"本地快照：{snapshot['path']}" in next_item
+    assert note in next_item
+
+    _run_cli(
+        "reading-list", "set", second["id"], "--status", "阅读中", "--run", project
     )
     in_progress = _run_cli(
         "reading-list", "list", "--run", project, "--status", "阅读中"
     ).stdout
-    assert "local-1" in in_progress and "阅读中" in in_progress
+    assert f"[{second['id']}]" in in_progress and note in in_progress
 
     _run_cli(
-        "reading-list",
-        "set",
-        "local-1",
-        "--status",
-        "已读",
-        "--run",
-        project,
+        "reading-list", "set", second["id"], "--status", "已读", "--run", project
     )
-    # A fresh CLI process reloads the sidecar and applies the status filter.
-    unread = _run_cli(
-        "reading-list", "list", "--run", project, "--status", "待读"
-    ).stdout
-    assert "local-1" not in unread
     read = _run_cli(
         "reading-list", "list", "--run", project, "--status", "已读"
     ).stdout
-    assert "local-1" in read and "已读" in read
+    assert f"[{second['id']}]" in read
+    next_item = _run_cli("reading-list", "next", "--run", project).stdout
+    assert f"[{first['id']}]" in next_item
+    assert first["url"] in next_item
 
-    _run_cli(
-        "reading-list",
-        "set",
-        "local-1",
-        "--status",
-        "待读",
-        "--run",
-        project,
-    )
-    # A fresh process confirms returning to 待读 is persisted.
-    pending = _run_cli(
-        "reading-list", "list", "--run", project, "--status", "待读"
-    ).stdout
-    assert "local-1" in pending and "待读" in pending
+    sidecar = json.loads(Path(f"{project}.reading.json").read_text(encoding="utf-8"))
+    assert sidecar["order"] == [second["id"], first["id"]]
+    assert sidecar["statuses"][second["id"]] == "已读"
+    assert sidecar["notes"][second["id"]] == note
+    # Reading progress lives beside the run and keeps the original source records intact.
+    assert json.loads(project.read_text(encoding="utf-8"))["sources"] == original_sources
 
     _run_cli("report-export", project, "--out", report)
     rendered = report.read_text(encoding="utf-8")

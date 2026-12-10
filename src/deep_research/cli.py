@@ -35,7 +35,23 @@ from .feed_inbox import (
 )
 from .followup import Answer, load_followup_session, load_followup_transcript, render_answer
 from .local_import import discover_files, import_folder
-from .reading_list import STATUSES, list_sources, update_status
+from .reading_list import (
+    STATUSES,
+    list_sources,
+    update_status,
+)
+from .reading_list import (
+    add_source as add_reading_source,
+)
+from .reading_list import (
+    next_source as next_reading_source,
+)
+from .reading_list import (
+    reorder as reorder_reading_source,
+)
+from .reading_list import (
+    update_note as update_reading_note,
+)
 from .report_outline import generate_outline, load_outline, render_outline_markdown, save_outline
 from .retrieval import fetch_source, search_wikipedia
 from .saved_runs import load_saved_run
@@ -64,6 +80,8 @@ from .topic_updates import (
     normalize_source_url,
     update_topic,
 )
+
+_READING_STATUS_CHOICES = (*STATUSES, "待读")
 
 
 class _ChineseArgumentParser(argparse.ArgumentParser):
@@ -286,21 +304,52 @@ def _parser() -> argparse.ArgumentParser:
     reading_list_actions = reading_list.add_subparsers(
         dest="reading_list_action", required=True
     )
+    reading_list_sources = reading_list_actions.add_parser(
+        "sources", help="列出研究项目中的全部来源及其 ID"
+    )
+    reading_list_sources.add_argument("--run", type=Path, required=True, help="已保存的研究项目 JSON 文件")
+
     reading_list_list = reading_list_actions.add_parser(
         "list", help="列出项目来源，可按阅读状态筛选"
     )
     reading_list_list.add_argument("--run", type=Path, required=True, help="已保存的研究项目 JSON 文件")
     reading_list_list.add_argument(
-        "--status", choices=STATUSES, help="仅显示此状态的来源（可选：待读、阅读中、已读）"
+        "--status", choices=_READING_STATUS_CHOICES, help="仅显示此状态的来源（可选：未读、阅读中、已读）"
     )
+    reading_list_add = reading_list_actions.add_parser(
+        "add", help="将研究项目中的来源加入阅读清单"
+    )
+    reading_list_add.add_argument("source_id", help="研究项目中的来源 ID")
+    reading_list_add.add_argument("--run", type=Path, required=True, help="已保存的研究项目 JSON 文件")
+
     reading_list_set = reading_list_actions.add_parser(
         "set", help="更新一个来源的阅读状态"
     )
     reading_list_set.add_argument("source_id", help="研究项目中的来源 ID")
     reading_list_set.add_argument("--run", type=Path, required=True, help="已保存的研究项目 JSON 文件")
     reading_list_set.add_argument(
-        "--status", choices=STATUSES, required=True, help="新的阅读状态：待读、阅读中或已读"
+        "--status", choices=_READING_STATUS_CHOICES, required=True, help="新的阅读状态：未读、阅读中或已读"
     )
+    reading_list_set.add_argument("--note", help="同时更新一句阅读备注")
+
+    reading_list_note = reading_list_actions.add_parser(
+        "note", help="更新一个来源的一句阅读备注"
+    )
+    reading_list_note.add_argument("source_id", help="研究项目中的来源 ID")
+    reading_list_note.add_argument("--run", type=Path, required=True, help="已保存的研究项目 JSON 文件")
+    reading_list_note.add_argument("--note", required=True, help="一句阅读备注，留空可清除")
+
+    reading_list_reorder = reading_list_actions.add_parser(
+        "reorder", aliases=["move"], help="调整来源在待读顺序中的位置"
+    )
+    reading_list_reorder.add_argument("source_id", help="研究项目中的来源 ID")
+    reading_list_reorder.add_argument("--run", type=Path, required=True, help="已保存的研究项目 JSON 文件")
+    reading_list_reorder.add_argument("--position", type=int, required=True, help="新位置，从 1 开始")
+
+    reading_list_next = reading_list_actions.add_parser(
+        "next", help="显示下一篇未读来源及其快照或链接"
+    )
+    reading_list_next.add_argument("--run", type=Path, required=True, help="已保存的研究项目 JSON 文件")
 
     reading_brief = commands.add_parser(
         "reading-brief",
@@ -2104,10 +2153,85 @@ def _citation_check(args: argparse.Namespace) -> int:
 
 
 def _reading_list(args: argparse.Namespace) -> int:
+    if args.reading_list_action == "sources":
+        run = load_saved_run(args.run)
+        if not run["sources"]:
+            print("此研究项目没有来源。")
+            return 0
+        print(f"研究项目来源（{len(run['sources'])} 个）：")
+        snapshots_by_id = {source["id"]: source for source in list_snapshots(args.run)}
+        reading_sources_by_id = {
+            source["id"]: source for source in list_sources(args.run)
+        }
+        for source in run["sources"]:
+            snapshot = snapshots_by_id.get(source["id"])
+            reading_source = reading_sources_by_id.get(source["id"])
+            title = (
+                snapshot["title"]
+                if snapshot
+                else source.get("title") or "未命名来源"
+            )
+            status = reading_source.get("status", "未读") if reading_source else "未读"
+            print(f"- [{source['id']}] {title}（{status}）")
+            url = snapshot["url"] if snapshot else source.get("url")
+            if url:
+                print(f"  {url}")
+            if snapshot:
+                print(f"  本地快照：{snapshot['path']}")
+        return 0
+
+    if args.reading_list_action == "add":
+        source = add_reading_source(args.run, args.source_id)
+        title = source.get("title") or "未命名来源"
+        print(f"已将来源 [{source['id']}] {title} 加入阅读清单，状态为{source.get('status', '未读')}。")
+        return 0
+
     if args.reading_list_action == "set":
         source = update_status(args.run, args.source_id, args.status)
+        if args.note is not None:
+            source = update_reading_note(args.run, args.source_id, args.note)
         title = source.get("title") or "未命名来源"
         print(f"已将来源 [{source['id']}] {title} 标记为{source['status']}。")
+        if args.note is not None:
+            print("已更新阅读备注。" if args.note else "已清除阅读备注。")
+        return 0
+
+    if args.reading_list_action == "note":
+        source = update_reading_note(args.run, args.source_id, args.note)
+        title = source.get("title") or "未命名来源"
+        if args.note:
+            print(f"已更新来源 [{source['id']}] {title} 的阅读备注。")
+        else:
+            print(f"已清除来源 [{source['id']}] {title} 的阅读备注。")
+        return 0
+
+    if args.reading_list_action in {"reorder", "move"}:
+        sources = reorder_reading_source(args.run, args.source_id, args.position)
+        source = next(source for source in sources if source["id"] == args.source_id)
+        title = source.get("title") or "未命名来源"
+        print(f"已将来源 [{source['id']}] {title} 调整到待读顺序第 {args.position} 位。")
+        return 0
+
+    if args.reading_list_action == "next":
+        source = next_reading_source(args.run)
+        if source is None:
+            print("阅读清单中没有未读来源。")
+            return 0
+        title = source.get("title") or "未命名来源"
+        print(f"下一篇待读来源：[{source['id']}] {title}")
+        print(f"状态：{source.get('status', '未读')}")
+        if source.get("note"):
+            print(f"阅读备注：{source['note']}")
+        snapshot_path = source.get("snapshot_path")
+        if snapshot_path:
+            snapshot_file = Path(snapshot_path).resolve()
+            try:
+                snapshot_display = snapshot_file.relative_to(args.run.resolve().parent).as_posix()
+            except ValueError:
+                snapshot_display = str(snapshot_file)
+            print(f"本地快照：{snapshot_display}")
+        elif source.get("url"):
+            print(f"原始链接：{source['url']}")
         return 0
 
     sources = list_sources(args.run, status=args.status)
@@ -2128,6 +2252,8 @@ def _reading_list(args: argparse.Namespace) -> int:
             else source.get("title") or "未命名来源"
         )
         print(f"- [{source['id']}] {title}（{source['status']}）")
+        if source.get("note"):
+            print(f"  阅读备注：{source['note']}")
         url = snapshot["url"] if snapshot else source.get("url")
         if url:
             print(f"  {url}")
