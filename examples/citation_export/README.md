@@ -9,7 +9,7 @@ python3 -m pip install -e .
 bash examples/citation_export/run.sh
 ```
 
-脚本将文件写入 `${TMPDIR:-/tmp}/deep-research-citation-export-demo/`，CLI 会显示输出路径和引用数量。也可只导出报告的“新增装机”章节，或指定来源 ID：
+脚本会把项目、报告“新增装机”章节和选中的 IEA 来源分别导出为 BibTeX 与 CSL JSON，文件写入 `${TMPDIR:-/tmp}/deep-research-citation-export-demo/`。CLI 会显示每个输出路径和引用数量：项目各 3 条、章节各 2 条、选中来源各 1 条。也可单独运行其中一个筛选示例：
 
 ```sh
 deep-research citation-export examples/renewables-run.json \
