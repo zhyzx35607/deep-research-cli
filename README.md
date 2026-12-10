@@ -12,6 +12,7 @@
 - 保存主题的问题、检索时间范围、来源和上次检查时间；手动执行更新时比较来源并突出新增来源。
 - 为研究项目订阅 RSS 和 Atom，按标题或摘要筛选新文章，并可抓取所选链接正文加入原有来源列表。
 - 将项目来源加入待读清单，标记未读、阅读中或已读，记录阅读备注并查看下一篇来源。
+- 从研究结论创建行动项，记录负责人、截止日期、优先级和来源引用；支持编辑、按状态筛选、标记完成及导出 Markdown。
 - 将已有研究来源按主题整理成阅读简报，显示标题、摘要和原始链接，并可按主题筛选后导出 Markdown。
 - 对已保存研究进行全文搜索、引用核对和后续问答；还可将来源整理为逐项带链接与原文摘录的事件时间线，并导出文献、决策矩阵等成果。
 - 从研究项目、报告章节或指定来源导出 BibTeX 与 CSL JSON，保留来源编号、原始链接和可用的书目信息。
@@ -282,6 +283,33 @@ deep-research reading-list next --run "$PROJECT"
 `add` 使用研究项目中已有的来源 ID；可先通过 `deep-research reading-list sources --run "$PROJECT"` 查看项目来源并选择要读的材料。`move` 也可写作 `reorder`，`--position 1` 表示将来源移到待读顺序首位。`set` 更新状态，`note` 保存一句阅读备注；状态、备注和顺序在后续 CLI 进程中仍然可用。下一篇来源有本地快照时会显示快照位置和查看方式，没有快照时会显示原始链接。
 
 运行 `deep-research reading-list --help` 查看命令选项。[本地阅读清单示例](examples/reading_list/README.md)提供可直接执行的来源阅读进度冒烟流程。
+
+## 把研究结论整理为带出处的行动清单
+
+`actions` 将下一步行动、形成行动的研究结论、负责人、截止日期和优先级保存在研究项目中。每项行动可以引用一个或多个已有来源 ID；列表和 Markdown 导出会显示来源标题及原链接，便于回到研究材料核对。也可以用 `--from-note` 根据项目中已保存的阶段性笔记创建行动项。项目文件会保存行动项，重新打开项目或启动新的 CLI 进程后仍可继续编辑和更新状态；`deep-research resume` 会在项目摘要中显示行动状态计数。
+
+下面从仓库附带的可再生能源研究项目创建一项行动，按待办状态筛选，补充负责人后标记完成，并导出 Markdown：
+
+```sh
+DEMO_DIR="${TMPDIR:-/tmp}/deep-research-actions-demo"
+mkdir -p "$DEMO_DIR"
+cp examples/action_items/research.json "$DEMO_DIR/research.json"
+PROJECT="$DEMO_DIR/research.json"
+
+deep-research actions add "$PROJECT" "核对本地并网队列与许可周期" \
+  --conclusion "IEA指出并网队列和许可延迟可能拖慢可再生能源部署。" \
+  --source iea-renewables-2024 \
+  --priority 高 --assignee "能源研究组" --due-date 2026-12-20
+deep-research actions list "$PROJECT" --status 待办
+ACTION_ID="$(deep-research actions list "$PROJECT" | awk '/核对本地并网队列/{print $2; exit}')"
+deep-research actions edit "$PROJECT" "$ACTION_ID" --assignee "政策分析组"
+deep-research actions done "$PROJECT" "$ACTION_ID"
+deep-research actions export "$PROJECT" --out "$DEMO_DIR/行动清单.md"
+deep-research resume "$PROJECT"
+cat "$DEMO_DIR/行动清单.md"
+```
+
+`--source` 可重复指定多个来源；编辑时可调整行动内容、结论、来源、优先级、负责人或截止日期。来源引用对应项目里已有的来源 ID。运行 `deep-research actions --help` 查看所有操作和筛选选项。完整本地示例见[带来源引用的行动清单](examples/action_items/README.md)。
 
 ## 从研究项目生成主题分组阅读简报
 

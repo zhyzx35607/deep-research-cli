@@ -15,6 +15,17 @@ from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit, urlunsplit
 
+from .action_items import (
+    add_action_item,
+    build_action_plan,
+    edit_action_item,
+    filter_action_items,
+    load_action_plan,
+    update_action_status,
+)
+from .action_items import (
+    export_markdown as export_actions_markdown,
+)
 from .bibliography_export import export_run, preview_run
 from .briefing import render_briefing
 from .claim_comparison import (
@@ -121,6 +132,7 @@ class _ChineseArgumentParser(argparse.ArgumentParser):
                 "reading_list_action",
                 "source_matrix_action",
                 "snapshot_action",
+                "actions_action",
             ):
                 required = required.replace(action_name, "子命令")
             localized = f"缺少必需参数：{required}"
@@ -137,6 +149,7 @@ class _ChineseArgumentParser(argparse.ArgumentParser):
                 "reading_list_action": "子命令",
                 "source_matrix_action": "子命令",
                 "snapshot_action": "子命令",
+                "actions_action": "子命令",
             }.get(argument, argument)
             if detail.startswith("invalid choice: "):
                 localized = f"参数 {argument} 的取值无效，请使用 --help 查看可用选项"
@@ -178,6 +191,56 @@ def _parser() -> argparse.ArgumentParser:
     resume.add_argument("--question", action="append", default=[], metavar="子问题或ID", help="创建时添加子问题；继续时填写要重新执行的问题 ID，可重复指定")
     resume.add_argument("--limit", type=int, help="本次最多处理的问题数")
     resume.add_argument("--source", action="append", default=[], metavar="URL", help="本次使用的来源链接，可重复指定；省略时复用项目来源或搜索问题")
+
+    actions = commands.add_parser(
+        "actions",
+        aliases=["action-items"],
+        help="从研究结论整理带来源的行动清单",
+        description="在研究项目中创建、编辑、筛选和导出带来源引用的行动项。",
+    )
+    action_commands = actions.add_subparsers(dest="actions_action", required=True)
+    actions_add = action_commands.add_parser("add", help="从结论或已保存笔记创建行动项")
+    actions_add.add_argument("run", type=Path, help="研究项目 JSON 文件")
+    actions_add.add_argument("title", help="下一步行动标题")
+    conclusion_source = actions_add.add_mutually_exclusive_group()
+    conclusion_source.add_argument("--conclusion", help="对应的研究结论")
+    conclusion_source.add_argument("--from-note", metavar="NOTE_ID", help="引用已保存笔记（如 note-1），并继承其来源")
+    actions_add.add_argument("--description", help="行动说明或具体下一步")
+    actions_add.add_argument("--source", action="append", default=[], metavar="SOURCE_ID", help="来源 ID，可重复指定；使用 --from-note 时可追加来源")
+    actions_add.add_argument("--priority", choices=("低", "中", "高"), default="中", help="优先级（默认：中）")
+    actions_add.add_argument("--assignee", default="", help="负责人")
+    actions_add.add_argument("--due-date", default="", metavar="YYYY-MM-DD", help="截止日期")
+
+    actions_list = action_commands.add_parser("list", help="列出行动项，可按状态和优先级筛选")
+    actions_list.add_argument("run", type=Path, help="研究项目 JSON 文件")
+    actions_list.add_argument("--status", choices=("待办", "进行中", "已完成"), help="仅显示此状态")
+    actions_list.add_argument("--priority", choices=("低", "中", "高"), help="仅显示此优先级")
+
+    actions_edit = action_commands.add_parser("edit", help="编辑行动项内容、负责人或来源")
+    actions_edit.add_argument("run", type=Path, help="研究项目 JSON 文件")
+    actions_edit.add_argument("id", help="行动项 ID")
+    actions_edit.add_argument("--title", help="替换行动标题")
+    actions_edit.add_argument("--conclusion", help="替换对应结论")
+    actions_edit.add_argument("--description", help="替换行动说明")
+    actions_edit.add_argument("--priority", choices=("低", "中", "高"), help="更新优先级")
+    actions_edit.add_argument("--assignee", help="更新负责人")
+    actions_edit.add_argument("--due-date", metavar="YYYY-MM-DD", help="更新截止日期；空字符串可清除")
+    actions_edit.add_argument("--source", action="append", dest="sources", metavar="SOURCE_ID", help="替换来源 ID 列表，可重复指定")
+
+    actions_status = action_commands.add_parser("status", help="更新行动项状态")
+    actions_status.add_argument("run", type=Path, help="研究项目 JSON 文件")
+    actions_status.add_argument("id", help="行动项 ID")
+    actions_status.add_argument("status", choices=("待办", "进行中", "已完成"), help="新的状态")
+
+    actions_done = action_commands.add_parser("done", help="将行动项标记为已完成")
+    actions_done.add_argument("run", type=Path, help="研究项目 JSON 文件")
+    actions_done.add_argument("id", help="行动项 ID")
+
+    actions_export = action_commands.add_parser("export", help="导出带来源回跳的 Markdown 行动清单")
+    actions_export.add_argument("run", type=Path, help="研究项目 JSON 文件")
+    actions_export.add_argument("--status", choices=("待办", "进行中", "已完成"), help="仅导出此状态")
+    actions_export.add_argument("--priority", choices=("低", "中", "高"), help="仅导出此优先级")
+    actions_export.add_argument("--out", type=Path, required=True, help="Markdown 输出路径")
 
     topic = commands.add_parser("topic", help="创建、查看和更新持续追踪的研究主题")
     topic_actions = topic.add_subparsers(dest="topic_action", required=True)
@@ -1437,6 +1500,18 @@ def _resume_summary(project: dict[str, Any], project_path: Path) -> None:
         f"{summary['in_progress']} 进行中，{summary['todo']} 待处理；"
         f"已收集 {summary['sources']} 个来源，保存 {summary['notes']} 条阶段性笔记。"
     )
+    action_plan = build_action_plan(project)
+    action_counts = {"open": 0, "in_progress": 0, "done": 0}
+    for item in action_plan.items:
+        action_counts[item.status] += 1
+    print(
+        f"行动进度：共 {len(action_plan.items)} 项，{action_counts['open']} 项待办，"
+        f"{action_counts['in_progress']} 项进行中，{action_counts['done']} 项已完成。"
+    )
+    notes = session.get("notes", [])
+    if notes:
+        note_ids = [f"note-{index}（{note.get('question_id', '未知问题')}）" for index, note in enumerate(notes, 1)]
+        print(f"可引用笔记：{'、'.join(note_ids)}")
     for question in questions:
         question_id = question.get("id", "未知")
         status = labels.get(question.get("status", "todo"), "待处理")
@@ -1446,6 +1521,99 @@ def _resume_summary(project: dict[str, Any], project_path: Path) -> None:
         print(f"下一个待处理问题：{following['id']} — {following['text']}")
     else:
         print("所有问题均已完成。")
+
+
+def _note_by_id(project: dict[str, Any], note_id: str) -> dict[str, Any]:
+    notes = project.get("resume_session", {}).get("notes", [])
+    if not isinstance(notes, list):
+        raise TypeError("研究项目的阶段性笔记格式无效")
+    raw_index = note_id.removeprefix("note-")
+    if not raw_index.isdigit() or int(raw_index) < 1 or int(raw_index) > len(notes):
+        raise ValueError(
+            f"研究项目中没有笔记 {note_id!r}；请运行 deep-research resume 项目.json 查看笔记编号"
+        )
+    note = notes[int(raw_index) - 1]
+    if not isinstance(note, dict):
+        raise TypeError(f"笔记 {note_id!r} 格式无效")
+    return note
+
+
+def _actions(args: argparse.Namespace) -> int:
+    if args.actions_action == "add":
+        conclusion = args.conclusion or ""
+        source_ids = list(args.source)
+        if args.from_note:
+            project = load_session(args.run)
+            note = _note_by_id(project, args.from_note)
+            conclusion = str(note.get("text") or "").strip()
+            note_sources = note.get("source_ids", [])
+            if not isinstance(note_sources, list):
+                raise TypeError(f"笔记 {args.from_note!r} 的来源列表格式无效")
+            source_ids = list(dict.fromkeys([*note_sources, *source_ids]))
+            if not conclusion:
+                raise ValueError(f"笔记 {args.from_note!r} 没有可用结论文本")
+        item = add_action_item(
+            args.run,
+            args.title,
+            conclusion=conclusion,
+            description=args.description or "",
+            priority=args.priority,
+            assignee=args.assignee,
+            due_date=args.due_date,
+            source_ids=source_ids,
+        )
+        print(f"已新增行动项 {item.id}：{item.title}")
+        return 0
+
+    if args.actions_action == "list":
+        plan = load_action_plan(args.run)
+        items = filter_action_items(plan, args.status, args.priority)
+        if not items:
+            print("暂无符合条件的行动项。")
+            return 0
+        labels = {"open": "待办", "in_progress": "进行中", "done": "已完成"}
+        priorities = {"low": "低", "medium": "中", "high": "高"}
+        for item in items:
+            refs = "、".join(item.source_ids)
+            details = [f"优先级：{priorities[item.priority]}"]
+            if item.assignee:
+                details.append(f"负责人：{item.assignee}")
+            if item.due_date:
+                details.append(f"截止：{item.due_date}")
+            details.append(f"来源：{refs}")
+            print(f"[{labels[item.status]}] {item.id} {item.title}（{'；'.join(details)}）")
+        return 0
+
+    if args.actions_action == "edit":
+        item = edit_action_item(
+            args.run,
+            args.id,
+            title=args.title,
+            conclusion=args.conclusion,
+            description=args.description,
+            priority=args.priority,
+            assignee=args.assignee,
+            due_date=args.due_date,
+            source_ids=args.sources,
+        )
+        print(f"已更新行动项 {item.id}：{item.title}")
+        return 0
+
+    if args.actions_action in {"status", "done"}:
+        status = "已完成" if args.actions_action == "done" else args.status
+        item = update_action_status(args.run, args.id, status)
+        labels = {"open": "待办", "in_progress": "进行中", "done": "已完成"}
+        print(f"行动项 {item.id} 状态已更新为：{labels[item.status]}")
+        return 0
+
+    if args.actions_action == "export":
+        destination = export_actions_markdown(
+            args.run, args.out, status=args.status, priority=args.priority
+        )
+        print(f"已导出 Markdown 行动清单：{destination}")
+        return 0
+
+    return 2
 
 
 def _resume_add_sources(
@@ -2914,6 +3082,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                     raise ValueError("继续项目时请将项目文件路径作为位置参数提供")
                 args.project = Path(args.target)
             return _resume(args)
+        if args.command in {"actions", "action-items"}:
+            return _actions(args)
         if args.command == "topic":
             return _topic(args)
         if args.command == "outline":
