@@ -1,0 +1,11 @@
+# 来源观点对照：What do recent sources report about renewable energy growth and the 2030 tripling goal?
+
+| 主题观点 | [[S1]](<https://www.iea.org/reports/renewables-2024>) [Renewables 2024](<https://www.iea.org/reports/renewables-2024>) | [[S2]](<https://www.irena.org/Publications/2024/Mar/Renewable-capacity-statistics-2024>) [Renewable Capacity Statistics 2024](<https://www.irena.org/Publications/2024/Mar/Renewable-capacity-statistics-2024>) |
+| --- | --- | --- |
+| **C01** Global renewable capacity additions reached almost 510 gigawatts in 2023, nearly 50% higher than in 2022\. | [[S1]](<https://www.iea.org/reports/renewables-2024>) **支持**：“Global renewable capacity additions reached almost 510 gigawatts in 2023, nearly 50% higher than in 2022\.” | [[S2]](<https://www.irena.org/Publications/2024/Mar/Renewable-capacity-statistics-2024>) **反驳**：“Global renewable power capacity increased by 473 gigawatts in 2023, a 13\.9% annual increase\.” |
+| **C02** Solar photovoltaic power accounted for three\-quarters of the increase\. | [[S1]](<https://www.iea.org/reports/renewables-2024>) **支持**：“Solar photovoltaic power accounted for three\-quarters of the increase\.” | [[S2]](<https://www.irena.org/Publications/2024/Mar/Renewable-capacity-statistics-2024>) **支持**：“Solar energy represented 73% of the capacity added during the year\.” |
+| **C03** Under current policy settings, global renewable capacity is forecast to reach 2\.5 times its 2022 level by 2030\. | [[S1]](<https://www.iea.org/reports/renewables-2024>) **不确定**：“Under current policy settings, global renewable capacity is forecast to reach 2\.5 times its 2022 level by 2030\.” | **未提及** |
+| **C04** Grid connection queues and permitting delays could slow deployment, so the pace needed to meet the tripling goal remains uncertain\. | [[S1]](<https://www.iea.org/reports/renewables-2024>) **不确定**：“Grid connection queues and permitting delays could slow deployment, so the pace needed to meet the tripling goal remains uncertain\.” | **未提及** |
+| **C05** At the end of 2023, total renewable power capacity stood at 3,870 gigawatts\. | **未提及** | [[S2]](<https://www.irena.org/Publications/2024/Mar/Renewable-capacity-statistics-2024>) **支持**：“At the end of 2023, total renewable power capacity stood at 3,870 gigawatts\.” |
+
+状态表示该来源对主题观点的支持、反驳、不确定或未提及。

@@ -1,0 +1,35 @@
+{
+  "run_id": "研究",
+  "topic": "研究主题",
+  "sources": [
+    {
+      "title": "旧版来源（缺少编号）",
+      "url": "http://127.0.0.1:33313/seed.html",
+      "text": "原有正文",
+      "id": "source-1-2"
+    },
+    {
+      "id": "source-1",
+      "title": "已有编号来源",
+      "url": "http://127.0.0.1:33313/seed-two.html",
+      "text": "已有编号正文"
+    },
+    {
+      "source_id": "custom-source",
+      "title": "旧字段编号来源",
+      "url": "http://127.0.0.1:33313/seed-three.html",
+      "text": "自定义编号正文",
+      "id": "custom-source"
+    },
+    {
+      "title": "storage 研究",
+      "url": "http://127.0.0.1:33313/storage.html",
+      "text": "storage 研究\n\nstorage 研究\n\n这是一段用于研究来源的原创说明，记录技术背景、观察方法和主要发现，可以帮助研究者核对来源正文并将资料与项目中的其他证据进行比较。",
+      "quote": "这是一段用于研究来源的原创说明，记录技术背景、观察方法和主要发现，可以帮助研究者核对来源正文并将资料与项目中的其他证据进行比较。",
+      "snippet": "这是一段用于研究来源的原创说明，记录技术背景、观察方法和主要发现，可以帮助研究者核对来源正文并将资料与项目中的其他证据进行比较。",
+      "id": "source-4",
+      "source_date": "Mon, 07 Dec 2026 10:00:00 GMT",
+      "publication_date": "Mon, 07 Dec 2026 10:00:00 GMT"
+    }
+  ]
+}

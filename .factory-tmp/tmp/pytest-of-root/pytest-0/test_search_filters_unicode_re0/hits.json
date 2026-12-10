@@ -1,0 +1,74 @@
+{
+  "query": "NAÏVE CAFÉ",
+  "summary": {
+    "runs": [
+      "run-one"
+    ],
+    "searched_sources": 2,
+    "sources_without_text": [
+      {
+        "run_id": "run-one",
+        "source_id": "metadata-only",
+        "title": "Metadata only"
+      }
+    ],
+    "total_hits": 3
+  },
+  "hits": [
+    {
+      "run_id": "run-one",
+      "run_path": "/data/factory-workspaces/auto-20271025-deepresearch-report-html/.factory-tmp/tmp/pytest-of-root/pytest-0/test_search_filters_unicode_re0/run-one.json",
+      "source_index": 1,
+      "source_id": "alpha",
+      "title": "Café notes",
+      "url": "https://docs.example.org/alpha",
+      "domain": "docs.example.org",
+      "reference": "run-one/alpha@22-32",
+      "start": 22,
+      "end": 32,
+      "excerpt_start": 0,
+      "excerpt": "Before the passage. A naïve café can support offline search. After the passage. A naïve café can support offline search.",
+      "highlighted_excerpt": "Before the passage. A **naïve café** can support offline search. After the passage. A naïve café can support offline search.",
+      "match": "naïve café",
+      "rank": 1,
+      "open_command": "deep-research search --run /data/factory-workspaces/auto-20271025-deepresearch-report-html/.factory-tmp/tmp/pytest-of-root/pytest-0/test_search_filters_unicode_re0/run-one.json --open run-one/alpha@22-32"
+    },
+    {
+      "run_id": "run-one",
+      "run_path": "/data/factory-workspaces/auto-20271025-deepresearch-report-html/.factory-tmp/tmp/pytest-of-root/pytest-0/test_search_filters_unicode_re0/run-one.json",
+      "source_index": 1,
+      "source_id": "alpha",
+      "title": "Café notes",
+      "url": "https://docs.example.org/alpha",
+      "domain": "docs.example.org",
+      "reference": "run-one/alpha@82-92",
+      "start": 82,
+      "end": 92,
+      "excerpt_start": 0,
+      "excerpt": "Before the passage. A naïve café can support offline search. After the passage. A naïve café can support offline search.",
+      "highlighted_excerpt": "Before the passage. A naïve café can support offline search. After the passage. A **naïve café** can support offline search.",
+      "match": "naïve café",
+      "rank": 2,
+      "open_command": "deep-research search --run /data/factory-workspaces/auto-20271025-deepresearch-report-html/.factory-tmp/tmp/pytest-of-root/pytest-0/test_search_filters_unicode_re0/run-one.json --open run-one/alpha@82-92"
+    },
+    {
+      "run_id": "run-one",
+      "run_path": "/data/factory-workspaces/auto-20271025-deepresearch-report-html/.factory-tmp/tmp/pytest-of-root/pytest-0/test_search_filters_unicode_re0/run-one.json",
+      "source_index": 2,
+      "source_id": "other-domain",
+      "title": "Other domain",
+      "url": "https://example.net/page",
+      "domain": "example.net",
+      "reference": "run-one/other-domain@2-12",
+      "start": 2,
+      "end": 12,
+      "excerpt_start": 0,
+      "excerpt": "A naïve café can support offline search.",
+      "highlighted_excerpt": "A **naïve café** can support offline search.",
+      "match": "naïve café",
+      "rank": 3,
+      "open_command": "deep-research search --run /data/factory-workspaces/auto-20271025-deepresearch-report-html/.factory-tmp/tmp/pytest-of-root/pytest-0/test_search_filters_unicode_re0/run-one.json --open run-one/other-domain@2-12"
+    }
+  ],
+  "truncated": false
+}

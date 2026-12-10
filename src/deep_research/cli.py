@@ -843,6 +843,26 @@ def _parser() -> argparse.ArgumentParser:
         help="是否包含原始证据摘录（默认：include）",
     )
 
+    report_html_export = commands.add_parser(
+        "导出网页报告",
+        aliases=["report-html-export"],
+        help="将已保存的研究项目导出为可离线浏览的单文件 HTML 报告",
+        description="生成带章节目录、可跳转引用和来源列表的单文件 HTML 报告。",
+    )
+    report_html_export.add_argument(
+        "project", type=Path, metavar="项目", help="已保存的研究项目 JSON 文件"
+    )
+    report_html_export.add_argument(
+        "--out", type=Path, metavar="HTML路径", help="HTML 输出路径（默认：<项目名>.report.html）"
+    )
+    report_html_export.add_argument("--title", metavar="标题", help="报告标题（默认使用研究问题）")
+    report_html_export.add_argument(
+        "--evidence",
+        choices=("include", "omit"),
+        default="include",
+        help="是否包含原始证据摘录（默认：include）",
+    )
+
     report_pdf_export = commands.add_parser(
         "report-pdf-export",
         help="将研究项目导出为适合打印和分享的中文 PDF 报告",
@@ -2086,6 +2106,40 @@ def _report_export(args: argparse.Namespace) -> int:
     return 0
 
 
+def _report_html_export(args: argparse.Namespace) -> int:
+    from .report_html_export import render_project_html
+
+    project = json.loads(args.project.read_text(encoding="utf-8"))
+    output = args.out or args.project.with_name(f"{args.project.stem}.report.html")
+    if output.resolve() == args.project.resolve():
+        raise ValueError("HTML 报告输出路径不能覆盖研究项目文件")
+
+    if not isinstance(project, dict):
+        raise TypeError("研究项目必须是 JSON 对象")
+
+    source_records = next(
+        (project[key] for key in ("sources", "documents", "results") if key in project),
+        None,
+    )
+    if source_records == []:
+        raise ValueError("研究项目尚未保存来源，无法生成带引用的 HTML 报告")
+
+    rendered, missing = render_project_html(
+        project,
+        title=args.title,
+        include_evidence=args.evidence == "include",
+    )
+    for source in missing:
+        fields = "、".join(source["missing"])
+        label = source.get("title") or source.get("id") or "未命名来源"
+        print(f"来源字段提示：{label} 缺少{fields}", file=sys.stderr)
+
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(rendered, encoding="utf-8")
+    print(f"已导出离线 HTML 研究报告：{output}")
+    return 0
+
+
 def _report_pdf_export(args: argparse.Namespace) -> int:
     from .report_export import compose_report, missing_source_fields
     from .report_pdf_export import export_pdf
@@ -2411,6 +2465,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _reading_brief(args)
         if args.command == "report-export":
             return _report_export(args)
+        if args.command in {"导出网页报告", "report-html-export"}:
+            return _report_html_export(args)
         if args.command == "report-pdf-export":
             return _report_pdf_export(args)
         if args.command == "report-site":

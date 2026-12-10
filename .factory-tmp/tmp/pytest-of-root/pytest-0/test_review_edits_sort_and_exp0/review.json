@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "run_id": "library-renewal",
+  "topic": "Library renewal",
+  "sources": [
+    {
+      "id": "agenda",
+      "title": "Council agenda",
+      "url": "http://127.0.0.1:8767/agenda.html",
+      "publication_date": "2025-03-02"
+    },
+    {
+      "id": "newsletter",
+      "title": "Community newsletter",
+      "url": "http://127.0.0.1:8767/newsletter.html",
+      "publication_date": "2025-07-15"
+    }
+  ],
+  "events": [
+    {
+      "id": "month",
+      "description": "人工核对后的临时服务开放说明。",
+      "event_date_start": "2024-04",
+      "event_date_end": "2024-04",
+      "event_date_text": "April 2024",
+      "event_date_uncertain": false,
+      "quote": "A temporary service opened in April 2024.",
+      "source_id": "agenda",
+      "event_date_conflict": false
+    },
+    {
+      "id": "opening-agenda",
+      "description": "The library reopened to the public.",
+      "event_date_start": "2024-07-11",
+      "event_date_end": "2024-07-11",
+      "event_date_text": "2024-07-11",
+      "event_date_uncertain": false,
+      "quote": "The agenda lists 2024-07-11 as the reopening date.",
+      "source_id": "agenda",
+      "event_date_conflict": true
+    },
+    {
+      "id": "opening-newsletter",
+      "description": "The library reopened to the public.",
+      "event_date_start": "2024-07-18",
+      "event_date_end": "2024-07-18",
+      "event_date_text": "2024-07-18",
+      "event_date_uncertain": false,
+      "quote": "The newsletter says it reopened on 2024-07-18.",
+      "source_id": "newsletter",
+      "event_date_conflict": true
+    },
+    {
+      "id": "unknown",
+      "description": "A book-return station supported service.",
+      "event_date_start": null,
+      "event_date_end": null,
+      "event_date_text": "",
+      "event_date_uncertain": false,
+      "quote": "The book-return station supported service during construction.",
+      "source_id": "newsletter",
+      "event_date_conflict": false
+    }
+  ]
+}

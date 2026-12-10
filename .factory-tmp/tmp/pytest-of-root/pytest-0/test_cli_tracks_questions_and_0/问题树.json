@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "topic": "河湾区学校屋顶绿化能否降低夏季教室热暴露？",
+  "sources": [
+    {
+      "id": "local-1",
+      "title": "01_屋面温度观测.md",
+      "url": "file:///data/factory-workspaces/auto-20271025-deepresearch-report-html/examples/question_tree/sources/01_%E5%B1%8B%E9%9D%A2%E6%B8%A9%E5%BA%A6%E8%A7%82%E6%B5%8B.md"
+    },
+    {
+      "id": "local-2",
+      "title": "02_教室热环境抽样.md",
+      "url": "file:///data/factory-workspaces/auto-20271025-deepresearch-report-html/examples/question_tree/sources/02_%E6%95%99%E5%AE%A4%E7%83%AD%E7%8E%AF%E5%A2%83%E6%8A%BD%E6%A0%B7.md"
+    },
+    {
+      "id": "local-3",
+      "title": "03_试点预算摘录.md",
+      "url": "file:///data/factory-workspaces/auto-20271025-deepresearch-report-html/examples/question_tree/sources/03_%E8%AF%95%E7%82%B9%E9%A2%84%E7%AE%97%E6%91%98%E5%BD%95.md"
+    }
+  ],
+  "questions": [
+    {
+      "id": "q1",
+      "text": "试点是否降低屋面表面温度？",
+      "parent_id": null,
+      "position": 2,
+      "status": "answered",
+      "evidence": [
+        {
+          "source_id": "local-1",
+          "summary": "五个晴天观测中，绿化屋面表面温度低于相邻未绿化屋面。",
+          "quote": "绿化屋面下午两点的表面温度平均为34.2℃，相邻未绿化屋面为41.8℃",
+          "reference": {
+            "start": 109,
+            "end": 144,
+            "line_start": 5,
+            "line_end": 5
+          }
+        }
+      ]
+    },
+    {
+      "id": "q2",
+      "text": "现有室内观测能否说明教室热暴露减少？",
+      "parent_id": null,
+      "position": 1,
+      "status": "todo",
+      "evidence": []
+    }
+  ]
+}

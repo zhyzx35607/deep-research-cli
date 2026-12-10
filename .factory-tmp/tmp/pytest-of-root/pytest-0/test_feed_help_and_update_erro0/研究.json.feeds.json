@@ -1,0 +1,41 @@
+{
+  "next_subscription": 3,
+  "next_entry": 2,
+  "subscriptions": [
+    {
+      "id": "feed-1",
+      "url": "http://127.0.0.1:35219/missing.rss",
+      "name": "http://127.0.0.1:35219/missing.rss",
+      "custom_name": false,
+      "last_checked_at": null
+    },
+    {
+      "id": "feed-2",
+      "url": "http://127.0.0.1:35219/articles.rss",
+      "name": "研究来源",
+      "custom_name": false,
+      "last_checked_at": "2026-12-10T16:56:37+00:00"
+    }
+  ],
+  "entries": [
+    {
+      "id": "entry-1",
+      "subscription_id": "feed-2",
+      "external_id": "entry-1",
+      "title": "可导入文章",
+      "url": "http://127.0.0.1:35219/article",
+      "published": "",
+      "summary": "文章摘要",
+      "external_ids": [
+        "entry-1"
+      ],
+      "url_aliases": [
+        "http://127.0.0.1:35219/article"
+      ],
+      "first_seen_at": "2026-12-10T16:56:37+00:00"
+    }
+  ],
+  "latest_new_ids": [
+    "entry-1"
+  ]
+}

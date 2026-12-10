@@ -1,0 +1,36 @@
+{
+  "run_id": "社区政策演进",
+  "topic": "社区政策演进",
+  "sources": [
+    {
+      "id": "local-1",
+      "title": "01_立项.html — 立项公告",
+      "url": "file:///data/factory-workspaces/auto-20271025-deepresearch-report-html/.factory-tmp/tmp/pytest-of-root/pytest-0/test_source_timeline_edits_sor0/%E6%94%BF%E7%AD%96%E6%9D%A5%E6%BA%90/01_%E7%AB%8B%E9%A1%B9.html",
+      "text": "市议会通过试点立项。"
+    },
+    {
+      "id": "local-2",
+      "title": "02_政策发布.html — 政策发布",
+      "url": "file:///data/factory-workspaces/auto-20271025-deepresearch-report-html/.factory-tmp/tmp/pytest-of-root/pytest-0/test_source_timeline_edits_sor0/%E6%94%BF%E7%AD%96%E6%9D%A5%E6%BA%90/02_%E6%94%BF%E7%AD%96%E5%8F%91%E5%B8%83.html",
+      "text": "新政策正式发布并开始实施。",
+      "snapshot": {
+        "path": "政策演进.json.snapshots/local-2.md",
+        "saved_at": "2026-12-10T17:00:56Z",
+        "url": "file:///data/factory-workspaces/auto-20271025-deepresearch-report-html/.factory-tmp/tmp/pytest-of-root/pytest-0/test_source_timeline_edits_sor0/%E6%94%BF%E7%AD%96%E6%9D%A5%E6%BA%90/02_%E6%94%BF%E7%AD%96%E5%8F%91%E5%B8%83.html",
+        "title": "02_政策发布.html — 政策发布"
+      }
+    },
+    {
+      "id": "local-3",
+      "title": "03_施工启动.html — 施工启动",
+      "url": "file:///data/factory-workspaces/auto-20271025-deepresearch-report-html/.factory-tmp/tmp/pytest-of-root/pytest-0/test_source_timeline_edits_sor0/%E6%94%BF%E7%AD%96%E6%9D%A5%E6%BA%90/03_%E6%96%BD%E5%B7%A5%E5%90%AF%E5%8A%A8.html",
+      "text": "施工团队开始改造现场。"
+    },
+    {
+      "id": "local-4",
+      "title": "04_项目评估.html — 项目评估",
+      "url": "file:///data/factory-workspaces/auto-20271025-deepresearch-report-html/.factory-tmp/tmp/pytest-of-root/pytest-0/test_source_timeline_edits_sor0/%E6%94%BF%E7%AD%96%E6%9D%A5%E6%BA%90/04_%E9%A1%B9%E7%9B%AE%E8%AF%84%E4%BC%B0.html",
+      "text": "项目评估报告公布运行结果。"
+    }
+  ]
+}

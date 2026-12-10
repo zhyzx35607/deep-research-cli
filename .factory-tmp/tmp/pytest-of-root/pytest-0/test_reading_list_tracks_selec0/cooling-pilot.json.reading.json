@@ -1,0 +1,14 @@
+{
+  "selected": true,
+  "order": [
+    "local-2",
+    "local-1"
+  ],
+  "statuses": {
+    "local-1": "未读",
+    "local-2": "已读"
+  },
+  "notes": {
+    "local-2": "先核对样本范围，再比较观测结果。"
+  }
+}

@@ -425,6 +425,17 @@ deep-research report-export examples/renewables-run.json \
 
 `--format` 可选 `markdown` 或 `html`，默认 Markdown。省略 `--out` 时会按项目文件名生成 `.report.md` 或 `.report.html` 文件。`--evidence omit` 仅省略原始摘录块，整理出的发现、文内引用和参考文献仍会保留。示例项目与输出说明见[报告导出示例](examples/report_export/README.md)。
 
+如需直接从项目生成可离线打开的单文件 HTML，可使用中文命令 `导出网页报告`（英文别名：`report-html-export`）。报告包含章节目录、可点击跳转的正文引用和来源列表；来源缺少标题、作者、发布日期或网址时，命令会逐项提示。没有来源时会明确报错。
+
+```sh
+mkdir -p reports
+deep-research 导出网页报告 examples/renewables-run.json \
+  --title "可再生能源增长与 2030 年三倍目标" \
+  --out reports/可再生能源报告.html
+```
+
+默认会包含项目中保存的来源证据摘录；`--evidence omit` 可省略摘录。省略 `--out` 时，文件会写入项目旁的 `<项目名>.report.html`。也可用 `python -m deep_research 导出网页报告 ...` 运行。
+
 ## 导出中文研究报告 PDF
 
 `report-pdf-export` 从已保存的研究项目读取研究问题、发现、来源摘录和参考文献信息，生成适合打印与分享的 PDF。目录保留报告章节层级，页码贯穿正文，参考文献中的来源网址可点击打开。来源缺少标题、作者、发布日期或网址时，命令会列出对应字段供核对。
