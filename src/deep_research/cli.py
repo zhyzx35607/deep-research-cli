@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shlex
 import sys
 from collections.abc import Sequence
 from datetime import date
@@ -46,6 +47,13 @@ from .source_comparison import (
 from .source_search import open_saved_match, resolve_run_paths, search_saved_runs
 from .source_search.search import render_json as render_search_json
 from .source_search.search import render_markdown as render_search_markdown
+from .source_snapshots import (
+    add_web_source,
+    export_snapshot,
+    list_snapshots,
+    open_snapshot,
+    save_snapshot,
+)
 from .synthesis import configured, synthesize
 from .topic_updates import (
     compare_sources,
@@ -81,6 +89,7 @@ class _ChineseArgumentParser(argparse.ArgumentParser):
                 "questions_action",
                 "reading_list_action",
                 "source_matrix_action",
+                "snapshot_action",
             ):
                 required = required.replace(action_name, "子命令")
             localized = f"缺少必需参数：{required}"
@@ -96,6 +105,7 @@ class _ChineseArgumentParser(argparse.ArgumentParser):
                 "questions_action": "子命令",
                 "reading_list_action": "子命令",
                 "source_matrix_action": "子命令",
+                "snapshot_action": "子命令",
             }.get(argument, argument)
             if detail.startswith("invalid choice: "):
                 localized = f"参数 {argument} 的取值无效，请使用 --help 查看可用选项"
@@ -118,6 +128,7 @@ def _parser() -> argparse.ArgumentParser:
     research.add_argument("--out", default="briefing.md", help="简报输出路径（默认：briefing.md）")
     research.add_argument("--format", choices=("markdown", "html"), help="输出格式（默认根据 --out 扩展名推断）")
     research.add_argument("--bundle", help="来源集合 JSON 路径（默认：<out>.sources.json）")
+    research.add_argument("--snapshot", action="store_true", help="将来源正文另存为本地 Markdown 快照")
 
     topic = commands.add_parser("topic", help="创建、查看和更新持续追踪的研究主题")
     topic_actions = topic.add_subparsers(dest="topic_action", required=True)
@@ -244,6 +255,27 @@ def _parser() -> argparse.ArgumentParser:
         "--keyword", action="append", default=[], help="选择标题或摘要匹配关键词的条目，可重复指定"
     )
     feed_import.add_argument("--new", action="store_true", help="仅选择最近一次更新新增的条目")
+    feed_import.add_argument("--snapshot", action="store_true", help="为导入来源保存本地 Markdown 快照")
+
+    snapshot = commands.add_parser(
+        "snapshot", help="保存、查看和导出研究来源的本地网页快照"
+    )
+    snapshot_actions = snapshot.add_subparsers(dest="snapshot_action", required=True)
+    snapshot_add = snapshot_actions.add_parser("add", help="抓取网页并添加来源和快照")
+    snapshot_add.add_argument("url", help="公开网页地址")
+    snapshot_add.add_argument("--run", type=Path, required=True, help="研究项目 JSON 文件")
+
+    snapshot_list = snapshot_actions.add_parser("list", help="列出研究项目中的本地快照")
+    snapshot_list.add_argument("--run", type=Path, required=True, help="研究项目 JSON 文件")
+
+    snapshot_open = snapshot_actions.add_parser("open", help="在终端查看本地快照正文")
+    snapshot_open.add_argument("source_id", help="研究来源 ID")
+    snapshot_open.add_argument("--run", type=Path, required=True, help="研究项目 JSON 文件")
+
+    snapshot_export = snapshot_actions.add_parser("export", help="将单份快照导出为 Markdown")
+    snapshot_export.add_argument("source_id", help="研究来源 ID")
+    snapshot_export.add_argument("--run", type=Path, required=True, help="研究项目 JSON 文件")
+    snapshot_export.add_argument("--out", type=Path, required=True, help="Markdown 阅读稿输出路径")
 
     reading_list = commands.add_parser(
         "reading-list",
@@ -1116,6 +1148,9 @@ def _feed(args: argparse.Namespace) -> int:
     for source in imported:
         print(f"已加入来源 [{source['id']}] {source['title']}")
         print(f"  原链接：{source['url']}")
+        if args.snapshot:
+            snapshot = save_snapshot(args.run, source["id"])
+            print(f"  快照保存时间：{snapshot['saved_at']}")
     print(f"本次导入 {len(imported)} 篇文章；已抓取链接正文并加入现有来源列表。")
     return 0
 
@@ -1156,6 +1191,48 @@ def _research(args: argparse.Namespace) -> int:
     bundle_path.write_text(json.dumps({"topic": args.topic, "sources": sources}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"已保存研究简报：{output}")
     print(f"已保存来源集合：{bundle_path}")
+    if args.snapshot:
+        for source in sources:
+            snapshot = save_snapshot(bundle_path, source["id"])
+            print(f"已保存来源 [{source['id']}] 的本地快照：{snapshot['saved_at']}")
+    return 0
+
+
+def _snapshot(args: argparse.Namespace) -> int:
+    if args.snapshot_action == "add":
+        source = add_web_source(args.run, args.url)
+        print(f"已添加来源 [{source['id']}] {source['title']}")
+        print(f"原始链接：{source['url']}")
+        print(f"快照保存时间：{source['snapshot']['saved_at']}")
+        command = (
+            f"deep-research snapshot open {shlex.quote(source['id'])} "
+            f"--run {shlex.quote(str(args.run))}"
+        )
+        print(f"查看快照：{command}")
+        return 0
+
+    if args.snapshot_action == "list":
+        snapshots = list_snapshots(args.run)
+        if not snapshots:
+            print("此研究项目尚无本地网页快照。")
+            return 0
+        for source in snapshots:
+            print(f"[{source['id']}] {source['title']}")
+            print(f"  保存时间：{source['saved_at']}")
+            print(f"  原始链接：{source['url']}")
+            command = (
+                f"deep-research snapshot open {shlex.quote(source['id'])} "
+                f"--run {shlex.quote(str(args.run))}"
+            )
+            print(f"  查看快照：{command}")
+        return 0
+
+    if args.snapshot_action == "open":
+        sys.stdout.write(open_snapshot(args.run, args.source_id))
+        return 0
+
+    output = export_snapshot(args.run, args.source_id, args.out)
+    print(f"已导出 Markdown 快照阅读稿：{output}")
     return 0
 
 
@@ -1921,11 +1998,25 @@ def _reading_list(args: argparse.Namespace) -> int:
         return 0
     status_label = f"{args.status}来源" if args.status else "项目来源"
     print(f"{status_label}（{len(sources)} 个）：")
+    snapshots_by_id = {source["id"]: source for source in list_snapshots(args.run)}
     for source in sources:
-        title = source.get("title") or "未命名来源"
+        snapshot = snapshots_by_id.get(source["id"])
+        title = (
+            snapshot["title"]
+            if snapshot
+            else source.get("title") or "未命名来源"
+        )
         print(f"- [{source['id']}] {title}（{source['status']}）")
-        if source.get("url"):
-            print(f"  {source['url']}")
+        url = snapshot["url"] if snapshot else source.get("url")
+        if url:
+            print(f"  {url}")
+        if snapshot:
+            command = (
+                f"deep-research snapshot open {shlex.quote(source['id'])} "
+                f"--run {shlex.quote(str(args.run))}"
+            )
+            print(f"  快照保存时间：{snapshot['saved_at']}")
+            print(f"  查看快照：{command}")
     return 0
 
 
@@ -1978,6 +2069,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _questions(args)
         if args.command == "feed":
             return _feed(args)
+        if args.command == "snapshot":
+            return _snapshot(args)
         if args.command == "reading-list":
             return _reading_list(args)
         if args.command == "compare":

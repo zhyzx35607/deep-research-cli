@@ -5,6 +5,7 @@
 ## 功能亮点
 
 - 从 Wikipedia 搜索资料，或直接抓取指定网页并保存来源原文。
+- 为研究来源保存带原链接和保存时间的本地网页快照，网页内容变化或暂时无法访问时仍可离线阅读和导出 Markdown。
 - 生成带来源链接和引用的 Markdown/HTML 研究简报。
 - 将现有研究报告和已保存来源打包为单文件离线阅读网页，支持中文搜索、章节导航和引用回跳。
 - 保存主题的问题、检索时间范围、来源和上次检查时间；手动执行更新时比较来源并突出新增来源。
@@ -64,6 +65,32 @@ export OPENAI_API_KEY="你的密钥"
 export OPENAI_BASE_URL="https://api.openai.com/v1"  # 可选
 export OPENAI_MODEL="gpt-4o-mini"                  # 可选
 ```
+
+## 保存网页来源快照
+
+抓取公开网页时添加 `--snapshot`，即可把网页正文作为本地 Markdown 快照保存，并关联到研究项目中的来源记录。项目文件旁会生成 `<项目文件名>.snapshots/` 目录，快照会保留来源链接和保存时间。来源清单会显示快照信息和可复制的查看命令。
+
+```sh
+mkdir -p runs
+deep-research research "热泵市场动态" \
+  --source https://example.org/report.html \
+  --snapshot \
+  --bundle runs/热泵研究.json \
+  --out runs/热泵简报.md
+
+# 列出项目来源及快照状态
+deep-research reading-list list --run runs/热泵研究.json
+deep-research snapshot list --run runs/热泵研究.json
+
+# 查看已保存的来源快照
+deep-research snapshot open source-1 --run runs/热泵研究.json
+
+# 导出单份快照为 Markdown 阅读稿
+deep-research snapshot export source-1 --run runs/热泵研究.json \
+  --out runs/热泵来源快照.md
+```
+
+`source-1` 是研究项目中显示的来源 ID。也可以用 `deep-research snapshot add https://example.org/another-report.html --run runs/热泵研究.json` 将新网页加入已有项目并保存快照。运行 `deep-research snapshot --help` 查看命令选项。
 
 ## 持续追踪研究主题
 
