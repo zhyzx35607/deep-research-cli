@@ -14,6 +14,7 @@
 - 将项目来源加入待读清单，标记未读、阅读中或已读，记录阅读备注并查看下一篇来源。
 - 将已有研究来源按主题整理成阅读简报，显示标题、摘要和原始链接，并可按主题筛选后导出 Markdown。
 - 对已保存研究进行全文搜索、引用核对和后续问答；还可将来源整理为逐项带链接与原文摘录的事件时间线，并导出文献、决策矩阵等成果。
+- 从研究项目、报告章节或指定来源导出 BibTeX 与 CSL JSON，保留来源编号、原始链接和可用的书目信息。
 - 可按主题并排对照同一研究项目中的多个来源，快速查看一致结论、观点分歧及其来源标记。
 - 从已有研究项目生成可筛选的来源证据对照表，整理观点和证据摘录，并导出保留原始链接的 Markdown。
 - 把研究主题拆成可编辑的问题树，关联已有来源中的证据并追踪待查、进行中和已回答状态，导出附带摘要、原文摘录及来源定位的 Markdown 提纲。
@@ -232,6 +233,27 @@ deep-research bibliography export examples/bibliography_export/run.json \
 文件导出会同时生成带来源链接的 `.sources.md` 对照表，记录引文键与研究项目来源编号；每条 BibTeX 也会在备注字段保留来源 ID。也可将 `--format` 设为 `ris`。完整示例见[参考文献导出示例](examples/bibliography_export/README.md)。
 
 生成 `.bib` 文件后，可在 Zotero、JabRef 等文献管理器中选择“导入”，再选中该文件并确认导入预览。缺少的题录字段会使用清楚标示的占位值，正式引用前请在文献管理器中核对并编辑。
+
+## 导出 BibTeX 与 CSL JSON 引用
+
+`citation-export` 可将研究项目中的来源导出为 BibTeX 或 CSL JSON。默认包含项目的全部来源；重复指定 `--source` 可只导出所选来源。添加 `--report` 后，工具会按报告中实际出现的来源编号筛选；再添加 `--section` 可只导出指定章节引用的来源。导出条目保留项目来源编号和原始网址，并使用来源记录中的标题、作者、发布日期与访问日期。缺少的元数据字段会省略，不会推测发布日期或访问日期。
+
+以下命令将仓库中的可再生能源项目分别导出为两种格式，再按报告的“新增装机”章节筛选引用：
+
+```sh
+DEMO_DIR="${TMPDIR:-/tmp}/deep-research-citation-export-demo"
+mkdir -p "$DEMO_DIR"
+
+deep-research citation-export examples/renewables-run.json \
+  --format bibtex --out "$DEMO_DIR/renewables.bib"
+deep-research citation-export examples/renewables-run.json \
+  --format csl-json --out "$DEMO_DIR/renewables.json"
+deep-research citation-export examples/renewables-run.json \
+  --format csl-json --report examples/offline_report_site/report.md \
+  --section "新增装机" --out "$DEMO_DIR/新增装机.json"
+```
+
+整份报告可使用 `--report` 并省略 `--section`。章节名与 Markdown 二级标题一致；`--source` 可重复指定一个或多个项目来源 ID。命令会显示写入路径和导出的来源数量。更多可直接执行的命令见[引用导出示例](examples/citation_export/README.md)。
 
 ## 管理来源阅读清单
 

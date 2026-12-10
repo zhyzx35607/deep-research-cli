@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import shlex
 import sys
 import webbrowser
@@ -978,6 +979,49 @@ def _parser() -> argparse.ArgumentParser:
     )
     citation_check.add_argument(
         "--timeout", type=float, default=5.0, metavar="秒", help="网页检查超时秒数（默认：5）"
+    )
+
+    citation_export = commands.add_parser(
+        "citation-export",
+        help="将研究项目来源导出为 BibTeX 或 CSL JSON",
+        description="按项目、报告章节或指定来源导出引用，并保留报告中的来源编号和链接。",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "示例：deep-research citation-export examples/saved-run.json --format bibtex\n"
+            "按报告章节导出：deep-research citation-export 项目.json --report 报告.md "
+            "--section 结论 --format csl-json\n"
+            "指定来源：deep-research citation-export 项目.json --source src-001 "
+            "--source src-003 --format bibtex"
+        ),
+    )
+    citation_export.add_argument(
+        "project", type=Path, metavar="项目", help="已保存的研究项目 JSON 文件"
+    )
+    citation_export.add_argument(
+        "--format",
+        choices=("bibtex", "csl-json"),
+        default="bibtex",
+        help="引用格式（默认：bibtex）",
+    )
+    citation_export.add_argument(
+        "--out", type=Path, metavar="输出路径", help="导出路径（默认：<项目名>.citations.bib 或 .citations.csl.json）"
+    )
+    citation_export.add_argument(
+        "--source",
+        action="append",
+        default=[],
+        metavar="来源ID或编号",
+        help="仅导出指定来源 ID 或编号，可重复指定",
+    )
+    citation_export.add_argument(
+        "--report", type=Path, metavar="报告", help="按 Markdown 报告中的引用筛选来源"
+    )
+    citation_export.add_argument(
+        "--section",
+        action="append",
+        default=[],
+        metavar="章节标题或ID",
+        help="仅导出指定报告章节引用的来源，需同时提供 --report，可重复指定",
     )
 
     return parser
@@ -2493,6 +2537,176 @@ def _citation_check(args: argparse.Namespace) -> int:
     return 0
 
 
+def _citation_export_report_sections(markdown: str) -> list[dict[str, Any]]:
+    lines = markdown.splitlines()
+    visible_lines: list[str] = []
+    fence_char = ""
+    fence_size = 0
+    for line in lines:
+        fence = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
+        if not fence_char and fence:
+            fence_char = fence.group(1)[0]
+            fence_size = len(fence.group(1))
+            visible_lines.append("")
+        elif fence_char:
+            visible_lines.append("")
+            if re.match(rf"^ {{0,3}}{re.escape(fence_char)}{{{fence_size},}}[ \t]*$", line):
+                fence_char = ""
+                fence_size = 0
+        else:
+            visible_lines.append(line)
+
+    headings = []
+    for line_number, line in enumerate(visible_lines):
+        heading = re.match(r"^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$", line)
+        if heading:
+            headings.append((line_number, len(heading.group(1)), heading.group(2).strip()))
+
+    if headings and headings[0][1] == 1:
+        headings = headings[1:]
+    chapter_level = min((level for _, level, _ in headings), default=2)
+    chapters = [heading for heading in headings if heading[1] == chapter_level]
+    if not chapters:
+        return [{"title": "报告正文", "keys": {"报告正文"}, "body": "\n".join(visible_lines)}]
+
+    sections = []
+    for index, (line_number, _, title) in enumerate(chapters):
+        next_line = chapters[index + 1][0] if index + 1 < len(chapters) else len(visible_lines)
+        anchor_id = None
+        if line_number:
+            anchor = re.fullmatch(
+                r"\s*<a\s+id=[\"']([^\"']+)[\"']\s*>\s*</a>\s*",
+                visible_lines[line_number - 1],
+                flags=re.IGNORECASE,
+            )
+            if anchor:
+                anchor_id = anchor.group(1)
+        slug = re.sub(r"[`*_~]", "", title.lower())
+        slug = re.sub(r"[^\w -]", "", slug, flags=re.UNICODE)
+        slug = re.sub(r"[\s-]+", "-", slug).strip("-")
+        ascii_slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
+        section_id = anchor_id or f"section-{ascii_slug or index + 1}"
+        keys = {title, section_id}
+        if slug:
+            keys.add(slug)
+        sections.append(
+            {
+                "title": title,
+                "keys": keys,
+                "body": "\n".join(visible_lines[line_number + 1 : next_line]),
+            }
+        )
+    return sections
+
+
+def _citation_export(args: argparse.Namespace) -> int:
+    from .citation_export import render_citations
+
+    project = json.loads(args.project.read_text(encoding="utf-8"))
+    if not isinstance(project, dict):
+        raise TypeError("研究项目必须是 JSON 对象")
+    source_records = project.get("sources")
+    if not isinstance(source_records, list):
+        source_records = project.get("documents", project.get("results"))
+    if not isinstance(source_records, list):
+        raise TypeError("研究项目必须包含 sources 列表")
+    if not all(isinstance(source, dict) for source in source_records):
+        raise TypeError("研究项目中的每条来源都必须是对象")
+
+    sources = []
+    number_to_index: dict[int, int] = {}
+    id_to_index: dict[str, int] = {}
+    for index, source in enumerate(source_records, 1):
+        number_value = next(
+            (
+                source[key]
+                for key in ("citation_number", "report_number", "source_number")
+                if isinstance(source.get(key), (int, str))
+            ),
+            index,
+        )
+        number_text = str(number_value)
+        if number_text.isdigit():
+            number = int(number_text)
+            if number in number_to_index:
+                raise ValueError(f"研究项目中来源编号重复：{number}")
+            number_to_index[number] = index - 1
+        else:
+            number = index
+        record = dict(source)
+        record["citation_number"] = number_value
+        sources.append(record)
+        source_id = source.get("id") or source.get("source_id")
+        if source_id:
+            source_id = str(source_id)
+            if source_id in id_to_index:
+                raise ValueError(f"研究项目中来源 ID 重复：{source_id}")
+            id_to_index[source_id] = index - 1
+
+    selected = set(range(len(sources)))
+    if args.source:
+        selected = set()
+        unknown = []
+        for value in args.source:
+            if value in id_to_index:
+                selected.add(id_to_index[value])
+            elif value.isdigit() and int(value) in number_to_index:
+                selected.add(number_to_index[int(value)])
+            else:
+                unknown.append(value)
+        if unknown:
+            raise ValueError(f"找不到指定来源：{'、'.join(unknown)}")
+
+    if args.section and not args.report:
+        raise ValueError("使用 --section 时必须同时提供 --report")
+    if args.report:
+        report_text = args.report.read_text(encoding="utf-8")
+        if args.section:
+            sections = _citation_export_report_sections(report_text)
+            chosen_sections = []
+            unknown_sections = []
+            for requested in args.section:
+                match = next(
+                    (
+                        section
+                        for section in sections
+                        if requested.casefold()
+                        in {key.casefold() for key in section["keys"]}
+                    ),
+                    None,
+                )
+                if match is None:
+                    unknown_sections.append(requested)
+                elif match not in chosen_sections:
+                    chosen_sections.append(match)
+            if unknown_sections:
+                available = "、".join(section["title"] for section in sections)
+                raise ValueError(
+                    f"找不到报告章节：{'、'.join(unknown_sections)}。可选章节：{available}"
+                )
+            report_text = "\n".join(section["body"] for section in chosen_sections)
+        cited_numbers = {int(value) for value in re.findall(r"(?<!\[)\[(\d+)\]", report_text)}
+        selected &= {
+            index for number, index in number_to_index.items() if number in cited_numbers
+        }
+
+    output = args.out or args.project.with_name(
+        f"{args.project.stem}.citations.{'bib' if args.format == 'bibtex' else 'csl.json'}"
+    )
+    if output.resolve() == args.project.resolve() or (
+        args.report and output.resolve() == args.report.resolve()
+    ):
+        raise ValueError("引用导出路径不能覆盖研究项目或输入报告")
+
+    rendered = render_citations(
+        [source for index, source in enumerate(sources) if index in selected], args.format
+    )
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(rendered, encoding="utf-8")
+    print(f"已导出引用：{output}（{len(selected)} 条来源）")
+    return 0
+
+
 def _reading_list(args: argparse.Namespace) -> int:
     if args.reading_list_action == "sources":
         run = load_saved_run(args.run)
@@ -2768,6 +2982,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _report_site(args)
         if args.command == "citation-check":
             return _citation_check(args)
+        if args.command == "citation-export":
+            return _citation_export(args)
         return 2
     except (
         OSError,
