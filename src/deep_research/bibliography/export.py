@@ -273,6 +273,10 @@ def _bibtex(sources: list[Source]) -> str:
             fields["urldate"] = source.access_date
         if source.url:
             fields["url"] = source.url
+        if source.source_refs:
+            fields["note"] = _bibtex_escape(
+                "研究项目来源 ID: " + ", ".join(source.source_refs)
+            )
         fields.update(_bibtex_identifier_fields(source.identifiers))
         lines = [f"@misc{{{source.citation_key},"]
         lines.extend(

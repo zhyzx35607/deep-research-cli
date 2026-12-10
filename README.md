@@ -228,7 +228,9 @@ deep-research bibliography export examples/bibliography_export/run.json \
   --out /tmp/社区降温参考文献.bib
 ```
 
-文件导出会同时生成带来源链接的 `.sources.md` 对照表，记录引文键与研究项目来源编号。也可将 `--format` 设为 `ris`。完整示例见[参考文献导出示例](examples/bibliography_export/README.md)。
+文件导出会同时生成带来源链接的 `.sources.md` 对照表，记录引文键与研究项目来源编号；每条 BibTeX 也会在备注字段保留来源 ID。也可将 `--format` 设为 `ris`。完整示例见[参考文献导出示例](examples/bibliography_export/README.md)。
+
+生成 `.bib` 文件后，可在 Zotero、JabRef 等文献管理器中选择“导入”，再选中该文件并确认导入预览。缺少的题录字段会使用清楚标示的占位值，正式引用前请在文献管理器中核对并编辑。
 
 ## 按研究项目整理来源待读清单
 

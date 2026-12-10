@@ -23,7 +23,7 @@ bash examples/bibliography_export/run.sh
 bash examples/bibliography_export/run.sh ./references
 ```
 
-每种格式都会生成同名 `.sources.md` 对照表，记录引用键与研究来源编号的对应关系。也可以单独运行导出命令，例如：
+每种格式都会生成同名 `.sources.md` 对照表，记录引用键与研究来源编号的对应关系；BibTeX 条目也会在备注字段保留来源 ID。也可以单独运行导出命令，例如：
 
 ```sh
 deep-research bibliography export examples/bibliography_export/run.json \
@@ -43,3 +43,5 @@ deep-research bibliography export examples/bibliography_export/run.json \
 ```
 
 `overrides.json` 按来源编号设置 `title`、`authors`、`publication_date`、`access_date`、`url` 和 `identifiers`。导出只整理元数据，不会验证人工补充内容；正式引用前仍需核对原始来源。
+
+生成 `.bib` 文件后，可在 Zotero、JabRef 等文献管理器中选择“导入”，再选中该文件并确认导入预览。缺少的题录字段会使用清楚标示的占位值，导入后可继续编辑。

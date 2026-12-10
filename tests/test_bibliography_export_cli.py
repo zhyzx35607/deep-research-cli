@@ -75,6 +75,9 @@ class BibliographyExportCliTest(unittest.TestCase):
             bibliography,
         )
         self.assertIn("https://example.org/community-cooling-notes", bibliography)
+        self.assertIn("note = {研究项目来源 ID: who-heat-health}", bibtex)
+        self.assertIn("note = {研究项目来源 ID: epa-heat-islands}", bibtex)
+        self.assertIn("note = {研究项目来源 ID: local-cooling-notes}", bibtex)
         self.assertIn(
             "url = {https://www.who.int/news-room/fact-sheets/detail/climate-change-heat-and-health}",
             bibtex,
