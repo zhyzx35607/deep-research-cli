@@ -756,6 +756,25 @@ def _parser() -> argparse.ArgumentParser:
         help="是否包含原始证据摘录（默认：include）",
     )
 
+    report_pdf_export = commands.add_parser(
+        "report-pdf-export",
+        help="将研究项目导出为适合打印和分享的中文 PDF 报告",
+        description="从已保存的研究项目整理报告、目录和参考文献，保留可点击的来源链接并提示缺失的来源字段。",
+    )
+    report_pdf_export.add_argument(
+        "project", type=Path, metavar="项目", help="已保存的研究项目 JSON 文件"
+    )
+    report_pdf_export.add_argument(
+        "--out", type=Path, metavar="PDF路径", help="PDF 输出路径（默认：<项目名>.report.pdf）"
+    )
+    report_pdf_export.add_argument("--title", metavar="标题", help="报告标题（默认使用研究问题）")
+    report_pdf_export.add_argument(
+        "--evidence",
+        choices=("include", "omit"),
+        default="include",
+        help="是否包含原始证据摘录（默认：include）",
+    )
+
     outline = commands.add_parser(
         "outline",
         help="生成、编辑和导出带来源引用的研究报告大纲",
@@ -1962,6 +1981,31 @@ def _report_export(args: argparse.Namespace) -> int:
     return 0
 
 
+def _report_pdf_export(args: argparse.Namespace) -> int:
+    from .report_export import compose_report, missing_source_fields
+    from .report_pdf_export import export_pdf
+
+    project = json.loads(args.project.read_text(encoding="utf-8"))
+    missing = missing_source_fields(project)
+    for source in missing:
+        fields = "、".join(source["missing"])
+        label = source.get("title") or source.get("id") or "未命名来源"
+        print(f"来源字段提示：{label} 缺少{fields}", file=sys.stderr)
+
+    output = args.out or args.project.with_name(f"{args.project.stem}.report.pdf")
+    if output.resolve() == args.project.resolve():
+        raise ValueError("PDF 输出路径不能覆盖研究项目文件")
+
+    report = compose_report(
+        project,
+        title=args.title,
+        include_evidence=args.evidence == "include",
+    )
+    pages = export_pdf(report, output, missing_fields=missing)
+    print(f"已导出 PDF 研究报告：{output}（{pages} 页）")
+    return 0
+
+
 def _report_site(args: argparse.Namespace) -> int:
     from .offline_report_site import export_report_site
 
@@ -2119,6 +2163,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _reading_brief(args)
         if args.command == "report-export":
             return _report_export(args)
+        if args.command == "report-pdf-export":
+            return _report_pdf_export(args)
         if args.command == "report-site":
             return _report_site(args)
         return 2

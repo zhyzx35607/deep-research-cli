@@ -7,6 +7,7 @@
 - 从 Wikipedia 搜索资料，或直接抓取指定网页并保存来源原文。
 - 为研究来源保存带原链接和保存时间的本地网页快照，网页内容变化或暂时无法访问时仍可离线阅读和导出 Markdown。
 - 生成带来源链接和引用的 Markdown/HTML 研究简报。
+- 将研究项目和报告正文导出为适合打印、分享的中文 PDF，保留章节目录、页码和可点击来源链接。
 - 将现有研究报告和已保存来源打包为单文件离线阅读网页，支持中文搜索、章节导航和引用回跳。
 - 保存主题的问题、检索时间范围、来源和上次检查时间；手动执行更新时比较来源并突出新增来源。
 - 为研究项目订阅 RSS 和 Atom，按标题或摘要筛选新文章，并可抓取所选链接正文加入原有来源列表。
@@ -46,9 +47,11 @@ deep-research research "海上风电技术进展" --out 海上风电简报.md
 
 ```sh
 deep-research report-site examples/renewables-run.json --out reports/可再生能源.html
+deep-research report-pdf-export examples/renewables-run.json \
+  --out examples/report_pdf_export/.output/可再生能源报告.pdf
 ```
 
-双击生成的 HTML 即可阅读、搜索和跳转来源。分享时只需发送这个 HTML 文件，接收方无需安装本工具。使用中文编辑稿的完整示例见[离线报告网页示例](examples/offline_report_site/README.md)。
+双击生成的 HTML 即可阅读、搜索和跳转来源。PDF 可用常见阅读器打开或打印。分享时只需发送生成的文件，接收方无需安装本工具。使用中文编辑稿的完整 HTML 示例见[离线报告网页示例](examples/offline_report_site/README.md)。
 
 `research` 命令默认从 Wikipedia 检索，也可以指定一个或多个网页：
 
@@ -373,6 +376,20 @@ deep-research report-export examples/renewables-run.json \
 ```
 
 `--format` 可选 `markdown` 或 `html`，默认 Markdown。省略 `--out` 时会按项目文件名生成 `.report.md` 或 `.report.html` 文件。`--evidence omit` 仅省略原始摘录块，整理出的发现、文内引用和参考文献仍会保留。示例项目与输出说明见[报告导出示例](examples/report_export/README.md)。
+
+## 导出中文研究报告 PDF
+
+`report-pdf-export` 从已保存的研究项目读取研究问题、发现、来源摘录和参考文献信息，生成适合打印与分享的 PDF。目录保留报告章节层级，页码贯穿正文，参考文献中的来源网址可点击打开。来源缺少标题、作者、发布日期或网址时，命令会列出对应字段供核对。
+
+下面用仓库中的可再生能源研究项目生成 PDF：
+
+```sh
+deep-research report-pdf-export examples/renewables-run.json \
+  --out examples/report_pdf_export/.output/可再生能源研究报告.pdf \
+  --title "可再生能源增长与 2030 年三倍目标"
+```
+
+默认会包含来源证据摘录；需要更精简的正文时可使用 `--evidence omit`。省略 `--out` 会将 PDF 写入项目旁的 `<项目名>.report.pdf`。完整命令行参数见 `deep-research report-pdf-export --help`，可运行示例见[研究报告 PDF 导出示例](examples/report_pdf_export/README.md)。
 
 ## 导出可离线搜索的报告网页
 
