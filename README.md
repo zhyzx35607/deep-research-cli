@@ -12,6 +12,7 @@
 - 为项目来源标记待读、阅读中或已读，重新打开项目后按状态筛选尚未处理的材料。
 - 对已保存研究进行全文搜索、引用核对和后续问答；还可将来源整理为逐项带链接与原文摘录的事件时间线，并导出文献、决策矩阵等成果。
 - 可按主题并排对照同一研究项目中的多个来源，快速查看一致结论、观点分歧及其来源标记。
+- 把研究主题拆成可编辑的问题树，关联已有来源中的证据并追踪待查、进行中和已回答状态，导出附带摘要、原文摘录及来源定位的 Markdown 提纲。
 - 根据已收集来源生成分层报告大纲，逐项保留支持出处；可编辑要点并导出带来源链接的 Markdown。
 - 所有资料和简报保存在本地；主题更新由用户手动触发，不会建立后台定时任务。
 
@@ -24,6 +25,17 @@ mkdir -p "${TMPDIR:-/tmp}"
 python3 -m venv "${TMPDIR:-/tmp}/venv"
 . "${TMPDIR:-/tmp}/venv/bin/activate"
 python -m pip install -e .
+mkdir -p .offline-report-site-demo
+deep-research report-site examples/renewables-run.json \
+  --report examples/offline_report_site/report.md \
+  --out .offline-report-site-demo/可再生能源报告.html
+```
+
+双击生成的 `.offline-report-site-demo/可再生能源报告.html` 即可体验中文搜索、章节目录和来源跳转；这一步只使用仓库已有资料，不需要联网或配置模型。
+
+要创建新的研究简报，可运行以下命令，默认从 Wikipedia 检索：
+
+```sh
 deep-research research "海上风电技术进展" --out 海上风电简报.md
 ```
 
@@ -356,7 +368,6 @@ deep-research report-export examples/renewables-run.json \
 从已有研究项目一条命令生成网页：
 
 ```sh
-mkdir -p .offline-report-site-demo
 deep-research report-site examples/renewables-run.json \
   --out .offline-report-site-demo/renewables.html
 ```
@@ -364,8 +375,6 @@ deep-research report-site examples/renewables-run.json \
 如果已经有报告 Markdown，可显式指定报告并筛选章节。下面先用现有报告导出命令保存 Markdown，再只导出“证据与发现”一章：
 
 ```sh
-deep-research report-export examples/renewables-run.json \
-  --format markdown --out .offline-report-site-demo/renewables-report.md
 deep-research report-site examples/renewables-run.json \
   --report .offline-report-site-demo/renewables-report.md \
   --section "证据与发现" \
@@ -435,7 +444,7 @@ deep-research search "储能成本" --run runs/energy.json
 deep-research brief-export runs/energy.json --format html --out energy.html
 ```
 
-运行 `deep-research --help`、`deep-research topic --help`、`deep-research feed --help` 或 `deep-research timeline --help` 查看命令帮助。更完整的离线搜索示例见 [examples/source_search](examples/source_search/README.md)。
+运行 `deep-research --help`、`deep-research questions --help`、`deep-research topic --help`、`deep-research feed --help` 或 `deep-research timeline --help` 查看命令帮助。更完整的离线搜索示例见 [examples/source_search](examples/source_search/README.md)。
 
 ## 摘录数字并核对出处
 

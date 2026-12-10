@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -19,19 +18,27 @@ def main() -> None:
     except ImportError as error:
         raise SystemExit("请先安装 playwright 并运行 python -m playwright install chromium。") from error
 
-    cli = os.environ.get("DEEP_RESEARCH_CLI") or shutil.which("deep-research")
-    if not cli:
-        installed = Path(sys.executable).with_name("deep-research")
-        if installed.is_file():
-            cli = str(installed)
-    if not cli:
-        raise SystemExit("请先安装本项目，确保 deep-research 命令可用。")
-
     run_path = ROOT / "examples" / "renewables-run.json"
     report = ROOT / "examples" / "offline_report_site" / "report.md"
+    env = os.environ.copy()
+    source_path = str(ROOT / "src")
+    env["PYTHONPATH"] = os.pathsep.join(
+        item for item in (source_path, env.get("PYTHONPATH", "")) if item
+    )
     subprocess.run(
-        [cli, "report-site", str(run_path), "--report", str(report), "--out", str(OUTPUT)],
+        [
+            sys.executable,
+            "-m",
+            "deep_research",
+            "report-site",
+            str(run_path),
+            "--report",
+            str(report),
+            "--out",
+            str(OUTPUT),
+        ],
         cwd=ROOT,
+        env=env,
         check=True,
     )
     sources = json.loads(run_path.read_text(encoding="utf-8"))["sources"]

@@ -1846,13 +1846,17 @@ def _report_site(args: argparse.Namespace) -> int:
     from .offline_report_site import export_report_site
 
     output = args.out or args.run.with_name(f"{args.run.stem}.site.html")
-    output = export_report_site(
-        args.run,
-        output,
-        report_path=args.report,
-        sections=args.section,
-        title=args.title,
-    )
+    try:
+        output = export_report_site(
+            args.run,
+            output,
+            report_path=args.report,
+            sections=args.section,
+            title=args.title,
+        )
+    except OSError as error:
+        path = error.filename or output
+        raise ValueError(f"无法读取或写入文件：{path}；请检查路径和访问权限") from error
     print(f"已导出离线阅读网页：{output}")
     print("双击 HTML 文件即可离线搜索、浏览章节和跳转来源；访问原文链接需要联网。")
     return 0
