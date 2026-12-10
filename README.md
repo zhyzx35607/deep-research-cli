@@ -269,7 +269,37 @@ deep-research reading-brief examples/reading_brief/run.json \
 
 不指定 `--out` 时，简报会写入研究项目旁边的 `<项目名>.reading-brief.md` 文件。多个主题可重复指定 `--topic`。可运行 `deep-research reading-brief --help` 查看参数说明。主题筛选和导出步骤见[阅读简报示例](examples/reading_brief/README.md)。
 
-## 把研究资料整理成事件时间线
+## 按事件日期浏览研究来源
+
+`source-timeline` 为已有研究项目中的来源单独记录事件日期和简短说明，按日期升序显示来源标题、说明和引用链接。标注信息保存在项目旁的 `<项目名>.source-timeline.json` 文件中，不会改写研究来源或报告。
+
+仓库附带的西港市图书馆资料包含多个事件日期。先为四个来源添加事件日期和说明，再查看并导出 Markdown 时间线：
+
+```sh
+mkdir -p runs
+cp examples/event_timeline/saved-run.json runs/library-renovation.json
+deep-research source-timeline set runs/library-renovation.json council-archive \
+  --date 2024-01-15 --note "市议会批准中央图书馆翻修计划及预算"
+deep-research source-timeline set runs/library-renovation.json construction-diary \
+  --date 2024-06-03 --note "设计团队发布无障碍入口方案"
+deep-research source-timeline set runs/library-renovation.json operations-note \
+  --date 2024-07-11 --note "中央图书馆重新向公众开放"
+deep-research source-timeline set runs/library-renovation.json community-newsletter \
+  --date 2024-07-18 --note "社区通讯记录翻修后的开放日"
+deep-research source-timeline show runs/library-renovation.json \
+  --out runs/library-renovation-timeline.md
+```
+
+`show` 按事件日期排列条目，Markdown 引用链接指向各来源。再次运行 `set` 可以编辑日期或说明。使用 `open` 在浏览器中打开原来源链接；来源已有本地网页快照时，可使用 `--snapshot` 在终端查看保存的快照：
+
+```sh
+deep-research source-timeline open runs/library-renovation.json construction-diary
+deep-research source-timeline open runs/library-renovation.json construction-diary --snapshot
+```
+
+可通过 `deep-research source-timeline --help` 查看命令选项。需要在研究时保存快照，可对抓取命令使用 `--snapshot`；已有来源的网页快照也可由 `deep-research snapshot add` 抓取并保存。手动标注事件时间线与按来源正文提取候选时间线是两种独立用法，后者见下文。
+
+## 从来源正文提取事件候选时间线
 
 `timeline` 读取选定研究任务中已保存的来源正文，提取事件日期、事件描述、来源链接和依据摘录。事件发生日期与文章发布日期分别记录；只有年月时保留为月份，没有日期时保持未标注，不会推定具体日期。来源说法不同时，时间线会保留各自的说法和摘录，供人工核对。
 

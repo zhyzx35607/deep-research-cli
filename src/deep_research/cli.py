@@ -6,6 +6,7 @@ import argparse
 import json
 import shlex
 import sys
+import webbrowser
 from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
@@ -394,6 +395,43 @@ def _parser() -> argparse.ArgumentParser:
     )
     source_matrix_export.add_argument(
         "--out", type=Path, help="输出路径（省略时显示在终端）"
+    )
+
+    source_timeline = commands.add_parser(
+        "source-timeline",
+        aliases=["来源时间线"],
+        help="按事件日期整理已有研究来源并导出 Markdown 时间线",
+    )
+    source_timeline_actions = source_timeline.add_subparsers(
+        dest="source_timeline_action", required=True
+    )
+    source_timeline_set = source_timeline_actions.add_parser(
+        "set", help="设置或修改一个来源的事件日期和说明"
+    )
+    source_timeline_set.add_argument("run", type=Path, help="已保存的研究项目 JSON 文件")
+    source_timeline_set.add_argument("source_id", help="研究项目中的来源 ID")
+    source_timeline_set.add_argument(
+        "--date", help="事件日期，格式 YYYY、YYYY-MM 或 YYYY-MM-DD"
+    )
+    source_timeline_set.add_argument("--note", help="简短事件说明")
+
+    source_timeline_show = source_timeline_actions.add_parser(
+        "show", help="查看或导出按日期排序的来源时间线"
+    )
+    source_timeline_show.add_argument(
+        "run", type=Path, help="已保存的研究项目 JSON 文件"
+    )
+    source_timeline_show.add_argument(
+        "--out", type=Path, help="Markdown 输出路径（省略时显示在终端）"
+    )
+
+    source_timeline_open = source_timeline_actions.add_parser(
+        "open", help="打开来源原链接或查看已保存的来源快照"
+    )
+    source_timeline_open.add_argument("run", type=Path, help="已保存的研究项目 JSON 文件")
+    source_timeline_open.add_argument("source_id", help="研究项目中的来源 ID")
+    source_timeline_open.add_argument(
+        "--snapshot", action="store_true", help="查看保存的网页文本快照"
     )
 
     bibliography = commands.add_parser(
@@ -2064,6 +2102,49 @@ def _reading_list(args: argparse.Namespace) -> int:
     return 0
 
 
+def _source_timeline(args: argparse.Namespace) -> int:
+    from .source_timeline import edit_source, load_timeline, render_markdown
+
+    if args.source_timeline_action == "set":
+        if args.date is None and args.note is None:
+            raise ValueError("请至少提供 --date 或 --note")
+        source = edit_source(
+            args.run,
+            args.source_id,
+            event_date=args.date,
+            event_note=args.note,
+        )
+        print(f"已更新来源 [{source.id}] 的事件日期和说明。")
+        return 0
+
+    if args.source_timeline_action == "show":
+        rendered = render_markdown(load_timeline(args.run))
+        if args.out:
+            args.out.parent.mkdir(parents=True, exist_ok=True)
+            args.out.write_text(rendered, encoding="utf-8")
+            print(f"已导出 Markdown 来源时间线：{args.out}")
+        else:
+            sys.stdout.write(rendered)
+        return 0
+
+    run = load_saved_run(args.run)
+    source = next(
+        (item for item in run["sources"] if item["id"] == args.source_id), None
+    )
+    if source is None:
+        raise ValueError(f"研究项目中未找到来源：{args.source_id}")
+    if args.snapshot:
+        sys.stdout.write(open_snapshot(args.run, args.source_id))
+        return 0
+
+    if not source["url"]:
+        raise ValueError(f"来源 {args.source_id} 没有可打开的原文链接")
+    webbrowser.open(source["url"])
+    print(f"已在浏览器中打开来源：{source['title']}")
+    print(source["url"])
+    return 0
+
+
 def _outline(args: argparse.Namespace) -> int:
     if args.outline_action == "generate":
         try:
@@ -2117,6 +2198,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _snapshot(args)
         if args.command == "reading-list":
             return _reading_list(args)
+        if args.command in {"source-timeline", "来源时间线"}:
+            return _source_timeline(args)
         if args.command == "compare":
             return _compare(args)
         if args.command in {"来源对照", "source-compare"}:
