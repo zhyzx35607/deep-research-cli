@@ -194,17 +194,30 @@ _SCRIPT = r"""
         (hit || target)?.scrollIntoView({block: 'center'});
         target?.focus({preventScroll: true});
       }));
-      li.append(link, snippet(item.text, query));
+      const preview = item.text.toLocaleLowerCase().includes(query) ? item.text : item.title;
+      li.append(link, snippet(preview, query));
       results.append(li);
       const block = document.getElementById(item.id);
       if (block) highlight(block, query);
     });
     status.textContent = matches.length
-      ? '找到 ' + matches.length + ' 个匹配位置，点击结果跳转并查看高亮。'
+      ? '找到 ' + matches.length + ' 个章节或来源，点击结果跳转并查看高亮。'
       : '没有找到“' + input.value.trim() + '”，请缩短短语或更换关键词。';
   }
 
-  input.addEventListener('input', search);
+  input.addEventListener('input', event => {
+    if (!event.isComposing) search();
+  });
+  input.addEventListener('compositionend', search);
+  input.addEventListener('keydown', event => {
+    if (event.key === 'Enter' && !event.isComposing) {
+      const first = results.querySelector('a');
+      if (first) {
+        event.preventDefault();
+        first.click();
+      }
+    }
+  });
   document.getElementById('search-clear').addEventListener('click', () => {
     input.value = '';
     search();
@@ -323,7 +336,7 @@ def render_html(data: dict[str, Any]) -> str:
 <label class="search-label" for="search-input">全文搜索</label>
 <div class="search-controls">
 <input id="search-input" type="search" placeholder="输入中文短语或关键词" autocomplete="off"
-  aria-describedby="search-status" aria-controls="search-results">
+  aria-describedby="search-status" aria-controls="search-results" enterkeyhint="search">
 <button id="search-clear" type="button">清除</button>
 </div>
 <p class="search-status" id="search-status" role="status" aria-live="polite">搜索正文与已保存来源，支持连续中文短语。</p>

@@ -724,13 +724,14 @@ def _parser() -> argparse.ArgumentParser:
         "report-site",
         help="导出可离线搜索、浏览章节和跳转来源的单文件网页",
         description="将已有研究报告与保存的来源导出为单个 HTML，双击即可阅读，无需联网或启动服务。",
+        epilog="示例：deep-research report-site examples/renewables-run.json --out 研究报告.html",
     )
-    report_site.add_argument("run", type=Path, help="已保存的研究项目 JSON 文件")
+    report_site.add_argument("run", type=Path, metavar="研究项目", help="已保存的研究项目 JSON 文件")
     report_site.add_argument(
-        "--out", type=Path, help="网页输出路径（默认：<项目名>.site.html）"
+        "--out", type=Path, metavar="网页", help="网页输出路径（默认：<项目名>.site.html）"
     )
     report_site.add_argument(
-        "--report", type=Path, help="使用已有 Markdown 报告（默认根据研究项目整理报告）"
+        "--report", type=Path, metavar="报告", help="使用已有 Markdown 报告（默认根据研究项目整理报告）"
     )
     report_site.add_argument(
         "--section",
@@ -738,7 +739,7 @@ def _parser() -> argparse.ArgumentParser:
         metavar="章节",
         help="仅导出指定章节标题或 ID，可重复指定；保留原来源编号",
     )
-    report_site.add_argument("--title", help="网页标题（默认使用报告标题或研究问题）")
+    report_site.add_argument("--title", metavar="标题", help="网页标题（默认使用报告标题或研究问题）")
 
     return parser
 
@@ -1833,13 +1834,17 @@ def _report_site(args: argparse.Namespace) -> int:
     from .offline_report_site import export_report_site
 
     output = args.out or args.run.with_name(f"{args.run.stem}.site.html")
-    output = export_report_site(
-        args.run,
-        output,
-        report_path=args.report,
-        sections=args.section,
-        title=args.title,
-    )
+    try:
+        output = export_report_site(
+            args.run,
+            output,
+            report_path=args.report,
+            sections=args.section,
+            title=args.title,
+        )
+    except OSError as error:
+        path = error.filename or output
+        raise ValueError(f"无法读取或写入文件：{path}；请检查路径和访问权限") from error
     print(f"已导出离线阅读网页：{output}")
     print("双击 HTML 文件即可离线搜索、浏览章节和跳转来源；访问原文链接需要联网。")
     return 0

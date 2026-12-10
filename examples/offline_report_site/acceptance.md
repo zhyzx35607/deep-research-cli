@@ -18,4 +18,9 @@ PATH="$TMPDIR/venv/bin:$PATH" "$TMPDIR/venv/bin/python" scripts/smoke-offline-re
 
 验收脚本将网页写到 `.offline-report-site-demo/browser-report.html`，截图写到同目录。也可直接打开网页检查。本地摘录断网可见；来源条目中的“查看联网原文”会保留 `renewables-run.json` 里的原始地址，访问原网页时需要网络。
 
-本次已通过以上真实命令和断网 Chromium 验收：“新增装机”搜索可定位正文并高亮，“473 gigawatts”可定位到 IRENA 本地摘录；章节导航及三个来源的引用、回跳均正常。IEA、IRENA、COP28 的编号、原始 URL 和完整摘录与保存项目逐条一致，浏览器没有外部资源请求或脚本错误。
+本轮已通过真实 CLI 导出网页，并以 Chromium 在断网浏览器上下文中通过 `file://` 打开；脚本输出“离线报告浏览器验证通过”，并确认以下项目：
+
+- “新增装机”可定位到正文并高亮；“473 gigawatts”可定位到 IRENA 本地摘录。
+- 章节目录、正文引用和来源条目回跳均可用。
+- IEA、IRENA、COP28 的编号、原始 URL 和完整摘录与保存项目逐条一致。
+- 浏览器没有外部资源请求或脚本错误。

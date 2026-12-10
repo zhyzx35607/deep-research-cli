@@ -23,7 +23,7 @@ deep-research report-site examples/renewables-run.json \
   --out .offline-report-site-demo/renewables.html
 ```
 
-省略 `--report` 会根据研究项目生成报告；`--section` 可按章节标题或 ID 筛选，重复指定可以保留多章：
+省略 `--report` 会根据研究项目生成报告；省略 `--out` 会在项目旁生成 `<项目名>.site.html`。`--section` 可按章节标题或 ID 筛选，重复指定可以保留多章：
 
 ```sh
 deep-research report-site examples/renewables-run.json \
@@ -38,13 +38,17 @@ deep-research report-site examples/renewables-run.json \
 2. 使用章节目录跳到“三倍目标”。
 3. 点击正文的 `[1]`、`[2]`、`[3]`，核对来源标题、原地址和本地摘录，再从来源条目回到引用处。
 
-本地摘录是项目保存的来源文字，不是原网页的完整镜像。HTML 已包含阅读所需的样式、脚本、报告和来源摘录，不依赖外部字体或 CDN，也不会在打开时抓取原文。
+只需把生成的 HTML 文件交给收件人，不必附带项目 JSON 或本目录。页面支持搜索报告正文及已保存的来源文字；清空搜索后，命中高亮会同时清除。
+
+本地摘录是项目保存的来源文字，不是原网页的完整镜像。HTML 已包含阅读所需的样式、脚本、报告和来源摘录，不依赖外部字体或 CDN，也不会在打开时抓取原文。页面中的“查看联网原文”保留原始来源地址，仅在点击后交给浏览器访问。
 
 维护者可用下面的命令复现真实 CLI 与浏览器验收。脚本以 `file://` 在断网 Chromium 中检查中文搜索、高亮、章节与来源往返，以及外部资源请求：
 
 ```sh
 export TMPDIR="$PWD/.offline-report-site-demo/tmp"
 mkdir -p "$TMPDIR"
+export PIP_CACHE_DIR="$TMPDIR/pip-cache"
+export XDG_CACHE_HOME="$TMPDIR/cache"
 python3 -m venv "$TMPDIR/venv"
 . "$TMPDIR/venv/bin/activate"
 python -m pip install -e . playwright
@@ -52,3 +56,5 @@ export PLAYWRIGHT_BROWSERS_PATH="$TMPDIR/chromium"
 python -m playwright install chromium
 python scripts/smoke-offline-report-site.py
 ```
+
+详细核对项目、输出位置及本轮验收结果见[浏览器验收记录](acceptance.md)。

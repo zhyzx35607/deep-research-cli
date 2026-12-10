@@ -90,6 +90,31 @@ def _plain_text(markdown: str) -> str:
     return unescape(text).strip()
 
 
+def _fenced_code_ranges(markdown: str) -> list[tuple[int, int]]:
+    """Return Markdown code-fence ranges so code samples are not treated as headings."""
+    ranges: list[tuple[int, int]] = []
+    offset = 0
+    start: int | None = None
+    fence_char = ""
+    fence_size = 0
+    for line in markdown.splitlines(keepends=True):
+        content = line.rstrip("\r\n")
+        marker = re.match(r"^ {0,3}(`{3,}|~{3,})", content)
+        if start is None and marker:
+            start = offset
+            fence_char = marker.group(1)[0]
+            fence_size = len(marker.group(1))
+        elif start is not None and re.match(
+            rf"^ {{0,3}}{re.escape(fence_char)}{{{fence_size},}}[ \t]*$", content
+        ):
+            ranges.append((start, offset + len(line)))
+            start = None
+        offset += len(line)
+    if start is not None:
+        ranges.append((start, len(markdown)))
+    return ranges
+
+
 def _markdown_html(
     markdown: str,
     *,
@@ -115,7 +140,11 @@ def _markdown_html(
         )
 
     def inline(value: str) -> str:
-        token = re.compile(r"\[([^\]]+)\]\((?:<([^>]+)>|([^)]+))\)|\[#([^\]]+)\]|\[(\d+)\]")
+        token = re.compile(
+            r"(?P<code>`+)(?P<code_text>[^`\n]*?)(?P=code)|"
+            r"\[(?P<label>[^\]]+)\]\((?:<(?P<angle_url>[^>]+)>|(?P<plain_url>[^)]+))\)|"
+            r"\[#(?P<source_id>[^\]]+)\]|\[(?P<number>\d+)\]"
+        )
         pieces: list[str] = []
         at = 0
 
@@ -128,14 +157,19 @@ def _markdown_html(
 
         for match in token.finditer(value):
             pieces.append(literal(value[at : match.start()]))
-            label, angle_url, plain_url, source_id, number_text = match.groups()
-            if number_text:
-                pieces.append(cite(int(number_text)))
-            elif source_id:
-                number = source_aliases.get(source_id) or source_aliases.get(source_id.removeprefix("source-"))
+            if match.group("code") is not None:
+                pieces.append(f"<code>{escape(match.group('code_text'))}</code>")
+            elif match.group("number"):
+                pieces.append(cite(int(match.group("number"))))
+            elif match.group("source_id"):
+                source_id = match.group("source_id")
+                number = source_aliases.get(source_id) or source_aliases.get(
+                    source_id.removeprefix("source-")
+                )
                 pieces.append(cite(number) if number else literal(match.group()))
             else:
-                url = (angle_url or plain_url or "").strip()
+                label = match.group("label")
+                url = (match.group("angle_url") or match.group("plain_url") or "").strip()
                 fragment = url.removeprefix("#") if url.startswith("#") else ""
                 matched_number = source_aliases.get(fragment) if fragment else None
                 if not matched_number and fragment.startswith("source-"):
@@ -178,8 +212,29 @@ def _markdown_html(
             output.append(f"<blockquote><p>{inline(' '.join(quote_lines))}</p></blockquote>")
             quote_lines.clear()
 
+    fence_char = ""
+    fence_size = 0
+    code_lines: list[str] = []
     for line in lines:
         stripped = line.strip()
+        fence = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", line)
+        if not fence_char and fence:
+            flush_paragraph()
+            flush_list()
+            flush_quote()
+            fence_char = fence.group(1)[0]
+            fence_size = len(fence.group(1))
+            code_lines = []
+            continue
+        if fence_char:
+            if re.match(rf"^ {{0,3}}{re.escape(fence_char)}{{{fence_size},}}[ \t]*$", line):
+                output.append(f"<pre><code>{escape(chr(10).join(code_lines))}</code></pre>")
+                fence_char = ""
+                fence_size = 0
+                code_lines = []
+            else:
+                code_lines.append(line)
+            continue
         anchor_match = re.fullmatch(r'<a\s+id=["\']([^"\']+)["\']\s*>\s*</a>', stripped, re.IGNORECASE)
         if anchor_match:
             continue
@@ -211,6 +266,8 @@ def _markdown_html(
     flush_paragraph()
     flush_list()
     flush_quote()
+    if fence_char:
+        output.append(f"<pre><code>{escape(chr(10).join(code_lines))}</code></pre>")
     return "\n".join(output)
 
 
@@ -229,7 +286,12 @@ def _custom_sections(
     source_aliases: dict[str, int],
     citation_counts: dict[int, int],
 ) -> tuple[str, list[dict[str, Any]]]:
-    heading_lines = list(re.finditer(r"(?m)^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$", markdown))
+    code_ranges = _fenced_code_ranges(markdown)
+    heading_lines = [
+        heading
+        for heading in re.finditer(r"(?m)^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$", markdown)
+        if not any(start <= heading.start() < end for start, end in code_ranges)
+    ]
     report_title = title or "研究报告"
     body_start = 0
     if heading_lines and len(heading_lines[0].group(1)) == 1:

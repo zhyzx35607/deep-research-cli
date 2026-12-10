@@ -25,10 +25,21 @@ mkdir -p "${TMPDIR:-/tmp}"
 python3 -m venv "${TMPDIR:-/tmp}/venv"
 . "${TMPDIR:-/tmp}/venv/bin/activate"
 python -m pip install -e .
+mkdir -p .offline-report-site-demo
+deep-research report-site examples/renewables-run.json \
+  --report examples/offline_report_site/report.md \
+  --out .offline-report-site-demo/可再生能源报告.html
+```
+
+双击生成的 `.offline-report-site-demo/可再生能源报告.html` 即可体验中文搜索、章节目录和来源跳转；这一步只使用仓库已有资料，不需要联网或配置模型。
+
+要创建新的研究简报，可运行以下命令，默认从 Wikipedia 检索：
+
+```sh
 deep-research research "海上风电技术进展" --out 海上风电简报.md
 ```
 
-默认从 Wikipedia 检索。也可以指定一个或多个网页：
+也可以指定一个或多个网页：
 
 ```sh
 deep-research research "热泵市场动态" \
@@ -349,7 +360,6 @@ deep-research report-export examples/renewables-run.json \
 从已有研究项目一条命令生成网页：
 
 ```sh
-mkdir -p .offline-report-site-demo
 deep-research report-site examples/renewables-run.json \
   --out .offline-report-site-demo/renewables.html
 ```
@@ -357,15 +367,15 @@ deep-research report-site examples/renewables-run.json \
 如果已经有报告 Markdown，可显式指定报告并筛选章节：
 
 ```sh
-deep-research report-export examples/renewables-run.json \
-  --format markdown --out .offline-report-site-demo/renewables-report.md
 deep-research report-site examples/renewables-run.json \
-  --report .offline-report-site-demo/renewables-report.md \
-  --section "证据与发现" --section "参考文献" \
+  --report examples/offline_report_site/report.md \
+  --section "新增装机" --section "三倍目标" \
   --out .offline-report-site-demo/renewables-site.html
 ```
 
-章节筛选不会重排或重编号研究项目的来源。可用仓库内的[离线报告网页示例](examples/offline_report_site/README.md)一键生成可打开的网页；收件人无需安装本工具或启动服务。
+省略 `--out` 时，网页默认保存在项目旁的 `<项目名>.site.html`。章节筛选不会重排或重编号研究项目的来源；报告中的编号应与项目来源顺序一致。示例的 `[1]`、`[2]`、`[3]` 分别对应 IEA、IRENA、COP28。
+
+导出后只需把 HTML 文件交给收件人，无需一起发送项目 JSON 或安装本工具。可用仓库内的[离线报告网页示例](examples/offline_report_site/README.md)一键生成网页；[浏览器验收步骤](examples/offline_report_site/acceptance.md)说明如何检查断网搜索、引用往返和零外部资源请求。
 
 ## 按主题对照研究来源
 
