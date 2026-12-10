@@ -120,6 +120,76 @@ def _project_items(project: dict[str, Any], keys: tuple[str, ...]) -> list[str]:
     return []
 
 
+def _resume_findings(
+    project: dict[str, Any], source_ids: set[str]
+) -> list[ReportFinding]:
+    session = project.get("resume_session")
+    if not isinstance(session, dict):
+        return []
+    tree = session.get("question_tree")
+    notes = session.get("notes")
+    if not isinstance(tree, dict) or not isinstance(notes, list):
+        return []
+
+    questions = tree.get("questions", [])
+    if not isinstance(questions, list):
+        return []
+    latest_notes: dict[str, dict[str, Any]] = {}
+    for note in notes:
+        if not isinstance(note, dict):
+            continue
+        question_id = note.get("question_id")
+        text = note.get("text")
+        if isinstance(question_id, str) and isinstance(text, str) and text.strip():
+            latest_notes[question_id] = note
+
+    findings = []
+    for question in questions:
+        if not isinstance(question, dict):
+            continue
+        question_id = question.get("id")
+        note = latest_notes.get(question_id)
+        if note is None:
+            continue
+
+        note_source_ids = note.get("source_ids", [])
+        if not isinstance(note_source_ids, list):
+            note_source_ids = []
+        question_evidence = question.get("evidence", [])
+        if not isinstance(question_evidence, list):
+            question_evidence = []
+        evidence_by_source = {
+            evidence.get("source_id"): evidence
+            for evidence in question_evidence
+            if isinstance(evidence, dict)
+            and isinstance(evidence.get("source_id"), str)
+            and evidence.get("source_id") in source_ids
+        }
+        cited_ids = tuple(
+            dict.fromkeys(
+                source_id
+                for source_id in note_source_ids
+                if isinstance(source_id, str) and source_id in evidence_by_source
+            )
+        )
+        evidence = tuple(
+            ReportEvidence(source_id, evidence_by_source[source_id]["quote"])
+            for source_id in cited_ids
+            if isinstance(evidence_by_source[source_id].get("quote"), str)
+            and evidence_by_source[source_id]["quote"].strip()
+        )
+
+        question_text = question.get("text")
+        answer = note["text"].strip()
+        finding_text = (
+            f"{question_text.strip()}：{answer}"
+            if isinstance(question_text, str) and question_text.strip()
+            else answer
+        )
+        findings.append(ReportFinding(finding_text, cited_ids, evidence))
+    return findings
+
+
 def compose_report(
     project: dict[str, Any],
     *,
@@ -162,6 +232,7 @@ def compose_report(
         )
         cited_ids = tuple(dict.fromkeys(quote.source_id for quote in evidence))
         findings.append(ReportFinding(item.statement, cited_ids, evidence))
+    findings.extend(_resume_findings(project, source_ids))
 
     conclusions = _project_items(project, ("conclusions", "conclusion", "summary"))
     question = str(project.get("question") or project.get("topic") or project.get("query") or "未记录研究问题").strip()

@@ -12,6 +12,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit, urlunsplit
 
 from .bibliography_export import export_run, preview_run
 from .briefing import render_briefing
@@ -53,6 +54,16 @@ from .reading_list import (
     update_note as update_reading_note,
 )
 from .report_outline import generate_outline, load_outline, render_outline_markdown, save_outline
+from .resume_session import (
+    create_session,
+    load_session,
+    next_question,
+    record_result,
+    reset_question,
+    save_session,
+    session_summary,
+    set_question_status,
+)
 from .retrieval import fetch_source, search_wikipedia
 from .saved_runs import load_saved_run
 from .source_comparison import (
@@ -148,6 +159,24 @@ def _parser() -> argparse.ArgumentParser:
     research.add_argument("--format", choices=("markdown", "html"), help="输出格式（默认根据 --out 扩展名推断）")
     research.add_argument("--bundle", help="来源集合 JSON 路径（默认：<out>.sources.json）")
     research.add_argument("--snapshot", action="store_true", help="将来源正文另存为本地 Markdown 快照")
+
+    resume = commands.add_parser(
+        "resume",
+        help="继续或重做已保存研究项目中的问题",
+        description="继续未完成的问题，或创建可暂停后继续的研究项目。",
+        epilog=(
+            "创建项目：deep-research resume create --project 项目.json --topic 主题 --question 子问题 "
+            "[--question 子问题 ...]\n"
+            "继续项目：deep-research resume 项目.json [--limit 数量] [--question 问题ID] [--source URL]"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    resume.add_argument("target", nargs="?", help="研究项目 JSON 文件；使用 create 创建新项目")
+    resume.add_argument("--project", type=Path, help="研究项目 JSON 保存路径")
+    resume.add_argument("--topic", help="创建项目时的总研究主题")
+    resume.add_argument("--question", action="append", default=[], metavar="子问题或ID", help="创建时添加子问题；继续时填写要重新执行的问题 ID，可重复指定")
+    resume.add_argument("--limit", type=int, help="本次最多处理的问题数")
+    resume.add_argument("--source", action="append", default=[], metavar="URL", help="本次使用的来源链接，可重复指定；省略时复用项目来源或搜索问题")
 
     topic = commands.add_parser("topic", help="创建、查看和更新持续追踪的研究主题")
     topic_actions = topic.add_subparsers(dest="topic_action", required=True)
@@ -1342,6 +1371,264 @@ def _research(args: argparse.Namespace) -> int:
     return 0
 
 
+def _resume_source_identity(source: dict[str, Any]) -> str:
+    url = str(source.get("url") or source.get("link") or "").strip()
+    if not url:
+        return ""
+    parts = urlsplit(url)
+    if parts.scheme and parts.netloc:
+        return urlunsplit((parts.scheme.lower(), parts.netloc.lower(), parts.path, parts.query, ""))
+    return url
+
+
+def _resume_summary(project: dict[str, Any], project_path: Path) -> None:
+    session = project["resume_session"]
+    summary = session_summary(project)
+    questions = session["question_tree"].get("questions", [])
+    labels = {"todo": "待处理", "in_progress": "进行中", "answered": "已完成"}
+    print(f"研究项目：{project_path}")
+    print(f"研究主题：{project.get('topic') or project.get('question')}")
+    print(
+        f"问题进度：{summary['answered']}/{summary['total']} 已完成，"
+        f"{summary['in_progress']} 进行中，{summary['todo']} 待处理；"
+        f"已收集 {summary['sources']} 个来源，保存 {summary['notes']} 条阶段性笔记。"
+    )
+    for question in questions:
+        question_id = question.get("id", "未知")
+        status = labels.get(question.get("status", "todo"), "待处理")
+        print(f"  [{status}] {question_id}：{question.get('text', '')}")
+    following = summary["next_question"]
+    if following:
+        print(f"下一个待处理问题：{following['id']} — {following['text']}")
+    else:
+        print("所有问题均已完成。")
+
+
+def _resume_add_sources(
+    project: dict[str, Any],
+    project_path: Path,
+    question_id: str,
+    fetched: Sequence[dict[str, Any]],
+    refresh_existing: bool,
+) -> list[dict[str, Any]]:
+    sources = project.setdefault("sources", [])
+    session = project["resume_session"]
+    pending = session.setdefault("pending_sources", {})
+    question_sources = pending.setdefault(question_id, [])
+    used_ids = {str(source.get("id")) for source in sources if source.get("id")}
+    attached: list[dict[str, Any]] = []
+
+    for raw_source in fetched:
+        source = dict(raw_source)
+        identity = _resume_source_identity(source)
+        existing_index = next(
+            (
+                index
+                for index, existing in enumerate(sources)
+                if identity and _resume_source_identity(existing) == identity
+            ),
+            None,
+        )
+        if existing_index is not None:
+            existing = sources[existing_index]
+            source_id = str(existing.get("id") or f"source-{existing_index + 1}")
+            source["id"] = source_id
+            if refresh_existing:
+                sources[existing_index] = {**existing, **source}
+            else:
+                source = dict(existing)
+                source["id"] = source_id
+        else:
+            source_id = str(source.get("id") or "")
+            if not source_id or source_id in used_ids:
+                base_id = f"source-{len(sources) + 1}"
+                source_id = base_id
+                suffix = 2
+                while source_id in used_ids:
+                    source_id = f"{base_id}-{suffix}"
+                    suffix += 1
+            source["id"] = source_id
+            source.setdefault("title", source_id)
+            source.setdefault("url", "")
+            source.setdefault("text", source.get("quote") or source.get("snippet") or "")
+            sources.append(source)
+            used_ids.add(source_id)
+
+        if source_id not in question_sources:
+            question_sources.append(source_id)
+        attached.append(source)
+        save_session(project_path, project)
+
+    return attached
+
+
+def _resume_question_sources(
+    project: dict[str, Any],
+    project_path: Path,
+    question: dict[str, Any],
+    source_urls: Sequence[str],
+) -> list[dict[str, Any]]:
+    question_id = str(question["id"])
+    if source_urls:
+        fetched: list[dict[str, Any]] = []
+        for index, url in enumerate(source_urls, 1):
+            print(f"正在抓取问题 {question_id} 的来源 {index}/{len(source_urls)}：{url}")
+            fetched.append(fetch_source(url))
+            _resume_add_sources(
+                project,
+                project_path,
+                question_id,
+                fetched[-1:],
+                refresh_existing=True,
+            )
+        pending_ids = project["resume_session"].get("pending_sources", {}).get(question_id, [])
+        by_id = {str(source.get("id")): source for source in project.get("sources", [])}
+        return [by_id[source_id] for source_id in pending_ids if source_id in by_id]
+
+    pending_ids = project["resume_session"].get("pending_sources", {}).get(question_id, [])
+    by_id = {str(source.get("id")): source for source in project.get("sources", [])}
+    pending_sources = [by_id[source_id] for source_id in pending_ids if source_id in by_id]
+    if pending_sources:
+        print(f"问题 {question_id} 复用已保存的 {len(pending_sources)} 个来源。")
+        return pending_sources
+
+    question_evidence = question.get("evidence", [])
+    evidence_ids = {
+        str(item.get("source_id"))
+        for item in question_evidence
+        if isinstance(item, dict) and item.get("source_id")
+    }
+    existing_sources = project.get("sources", [])
+    reusable = [
+        source
+        for source in existing_sources
+        if str(source.get("id")) in evidence_ids
+    ]
+    if reusable:
+        return _resume_add_sources(
+            project,
+            project_path,
+            question_id,
+            reusable,
+            refresh_existing=False,
+        )
+
+    print(f"正在检索问题 {question_id} 的来源：{question['text']}")
+    fetched = search_wikipedia(question["text"])
+    return _resume_add_sources(
+        project,
+        project_path,
+        question_id,
+        fetched,
+        refresh_existing=False,
+    )
+
+
+def _resume_note(question_text: str, sources: Sequence[dict[str, Any]]) -> str:
+    lines = [f"问题：{question_text}", "", "已收集来源的证据摘录：", ""]
+    for index, source in enumerate(sources, 1):
+        quote = str(source.get("quote") or source.get("snippet") or source.get("text") or "").strip()
+        if len(quote) > 420:
+            quote = quote[:420].rstrip() + "…"
+        lines.append(f"[{index}] {quote or '未提取到可引用摘录。'}")
+        lines.append(f"    来源：{source.get('title', '未命名来源')}（{source.get('url', '')}）")
+    return "\n".join(lines)
+
+
+def _resume_create(args: argparse.Namespace) -> int:
+    if args.project is None:
+        raise ValueError("创建项目时必须提供 --project 保存路径")
+    if not args.topic:
+        raise ValueError("创建项目时必须提供 --topic 研究主题")
+    if args.project.exists():
+        raise ValueError(f"研究项目文件已存在：{args.project}")
+    project = create_session(args.topic, args.question)
+    project["resume_session"]["pending_sources"] = {}
+    save_session(args.project, project)
+    project = load_session(args.project)
+    print("已创建研究项目。")
+    _resume_summary(project, args.project)
+    return 0
+
+
+def _resume(args: argparse.Namespace) -> int:
+    if args.project is None:
+        raise ValueError("请提供研究项目 JSON 文件，或使用 resume create 创建项目")
+    if args.limit is not None and args.limit < 1:
+        raise ValueError("--limit 必须是大于 0 的问题数")
+
+    project = load_session(args.project)
+    session = project["resume_session"]
+    session.setdefault("pending_sources", {})
+    for index, source in enumerate(project.get("sources", []), 1):
+        if not str(source.get("id") or "").strip():
+            source["id"] = f"source-{index}"
+    save_session(args.project, project)
+    project = load_session(args.project)
+    questions = project["resume_session"]["question_tree"].get("questions", [])
+    questions_by_id = {str(question.get("id")): question for question in questions}
+
+    if args.question:
+        missing = [question_id for question_id in args.question if question_id not in questions_by_id]
+        if missing:
+            raise ValueError(f"研究项目中不存在问题 ID：{'、'.join(missing)}")
+        selected_ids = list(dict.fromkeys(args.question))
+        for question_id in selected_ids:
+            project = reset_question(project, question_id)
+        save_session(args.project, project)
+    else:
+        selected_ids = []
+
+    print("已打开研究项目。")
+    _resume_summary(project, args.project)
+
+    completed_this_run = 0
+    try:
+        while args.limit is None or completed_this_run < args.limit:
+            if selected_ids:
+                if completed_this_run >= len(selected_ids):
+                    break
+                question = questions_by_id[selected_ids[completed_this_run]]
+            else:
+                question = next_question(project)
+                if question is None:
+                    break
+
+            question_id = str(question["id"])
+            project = set_question_status(project, question_id, "in_progress")
+            project["resume_session"].setdefault("pending_sources", {}).setdefault(question_id, [])
+            save_session(args.project, project)
+
+            sources = _resume_question_sources(project, args.project, question, args.source)
+            if not sources:
+                raise ValueError(f"问题 {question_id} 没有可用来源，无法保存阶段性笔记")
+            for source in sources:
+                source.setdefault("text", source.get("quote") or source.get("snippet") or "")
+
+            if configured():
+                print(f"正在综合问题 {question_id} 的证据……")
+                note = synthesize(question["text"], sources)
+            else:
+                print("未配置 OPENAI_API_KEY，将保存来源摘录作为阶段性笔记。")
+                note = _resume_note(question["text"], sources)
+
+            project = record_result(project, question_id, note, sources)
+            project["resume_session"].setdefault("pending_sources", {}).pop(question_id, None)
+            save_session(args.project, project)
+            completed_this_run += 1
+            print(f"已完成问题 {question_id}：{question['text']}")
+    except KeyboardInterrupt:
+        print("研究已暂停，当前进度已保存。", file=sys.stderr)
+        project = load_session(args.project)
+        _resume_summary(project, args.project)
+        return 130
+
+    project = load_session(args.project)
+    print("本次研究已结束。")
+    _resume_summary(project, args.project)
+    return 0
+
+
 def _snapshot(args: argparse.Namespace) -> int:
     if args.snapshot_action == "add":
         source = add_web_source(args.run, args.url)
@@ -2405,6 +2692,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         if args.command == "research":
             return _research(args)
+        if args.command == "resume":
+            if args.target == "create":
+                return _resume_create(args)
+            if args.target is not None:
+                if args.project is not None:
+                    raise ValueError("继续项目时请将项目文件路径作为位置参数提供")
+                args.project = Path(args.target)
+            return _resume(args)
         if args.command == "topic":
             return _topic(args)
         if args.command == "outline":

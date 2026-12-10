@@ -17,6 +17,7 @@
 - 可按主题并排对照同一研究项目中的多个来源，快速查看一致结论、观点分歧及其来源标记。
 - 从已有研究项目生成可筛选的来源证据对照表，整理观点和证据摘录，并导出保留原始链接的 Markdown。
 - 把研究主题拆成可编辑的问题树，关联已有来源中的证据并追踪待查、进行中和已回答状态，导出附带摘要、原文摘录及来源定位的 Markdown 提纲。
+- 将长研究项目的问题进度、已收集来源和阶段性笔记保存在同一项目中，重新打开时查看进度并继续未完成问题。
 - 根据已收集来源生成分层报告大纲，逐项保留支持出处；可编辑要点并导出带来源链接的 Markdown。
 - 所有资料和简报保存在本地；主题更新由用户手动触发，不会建立后台定时任务。
 
@@ -391,6 +392,34 @@ deep-research questions export runs/河湾区屋顶绿化问题树.json \
 
 状态值为 `todo`（待查）、`in_progress`（进行中）和 `answered`（已回答）。示例中的 `local-1` 是按文件名排序后第一份资料的来源 ID。完整资料与说明见[问题树示例](examples/question_tree/README.md)。
 
+## 暂停并继续研究项目
+
+长研究任务可以保存为同一个研究项目。创建项目时一次列出问题，工具会按顺序处理，并把问题进度、已收集来源和阶段性笔记保存到项目文件。运行结束或中断后，再次使用同一项目文件即可查看进度并从下一个未完成问题继续。继续时会沿用项目已有来源，不会重新处理已完成的问题。需要复核某个问题时，可以单独指定它重新执行，新结果仍写回原项目。
+
+下面创建一个包含三个研究问题的项目，先运行一个问题，再继续剩余问题。省略 `--limit` 时会处理全部待处理问题，处理过程中也可随时退出，之后从最近一次已保存进度继续。
+
+```sh
+mkdir -p runs
+deep-research resume create --project runs/社区储能研究.json \
+  --topic "社区储能的调度与回收成本" \
+  --question "社区储能如何参与电网调峰？" \
+  --question "电池循环寿命和回收成本如何影响项目经济性？" \
+  --question "社区项目如何安排安全管理和收益分配？"
+
+# 先处理一个问题，项目文件会保存进度、来源和阶段性笔记
+deep-research resume runs/社区储能研究.json --limit 1
+
+# 再次打开同一个项目，自动跳过已完成的问题并继续剩余部分
+deep-research resume runs/社区储能研究.json
+```
+
+启动时的进度摘要会列出问题 ID 和状态。执行 `deep-research resume runs/社区储能研究.json --question q2` 可重新研究指定问题。重跑会把新结果追加到同一项目，旧阶段性笔记保留为历史；报告导出使用每个问题最新的笔记。项目来源也可用于现有的来源矩阵、引用检查和报告导出命令。研究完成后可用 `report-export` 导出 Markdown 或 HTML 报告：
+
+```sh
+deep-research report-export runs/社区储能研究.json \
+  --format markdown --out runs/社区储能研究报告.md
+```
+
 ## 根据研究证据生成报告大纲
 
 `outline generate` 从已保存研究项目的来源正文生成分层大纲，并为每个要点保留支持它的来源。正文已有 Markdown 标题时沿用标题，否则按背景与目标、主要发现、实施进展、挑战与资料局限归类。要点保留来源原句，生成过程完全离线；大纲 JSON 可先人工修改，再导出为带引用标记和来源链接的 Markdown。编辑要点时使用稳定 ID，生成文件中的第一条要点为 `item-001`。
@@ -559,7 +588,7 @@ deep-research search "储能成本" --run runs/energy.json
 deep-research brief-export runs/energy.json --format html --out energy.html
 ```
 
-运行 `deep-research --help`、`deep-research questions --help`、`deep-research topic --help`、`deep-research feed --help` 或 `deep-research timeline --help` 查看命令帮助。更完整的离线搜索示例见 [examples/source_search](examples/source_search/README.md)。
+运行 `deep-research --help`、`deep-research resume --help`、`deep-research questions --help`、`deep-research topic --help`、`deep-research feed --help` 或 `deep-research timeline --help` 查看命令帮助。更完整的离线搜索示例见 [examples/source_search](examples/source_search/README.md)。
 
 ## 摘录数字并核对出处
 
