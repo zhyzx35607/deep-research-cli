@@ -456,6 +456,22 @@ deep-research report-site examples/renewables-run.json \
 
 双击生成的 HTML 后，即使断网也能搜索正文和本地摘录、点击搜索结果定位命中内容。点击“查看联网原文”才会访问原地址。可用仓库内的[离线报告网页示例](examples/offline_report_site/README.md)一键生成中文报告，并按[浏览器验收步骤](examples/offline_report_site/acceptance.md)复现断网验证。
 
+## 检查研究报告引用
+
+`citation-check` 将 Markdown 报告中的引用与研究项目来源进行核对，按章节列出缺失来源、重复链接和无法打开的网页。检查清单以简体中文 Markdown 导出，并为有效来源附上可点击链接。修正报告或来源后，可用同一命令重新检查。
+
+下面检查仓库附带的可再生能源研究项目及其中文报告：
+
+```sh
+mkdir -p .citation-check-demo
+deep-research citation-check examples/renewables-run.json \
+  --report examples/offline_report_site/report.md \
+  --out .citation-check-demo/可再生能源引用核对.md \
+  --timeout 5
+```
+
+省略 `--out` 时，清单会输出到终端；可运行 `deep-research citation-check --help` 查看参数。
+
 ## 按主题对照研究来源
 
 `来源对照` 从同一研究项目中选择至少两个来源，按主题并排整理来源观点，标出相互一致的结论和存在差异的说法。每条观点都带来源标记，便于回到项目中的原文核对。重复指定 `--source` 可只比较选中的来源；省略该参数时使用项目中的全部来源。省略 `--out` 时，完整对照表显示在终端；指定 `--out` 时保存为 Markdown。仓库示例脚本会导出文件并在终端打印文件内容，可直接同时检查两种结果。

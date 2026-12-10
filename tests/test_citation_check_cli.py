@@ -1,0 +1,91 @@
+import json
+import os
+import subprocess
+import sys
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+PROJECT = ROOT / "examples" / "renewables-run.json"
+REPORT = ROOT / "examples" / "offline_report_site" / "report.md"
+
+
+class _AvailableSourceHandler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header("Content-Length", "1")
+        self.end_headers()
+        self.wfile.write(b"x")
+
+    def log_message(self, format, *args):
+        pass
+
+
+def _run_cli(project: Path, report: Path, output: Path) -> None:
+    env = os.environ.copy()
+    source_path = str(ROOT / "src")
+    env["PYTHONPATH"] = os.pathsep.join(
+        path for path in (source_path, env.get("PYTHONPATH", "")) if path
+    )
+    subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "deep_research",
+            "citation-check",
+            str(project),
+            "--report",
+            str(report),
+            "--out",
+            str(output),
+            "--timeout",
+            "1",
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        env=env,
+    )
+
+
+def test_cli_checks_real_report_and_rechecks_after_citation_correction(tmp_path):
+    # Preserve the real research data while routing URL checks through a local server.
+    server = ThreadingHTTPServer(("localhost", 0), _AvailableSourceHandler)
+    server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+    server_thread.start()
+    try:
+        project = json.loads(PROJECT.read_text(encoding="utf-8"))
+        base_url = f"http://localhost:{server.server_port}"
+        for index, source in enumerate(project["sources"], 1):
+            source["url"] = f"{base_url}/source-{index}"
+        project_path = tmp_path / "renewables-run.json"
+        project_path.write_text(json.dumps(project, ensure_ascii=False), encoding="utf-8")
+
+        report_path = tmp_path / "report.md"
+        report_path.write_text(
+            REPORT.read_text(encoding="utf-8") + "\n\n补充核对：[99] 这条引用尚无对应来源。\n",
+            encoding="utf-8",
+        )
+        checklist_path = tmp_path / "引用核对清单.md"
+
+        _run_cli(project_path, report_path, checklist_path)
+        checklist = checklist_path.read_text(encoding="utf-8")
+        assert "## 阅读与核对" in checklist
+        assert "**缺失来源** `[99]`" in checklist
+        assert "来源“99”" in checklist
+        assert "[Renewables 2024](<" + base_url + "/source-1>)" in checklist
+        assert "[Renewable Capacity Statistics 2024](<" + base_url + "/source-2>)" in checklist
+        assert "[COP28 Global Renewables and Energy Efficiency Pledge](<" + base_url + "/source-3>)" in checklist
+
+        report_path.write_text(REPORT.read_text(encoding="utf-8"), encoding="utf-8")
+        _run_cli(project_path, report_path, checklist_path)
+        corrected_checklist = checklist_path.read_text(encoding="utf-8")
+        assert "未发现待核对问题。" in corrected_checklist
+        assert "缺失来源" not in corrected_checklist
+        assert "[99]" not in corrected_checklist
+    finally:
+        server.shutdown()
+        server.server_close()
+        server_thread.join(timeout=2)

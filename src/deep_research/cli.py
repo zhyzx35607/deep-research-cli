@@ -864,6 +864,24 @@ def _parser() -> argparse.ArgumentParser:
         "--title", metavar="标题", help="网页标题（默认使用报告标题或研究问题）"
     )
 
+    citation_check = commands.add_parser(
+        "citation-check",
+        help="检查研究报告中的引用并生成待核对清单",
+        description="检查报告章节中的引用、重复链接和无法打开的网页；修正报告后可重复运行。",
+    )
+    citation_check.add_argument(
+        "project", type=Path, metavar="项目", help="已保存的研究项目 JSON 文件"
+    )
+    citation_check.add_argument(
+        "--report", type=Path, required=True, metavar="报告", help="待检查的 Markdown 研究报告"
+    )
+    citation_check.add_argument(
+        "--out", type=Path, metavar="清单", help="将简体中文核对清单写入此路径（默认显示在终端）"
+    )
+    citation_check.add_argument(
+        "--timeout", type=float, default=5.0, metavar="秒", help="网页检查超时秒数（默认：5）"
+    )
+
     return parser
 
 
@@ -2064,6 +2082,27 @@ def _report_site(args: argparse.Namespace) -> int:
     return 0
 
 
+def _citation_check(args: argparse.Namespace) -> int:
+    from .citation_check import check_report, render_markdown
+
+    if args.timeout <= 0:
+        raise ValueError("网页检查超时必须大于 0 秒")
+    if args.out and args.out.resolve() in {args.project.resolve(), args.report.resolve()}:
+        raise ValueError("核对清单输出路径不能覆盖研究项目或待检查报告")
+
+    result = check_report(args.report, run_path=args.project, timeout=args.timeout)
+    rendered = render_markdown(result)
+    if args.out:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(rendered, encoding="utf-8")
+        print(f"已导出引用核对清单：{args.out}")
+    else:
+        sys.stdout.write(rendered)
+        if rendered and not rendered.endswith("\n"):
+            sys.stdout.write("\n")
+    return 0
+
+
 def _reading_list(args: argparse.Namespace) -> int:
     if args.reading_list_action == "set":
         source = update_status(args.run, args.source_id, args.status)
@@ -2250,6 +2289,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _report_pdf_export(args)
         if args.command == "report-site":
             return _report_site(args)
+        if args.command == "citation-check":
+            return _citation_check(args)
         return 2
     except (
         OSError,
