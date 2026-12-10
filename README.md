@@ -408,7 +408,7 @@ deep-research 来源对照 examples/renewables-run.json \
 
 ## 整理来源证据矩阵
 
-`source-matrix` 用于人工整理同一研究项目中的来源观点、证据摘要和备注。它复用项目里已有的来源 ID 与链接；标注单独保存在项目同目录、以项目名命名的 `<项目名>.source-matrix.json` 文件中（例如 `城区降温试点.source-matrix.json`），不会改写原项目。导出时可重复指定 `--source` 筛选来源，并选择 Markdown 或 CSV。
+`source-matrix` 从已有研究项目生成来源对照表，按来源列出观点、证据摘录、备注和原始来源链接。研究者可用 `set` 补充或更新标注；标注单独保存在项目同目录、以项目名命名的 `<项目名>.source-matrix.json` 文件中（例如 `城区降温试点.source-matrix.json`），不会改写原项目。`export` 可按来源 ID 和观点筛选，并导出 Markdown 或 CSV；Markdown 中的来源标题链接回项目记录的原始网址。
 
 下面从仓库附带的本地资料创建项目，为两个来源添加标注，再分别导出 Markdown 和 CSV：
 
@@ -428,11 +428,14 @@ deep-research source-matrix set .source-matrix-demo/城区降温试点.json loca
 deep-research source-matrix export .source-matrix-demo/城区降温试点.json \
   --format markdown --out .source-matrix-demo/城区降温对照.md
 deep-research source-matrix export .source-matrix-demo/城区降温试点.json \
+  --format markdown --viewpoint "树荫改造" --source local-1 \
+  --out .source-matrix-demo/树荫来源对照.md
+deep-research source-matrix export .source-matrix-demo/城区降温试点.json \
   --format csv --source local-1 --source local-2 \
   --out .source-matrix-demo/城区降温对照.csv
 ```
 
-`set` 可按来源 ID 增补或更新任意标注字段；`export` 默认包含项目中的全部来源，省略 `--out` 时将表格打印到终端。该功能保留原有来源记录，适合持续补充研究者的判断和核对备注。完整离线示例见 [来源证据矩阵示例](examples/source_matrix/README.md)。
+已有项目可以直接运行 `export`，无需先调用 `set`；未填写的观点、证据和备注会留空。`--source` 可重复指定，命中任一来源即可；`--viewpoint` 接受一个文本片段，按不区分大小写的子串匹配。两类条件同时使用时，来源和观点都必须匹配。省略筛选参数时包含项目中的全部来源，省略 `--out` 时将表格打印到终端。完整离线示例见 [来源证据矩阵示例](examples/source_matrix/README.md)。
 
 ## 其他常用命令
 

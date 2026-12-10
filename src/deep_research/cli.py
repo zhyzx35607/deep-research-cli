@@ -333,6 +333,11 @@ def _parser() -> argparse.ArgumentParser:
         help="仅包含此来源 ID，可重复指定（默认包含全部来源）",
     )
     source_matrix_export.add_argument(
+        "--viewpoint",
+        metavar="TEXT",
+        help="仅包含观点中含有此文本的条目（不区分大小写）",
+    )
+    source_matrix_export.add_argument(
         "--format",
         choices=("markdown", "md", "csv"),
         default="markdown",
@@ -1496,7 +1501,13 @@ def _source_comparison(args: argparse.Namespace) -> int:
 
 
 def _source_matrix(args: argparse.Namespace) -> int:
-    from .source_matrix.core import edit_source, load_matrix, matrix_path, save_matrix
+    from .source_matrix.core import (
+        edit_source,
+        filter_matrix,
+        load_matrix,
+        matrix_path,
+        save_matrix,
+    )
     from .source_matrix.render import render_csv, render_markdown
 
     run = json.loads(args.run.read_text(encoding="utf-8"))
@@ -1516,6 +1527,8 @@ def _source_matrix(args: argparse.Namespace) -> int:
         return 0
 
     matrix = load_matrix(args.run, run, source_ids=args.source or None)
+    if args.viewpoint is not None:
+        matrix = filter_matrix(matrix, viewpoint=args.viewpoint)
     rendered = (
         render_csv(matrix)
         if args.format == "csv"

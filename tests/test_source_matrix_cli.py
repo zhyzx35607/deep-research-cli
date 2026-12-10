@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -35,6 +36,7 @@ def test_source_matrix_exports_saved_annotations_and_filters_sources(tmp_path):
     )
     project = tmp_path / "储能研究.json"
     markdown = tmp_path / "来源对照.md"
+    filtered_markdown = tmp_path / "支持试点.md"
     filtered_csv = tmp_path / "筛选来源.csv"
 
     _run_cli("import", source_dir, "--name", "储能研究", "--output", project)
@@ -68,6 +70,17 @@ def test_source_matrix_exports_saved_annotations_and_filters_sources(tmp_path):
         "source-matrix",
         "export",
         project,
+        "--viewpoint",
+        "支持",
+        "--format",
+        "markdown",
+        "--out",
+        filtered_markdown,
+    )
+    _run_cli(
+        "source-matrix",
+        "export",
+        project,
         "--format",
         "csv",
         "--source",
@@ -81,6 +94,20 @@ def test_source_matrix_exports_saved_annotations_and_filters_sources(tmp_path):
     assert "峰值负荷下降 12%" in rendered and "冬季利用率仅 41%" in rendered
     assert "需核验样本期" in rendered and "仅统计首年" in rendered
 
+    # The exported Markdown keeps each imported local source as a clickable link.
+    saved_project = json.loads(project.read_text(encoding="utf-8"))
+    for source in saved_project["sources"]:
+        source_url = urlsplit(source["url"])
+        assert source_url.scheme == "file"
+        assert Path(unquote(source_url.path)).is_file()
+        assert f"](<{source['url']}>)" in rendered
+
+    filtered = filtered_markdown.read_text(encoding="utf-8")
+    assert "支持试点" in filtered and "暂缓扩建" not in filtered
+    assert "峰值负荷下降 12%" in filtered and "冬季利用率仅 41%" not in filtered
+    assert f"](<{saved_project['sources'][0]['url']}>)" in filtered
+    assert f"](<{saved_project['sources'][1]['url']}>)" not in filtered
+
     with filtered_csv.open(encoding="utf-8", newline="") as saved_csv:
         rows = list(csv.DictReader(saved_csv))
     assert len(rows) == 1
@@ -91,5 +118,4 @@ def test_source_matrix_exports_saved_annotations_and_filters_sources(tmp_path):
 
     # Each command above ran in a fresh process; annotations persisted beside
     # the project while its original source records remained intact.
-    saved_project = json.loads(project.read_text(encoding="utf-8"))
     assert [source["id"] for source in saved_project["sources"]] == ["local-1", "local-2"]
