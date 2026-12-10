@@ -1,1 +1,0 @@
-A quiet valley keeps the spring water cool.

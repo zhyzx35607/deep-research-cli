@@ -10,6 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / ".offline-report-site-demo" / "browser-report.html"
+MISSING_OUTPUT = ROOT / ".offline-report-site-demo" / "missing-excerpt.html"
 
 
 def main() -> None:
@@ -36,6 +37,27 @@ def main() -> None:
             str(report),
             "--out",
             str(OUTPUT),
+        ],
+        cwd=ROOT,
+        env=env,
+        check=True,
+    )
+    run_without_excerpt = json.loads(run_path.read_text(encoding="utf-8"))
+    run_without_excerpt["sources"][1]["text"] = ""
+    missing_run = OUTPUT.parent / "missing-excerpt-run.json"
+    missing_run.parent.mkdir(parents=True, exist_ok=True)
+    missing_run.write_text(json.dumps(run_without_excerpt, ensure_ascii=False), encoding="utf-8")
+    subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "deep_research",
+            "report-site",
+            str(missing_run),
+            "--report",
+            str(report),
+            "--out",
+            str(MISSING_OUTPUT),
         ],
         cwd=ROOT,
         env=env,
@@ -99,12 +121,21 @@ def main() -> None:
         page.screenshot(path=str(OUTPUT.with_suffix(".png")), full_page=True)
 
         assert not page.locator("script[src], link[rel=stylesheet][href], img[src], iframe[src]").count()
+        page.goto(MISSING_OUTPUT.as_uri(), wait_until="load")
+        expect(page.locator("#source-2 .source-empty")).to_have_text(
+            "此来源未保存正文摘录。原文链接需要联网访问。"
+        )
+        page.locator('.citation[href="#source-2"]').first.click()
+        assert page.evaluate("location.hash") == "#source-2"
+        page.locator("#source-2 .backlink").first.click()
+        assert page.evaluate("location.hash").startswith("#cite-")
+        assert not page.locator("script[src], link[rel=stylesheet][href], img[src], iframe[src]").count()
         assert not remote_requests, remote_requests
         assert not errors, errors
         context.close()
         browser.close()
 
-    print("离线报告浏览器验证通过：真实 CLI、file:// 断网中文搜索、命中高亮、章节与来源往返、零外部请求。")
+    print("离线报告浏览器验证通过：真实 CLI、file:// 断网中文搜索、目录与来源往返、缺失摘录提示、零外部请求。")
 
 
 if __name__ == "__main__":

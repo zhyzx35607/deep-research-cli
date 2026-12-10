@@ -136,6 +136,25 @@ def test_real_research_run_exports_self_contained_site_with_source_quotes_and_re
         assert source["text"] in indexed["text"]
 
 
+def test_missing_source_excerpt_has_a_visible_notice_and_excerpt_is_not_searchable():
+    run = json.loads(PROJECT.read_text(encoding="utf-8"))
+    run["sources"][1]["text"] = ""
+    with TemporaryDirectory(prefix=".report-site-test-", dir=ROOT) as directory:
+        project = Path(directory) / "研究项目.json"
+        output = Path(directory) / "研究报告.html"
+        project.write_text(json.dumps(run, ensure_ascii=False), encoding="utf-8")
+        _run_cli("report-site", project, "--report", ROOT / "examples/offline_report_site/report.md", "--out", output)
+        _, document = _read_site(output)
+
+    visible_text = "".join(document.text)
+    assert "此来源未保存正文摘录。原文链接需要联网访问。" in visible_text
+    indexed_sources = {
+        item["id"]: item for item in json.loads(document.search_index_json) if item["kind"] == "source"
+    }
+    assert "473 gigawatts" not in indexed_sources["source-2"]["text"]
+    _assert_offline_and_linked(document)
+
+
 def test_chinese_report_section_filter_keeps_original_citation_number_and_escapes_html():
     report = """# 可再生能源研究
 
