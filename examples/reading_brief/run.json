@@ -1,0 +1,31 @@
+{
+  "run_id": "renewables-growth-and-2030-goal",
+  "topic": "可再生能源新增装机与 2030 年目标",
+  "question": "近期研究如何描述可再生能源增长和 2030 年三倍目标？",
+  "sources": [
+    {
+      "id": "iea-renewables-2024",
+      "title": "Renewables 2024",
+      "url": "https://www.iea.org/reports/renewables-2024",
+      "topics": ["新增装机", "2030目标"],
+      "summary": "2023 年全球可再生能源新增装机接近 510 吉瓦，比 2022 年高出近 50%，其中太阳能光伏约占增量的四分之三。按当前政策推算，到 2030 年装机规模约为 2022 年的 2.5 倍，电网接入和许可进度可能影响三倍目标的实现。",
+      "text": "Global renewable capacity additions reached almost 510 gigawatts in 2023, nearly 50% higher than in 2022. Solar photovoltaic power accounted for three-quarters of the increase. Under current policy settings, global renewable capacity is forecast to reach 2.5 times its 2022 level by 2030. Grid connection queues and permitting delays could slow deployment, so the pace needed to meet the tripling goal remains uncertain."
+    },
+    {
+      "id": "irena-statistics-2024",
+      "title": "Renewable Capacity Statistics 2024",
+      "url": "https://www.irena.org/Publications/2024/Mar/Renewable-capacity-statistics-2024",
+      "topics": ["新增装机"],
+      "summary": "IRENA 统计显示，2023 年全球可再生电力装机增加 473 吉瓦，同比增长 13.9%。太阳能占当年新增装机的 73%，年末全球可再生电力装机总量达到 3,870 吉瓦。",
+      "text": "Global renewable power capacity increased by 473 gigawatts in 2023, a 13.9% annual increase. Solar energy represented 73% of the capacity added during the year. At the end of 2023, total renewable power capacity stood at 3,870 gigawatts."
+    },
+    {
+      "id": "cop28-tripling-pledge",
+      "title": "COP28 Global Renewables and Energy Efficiency Pledge",
+      "url": "https://www.cop28.com/en/global-renewables-and-energy-efficiency-pledge",
+      "topics": ["2030目标"],
+      "summary": "COP28 全球承诺提出到 2030 年将全球可再生能源装机容量提高至三倍。实现目标需要加快部署并扩展电网基础设施，实际进展取决于各国政策、投资、许可和电网建设速度。",
+      "text": "Countries endorsed a goal to triple global renewable energy capacity by 2030. Reaching the goal requires accelerating renewable energy deployment and expanding grid infrastructure. The pledge is an ambition; its delivery depends on national policies, investment, permitting and the pace of grid construction."
+    }
+  ]
+}

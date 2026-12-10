@@ -269,6 +269,23 @@ def _parser() -> argparse.ArgumentParser:
         "--status", choices=STATUSES, required=True, help="新的阅读状态：待读、阅读中或已读"
     )
 
+    reading_brief = commands.add_parser(
+        "reading-brief",
+        help="按主题整理已保存研究项目的阅读简报",
+        description="从本地研究项目生成 Markdown 阅读简报，列出每个来源的标题、摘要和原始链接。",
+    )
+    reading_brief.add_argument("run", type=Path, help="已保存的研究项目 JSON 文件")
+    reading_brief.add_argument(
+        "--topic",
+        action="append",
+        default=[],
+        metavar="主题",
+        help="仅包含指定主题，可重复指定；主题名称不区分大小写",
+    )
+    reading_brief.add_argument(
+        "--out", type=Path, help="Markdown 输出路径（默认：<项目名>.reading-brief.md）"
+    )
+
     compare = commands.add_parser(
         "compare",
         help="比较已保存研究中的来源观点",
@@ -1823,6 +1840,19 @@ def _brief_export(args: argparse.Namespace) -> int:
     return 0
 
 
+def _reading_brief(args: argparse.Namespace) -> int:
+    from .reading_brief import compose_reading_brief, render_markdown
+
+    output = args.out or args.run.with_name(f"{args.run.stem}.reading-brief.md")
+    if output.resolve() == args.run.resolve():
+        raise ValueError("阅读简报输出路径不能覆盖研究项目文件")
+    brief = compose_reading_brief(args.run, args.topic)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(render_markdown(brief), encoding="utf-8")
+    print(f"已导出阅读简报：{output}")
+    return 0
+
+
 def _report_export(args: argparse.Namespace) -> int:
     from .report_export import (
         compose_report,
@@ -1992,6 +2022,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _claims(args)
         if args.command == "brief-export":
             return _brief_export(args)
+        if args.command == "reading-brief":
+            return _reading_brief(args)
         if args.command == "report-export":
             return _report_export(args)
         if args.command == "report-site":

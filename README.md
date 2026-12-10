@@ -10,6 +10,7 @@
 - 保存主题的问题、检索时间范围、来源和上次检查时间；手动执行更新时比较来源并突出新增来源。
 - 为研究项目订阅 RSS 和 Atom，按标题或摘要筛选新文章，并可抓取所选链接正文加入原有来源列表。
 - 为项目来源标记待读、阅读中或已读，重新打开项目后按状态筛选尚未处理的材料。
+- 将已有研究来源按主题整理成阅读简报，显示标题、摘要和原始链接，并可按主题筛选后导出 Markdown。
 - 对已保存研究进行全文搜索、引用核对和后续问答；还可将来源整理为逐项带链接与原文摘录的事件时间线，并导出文献、决策矩阵等成果。
 - 可按主题并排对照同一研究项目中的多个来源，快速查看一致结论、观点分歧及其来源标记。
 - 从已有研究项目生成可筛选的来源证据对照表，整理观点和证据摘录，并导出保留原始链接的 Markdown。
@@ -221,6 +222,22 @@ deep-research report-export runs/cooling-pilot.json \
 `local-1` 是导入后显示的来源 ID。状态单独写入项目旁的 `.reading.json` 文件，每次运行 CLI 时都会重新读取；导出的报告仍从原项目读取来源和引用。`list` 不带 `--status` 时显示全部来源，也可以按 `待读`、`阅读中` 或 `已读` 筛选。
 
 运行 `deep-research reading-list --help` 或 `deep-research reading-list list --help` 查看命令选项。[本地阅读清单示例](examples/reading_list/README.md)提供从来源导入到报告引用的完整流程，可直接执行 `bash examples/reading_list/run.sh` 验证。
+
+## 从研究项目生成主题分组阅读简报
+
+`reading-brief` 读取已有研究项目，为来源按主题分组并列出标题、摘要和原始链接。来源可在 `topics` 字段中列出一个或多个主题；没有该字段时，来源会归入项目的 `topic` 或 `question`。摘要优先使用来源的 `summary`，缺少时使用已保存的 `text`。重复指定 `--topic` 可按主题名称筛选，名称不区分大小写，多个主题取并集。导出的 Markdown 保留原始链接，方便分享给团队或继续逐篇阅读。
+
+仓库附带一个带主题标签的本地研究项目，可直接生成完整简报或只导出指定主题：
+
+```sh
+deep-research reading-brief examples/reading_brief/run.json \
+  --out examples/reading_brief/renewables-reading-brief.md
+deep-research reading-brief examples/reading_brief/run.json \
+  --topic 2030目标 \
+  --out examples/reading_brief/selected-reading-brief.md
+```
+
+不指定 `--out` 时，简报会写入研究项目旁边的 `<项目名>.reading-brief.md` 文件。多个主题可重复指定 `--topic`。可运行 `deep-research reading-brief --help` 查看参数说明。主题筛选和导出步骤见[阅读简报示例](examples/reading_brief/README.md)。
 
 ## 把研究资料整理成事件时间线
 
