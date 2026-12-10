@@ -166,6 +166,28 @@ def edit_source(
     return replace(matrix, sources=sources)
 
 
+def filter_matrix(
+    matrix: SourceMatrix, *, viewpoint: str | None = None
+) -> SourceMatrix:
+    """Return matrix rows whose viewpoint contains the requested text.
+
+    Matching is case-insensitive and treats the supplied value as a literal
+    substring, so callers can quickly narrow a table without requiring exact
+    wording from the researcher-authored annotations.
+    """
+    if viewpoint is None:
+        return matrix
+    if not isinstance(viewpoint, str):
+        raise TypeError("观点筛选条件必须是文本")
+    needle = viewpoint.strip().casefold()
+    if not needle:
+        raise ValueError("观点筛选条件不能为空")
+    return replace(
+        matrix,
+        sources=[source for source in matrix.sources if needle in source.viewpoint.casefold()],
+    )
+
+
 def save_matrix(run_path: str | Path, matrix: SourceMatrix) -> None:
     """Save only researcher-authored fields in a sidecar next to the run JSON."""
     destination = matrix_path(run_path)

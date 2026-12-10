@@ -25,7 +25,7 @@ def render_markdown(matrix: SourceMatrix) -> str:
     ]
     for source in matrix.sources:
         title = _markdown(source.title)
-        if source.url.lower().startswith(("https://", "http://")):
+        if source.url.lower().startswith(("https://", "http://", "file://")):
             url = quote(source.url, safe=":/?#[]@!$&'()*+,;=%")
             title = f"[{title}](<{url}>)"
         lines.append(
