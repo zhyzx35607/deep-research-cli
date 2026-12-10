@@ -273,31 +273,42 @@ deep-research reading-brief examples/reading_brief/run.json \
 
 `source-timeline` 为已有研究项目中的来源单独记录事件日期和简短说明，按日期升序显示来源标题、说明和引用链接。标注信息保存在项目旁的 `<项目名>.source-timeline.json` 文件中，不会改写研究来源或报告。
 
-仓库附带的西港市图书馆资料包含多个事件日期。先为四个来源添加事件日期和说明，再查看并导出 Markdown 时间线：
+可以用仓库附带的本地资料站完整试跑抓取、保存网页快照、标注日期和导出。先在一个终端启动资料站：
 
 ```sh
-mkdir -p runs
-cp examples/event_timeline/saved-run.json runs/library-renovation.json
-deep-research source-timeline set runs/library-renovation.json council-archive \
-  --date 2024-01-15 --note "市议会批准中央图书馆翻修计划及预算"
-deep-research source-timeline set runs/library-renovation.json construction-diary \
+DEMO_DIR="${TMPDIR:-/tmp}/deep-research-timeline-demo"
+mkdir -p "$DEMO_DIR/site"
+cp -R examples/event_timeline/site/. "$DEMO_DIR/site/"
+python examples/event_timeline/site.py --dir "$DEMO_DIR/site"
+```
+
+在第二个终端抓取四篇本地文章。`--snapshot` 会将正文保存到项目旁的快照目录；来源 ID 按 `--source` 的顺序生成：
+
+```sh
+DEMO_DIR="${TMPDIR:-/tmp}/deep-research-timeline-demo"
+deep-research research "西港市中央图书馆翻修经过" \
+  --source http://127.0.0.1:8767/articles/council-decision.html \
+  --source http://127.0.0.1:8767/articles/april-work.html \
+  --source http://127.0.0.1:8767/articles/opening-agenda.html \
+  --source http://127.0.0.1:8767/articles/opening-newsletter.html \
+  --snapshot \
+  --out "$DEMO_DIR/研究简报.md" \
+  --bundle "$DEMO_DIR/研究项目.json"
+
+deep-research source-timeline set "$DEMO_DIR/研究项目.json" source-1 \
+  --date 2024-01-15 --note "市议会批准中央图书馆翻修计划"
+deep-research source-timeline set "$DEMO_DIR/研究项目.json" source-2 \
   --date 2024-06-03 --note "设计团队发布无障碍入口方案"
-deep-research source-timeline set runs/library-renovation.json operations-note \
-  --date 2024-07-11 --note "中央图书馆重新向公众开放"
-deep-research source-timeline set runs/library-renovation.json community-newsletter \
+deep-research source-timeline set "$DEMO_DIR/研究项目.json" source-3 \
+  --date 2024-07-11 --note "议程记载中央图书馆重新开放"
+deep-research source-timeline set "$DEMO_DIR/研究项目.json" source-4 \
   --date 2024-07-18 --note "社区通讯记录翻修后的开放日"
-deep-research source-timeline show runs/library-renovation.json \
-  --out runs/library-renovation-timeline.md
+deep-research source-timeline show "$DEMO_DIR/研究项目.json" \
+  --out "$DEMO_DIR/事件时间线.md"
+deep-research source-timeline open "$DEMO_DIR/研究项目.json" source-2 --snapshot
 ```
 
-`show` 按事件日期排列条目，Markdown 引用链接指向各来源。再次运行 `set` 可以编辑日期或说明。使用 `open` 在浏览器中打开原来源链接；来源已有本地网页快照时，可使用 `--snapshot` 在终端查看保存的快照：
-
-```sh
-deep-research source-timeline open runs/library-renovation.json construction-diary
-deep-research source-timeline open runs/library-renovation.json construction-diary --snapshot
-```
-
-可通过 `deep-research source-timeline --help` 查看命令选项。需要在研究时保存快照，可对抓取命令使用 `--snapshot`；已有来源的网页快照也可由 `deep-research snapshot add` 抓取并保存。手动标注事件时间线与按来源正文提取候选时间线是两种独立用法，后者见下文。
+`show` 按事件日期排列条目并导出带来源链接的 Markdown；再次运行 `set` 可以修改日期或说明。`source-timeline open` 默认在浏览器中打开原链接，带 `--snapshot` 时则在终端查看已保存的网页快照。`deep-research snapshot add URL --run 项目.json` 会把网页作为新来源加入项目并保存快照。可运行 `deep-research source-timeline --help` 查看选项。手动标注来源时间线与按来源正文提取候选时间线是两种独立用法，后者见下文；完整提取示例见[事件时间线示例](examples/event_timeline/README.md)。
 
 ## 从来源正文提取事件候选时间线
 

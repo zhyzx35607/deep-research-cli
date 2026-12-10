@@ -94,7 +94,7 @@ def test_source_timeline_edits_sorts_exports_and_opens_saved_snapshot(tmp_path):
     opened_snapshot = _run_cli(
         "source-timeline", "open", project, "local-2", "--snapshot"
     ).stdout
-    assert opened_snapshot.startswith("# 政策发布\n")
+    assert opened_snapshot.startswith("# 02_政策发布.html — 政策发布\n")
     assert "原始链接：<file://" in opened_snapshot
     assert "政策发布" in opened_snapshot
     assert "新政策正式发布并开始实施。" in opened_snapshot
