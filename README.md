@@ -175,30 +175,29 @@ deep-research feed entries --run runs/储能研究.json --subscription feed-3
 
 ## 从研究项目导出参考文献
 
-`bibliography preview` 按来源列出题名、作者、发布日期、访问日期、链接和标识符，并提示缺少的作者、日期等字段。确认资料后，可导出 Markdown、BibTeX 或 RIS。用 `--overrides` 通过 JSON 按来源编号补充核实过的字段，预览和导出会使用补充内容。
+`bibliography preview` 按来源列出题名、作者、发布日期、访问日期、链接和标识符，并标明缺少的字段。`bibliography export` 可将项目整理成 Markdown、BibTeX 或 RIS。使用 `--overrides` 可以从 JSON 文件补充已核实的元数据，覆盖值只用于预览和导出，不会改写研究项目。
 
-仓库附带一个原创的社区储能研究项目示例。先查看来源元数据，再导出 Markdown 清单：
+仓库附带一个社区降温研究项目示例。先查看来源信息，再分别导出 Markdown 和 BibTeX：
 
 ```sh
 deep-research bibliography preview examples/bibliography_export/run.json
 deep-research bibliography export examples/bibliography_export/run.json \
-  --format markdown --out /tmp/社区储能参考文献.md
+  --format markdown --out /tmp/社区降温参考文献.md
+deep-research bibliography export examples/bibliography_export/run.json \
+  --format bibtex --out /tmp/社区降温参考文献.bib
 ```
 
-示例中的 `epa-heat-islands` 缺少作者和发布日期。可用随示例提供的覆盖文件预览补充后的字段，再导出其他格式：
+缺少的作者或日期会在清单中明确标示。示例中的 `epa-heat-islands` 缺少这两项信息。核对原始来源后，可用随示例提供的覆盖文件补充字段；字段名包括 `title`、`authors`、`publication_date`、`access_date`、`url` 和 `identifiers`。
 
 ```sh
 deep-research bibliography preview examples/bibliography_export/run.json \
   --overrides examples/bibliography_export/overrides.json
 deep-research bibliography export examples/bibliography_export/run.json \
   --format bibtex --overrides examples/bibliography_export/overrides.json \
-  --out /tmp/社区储能参考文献.bib
-deep-research bibliography export examples/bibliography_export/run.json \
-  --format ris --overrides examples/bibliography_export/overrides.json \
-  --out /tmp/社区储能参考文献.ris
+  --out /tmp/社区降温参考文献.bib
 ```
 
-文件导出会同时生成来源编号与引文键对照表。命令不会改写研究项目 JSON。完整示例见[参考文献导出示例](examples/bibliography_export/README.md)。
+文件导出会同时生成带来源链接的 `.sources.md` 对照表，记录引文键与研究项目来源编号。也可将 `--format` 设为 `ris`。完整示例见[参考文献导出示例](examples/bibliography_export/README.md)。
 
 ## 按研究项目整理来源待读清单
 
@@ -315,37 +314,6 @@ deep-research outline export runs/library-outline.json \
 
 导出的要点带有方括号引用标记，文末来源清单将标记对应到来源标题、链接和来源 ID。可运行 `deep-research outline --help` 查看全部选项。
 完整离线示例见[报告大纲示例](examples/report_outline/README.md)。
-
-## 预览并导出参考文献
-
-研究项目保存的网页和文档来源可以整理成参考文献清单。先预览来源已有的题录字段，检查作者、发布日期等缺失信息；需要补充时，将核实后的值写入按来源 ID 索引的 JSON 文件，再导出 Markdown、BibTeX 或 RIS。补充值只用于本次预览和导出，不会改写原研究项目。
-
-```sh
-# 查看示例项目的来源信息和待核对字段
-deep-research bibliography preview examples/bibliography_export/run.json
-
-# 输出适合报告正文的 Markdown 清单
-deep-research bibliography export examples/bibliography_export/run.json \
-  --format markdown --out runs/references.md
-
-# 也可生成供文献管理软件导入的 BibTeX 或 RIS
-deep-research bibliography export examples/bibliography_export/run.json \
-  --format bibtex --out runs/references.bib
-deep-research bibliography export examples/bibliography_export/run.json \
-  --format ris --out runs/references.ris
-```
-
-如果预览发现来源没有作者或日期，可在 JSON 中按来源 ID 补充核实过的字段，然后用 `--overrides` 同时预览和导出。字段名支持 `title`、`authors`、`publication_date`、`access_date`、`url` 和 `identifiers`。下面复用示例项目配套的覆盖文件；实际使用时应先核对来源，再编辑自己的覆盖文件。写入文件时，命令还会生成同名 `.sources.md` 对照表，记录引文键、研究来源 ID 及链接，便于从文献条目返回原始出处。
-
-```sh
-deep-research bibliography preview examples/bibliography_export/run.json \
-  --overrides examples/bibliography_export/overrides.json
-deep-research bibliography export examples/bibliography_export/run.json \
-  --format markdown --overrides examples/bibliography_export/overrides.json \
-  --out runs/references.md
-```
-
-缺失信息会使用明确的占位值或省略日期，不会从网页内容推测作者或发布日期。请根据原始来源核对后再把清单用于正式报告。更完整的示例见 [参考文献导出示例](examples/bibliography_export/README.md)。
 
 ## 导出完整研究报告
 

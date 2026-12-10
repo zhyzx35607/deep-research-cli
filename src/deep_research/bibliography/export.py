@@ -275,7 +275,10 @@ def _bibtex(sources: list[Source]) -> str:
             fields["url"] = source.url
         fields.update(_bibtex_identifier_fields(source.identifiers))
         lines = [f"@misc{{{source.citation_key},"]
-        lines.extend(f"  {name} = {{{_bibtex_escape(value)}}}," for name, value in sorted(fields.items()))
+        lines.extend(
+            f"  {name} = {{{value if name == 'url' else _bibtex_escape(value)}}},"
+            for name, value in sorted(fields.items())
+        )
         if len(lines) > 1:
             lines[-1] = lines[-1].removesuffix(",")
         lines.append("}")
