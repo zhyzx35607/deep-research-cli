@@ -444,6 +444,23 @@ def _parser() -> argparse.ArgumentParser:
     )
     reading_list_next.add_argument("--run", type=Path, required=True, help="已保存的研究项目 JSON 文件")
 
+    source_bundle = commands.add_parser(
+        "source-bundle",
+        help="将研究项目来源打包为可离线阅读的资料包",
+        description="按阅读清单顺序导出来源目录、引用信息和可离线阅读的来源正文。",
+    )
+    source_bundle.add_argument("run", type=Path, help="已保存的研究项目 JSON 文件")
+    source_bundle.add_argument(
+        "--source",
+        action="append",
+        default=[],
+        metavar="来源ID",
+        help="指定要打包的来源 ID，可重复指定；省略时使用已选来源",
+    )
+    source_bundle.add_argument(
+        "--out", type=Path, required=True, help="资料包 ZIP 输出路径"
+    )
+
     reading_brief = commands.add_parser(
         "reading-brief",
         help="按主题整理已保存研究项目的阅读简报",
@@ -2990,6 +3007,14 @@ def _reading_list(args: argparse.Namespace) -> int:
     return 0
 
 
+def _source_bundle(args: argparse.Namespace) -> int:
+    from .source_bundle import export_source_bundle
+
+    output = export_source_bundle(args.run, args.out, source_ids=args.source or None)
+    print(f"已生成离线来源资料包：{output}")
+    return 0
+
+
 def _source_timeline(args: argparse.Namespace) -> int:
     from .source_timeline import edit_source, load_timeline, render_markdown
 
@@ -3096,6 +3121,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _snapshot(args)
         if args.command == "reading-list":
             return _reading_list(args)
+        if args.command == "source-bundle":
+            return _source_bundle(args)
         if args.command in {"source-timeline", "来源时间线"}:
             return _source_timeline(args)
         if args.command == "compare":

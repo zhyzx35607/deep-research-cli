@@ -9,6 +9,7 @@
 - 生成带来源链接和引用的 Markdown/HTML 研究简报。
 - 将研究项目和报告正文导出为适合打印、分享的中文 PDF，保留章节目录、页码和可点击来源链接。
 - 将现有研究报告和已保存来源打包为单文件离线阅读网页，支持中文搜索、章节导航和引用回跳。
+- 将研究项目中选定的来源及其标题、网址、备注和引用信息打包为 ZIP，可在其他设备离线查看来源目录和引用清单。
 - 保存主题的问题、检索时间范围、来源和上次检查时间；手动执行更新时比较来源并突出新增来源。
 - 为研究项目订阅 RSS 和 Atom，按标题或摘要筛选新文章，并可抓取所选链接正文加入原有来源列表。
 - 将项目来源加入待读清单，标记未读、阅读中或已读，记录阅读备注并查看下一篇来源。
@@ -97,6 +98,27 @@ deep-research snapshot export source-1 --run runs/热泵研究.json \
 ```
 
 `source-1` 是研究项目中显示的来源 ID。也可以用 `deep-research snapshot add https://example.org/another-report.html --run runs/热泵研究.json` 将新网页加入已有项目并保存快照。运行 `deep-research snapshot --help` 查看命令选项。
+
+## 生成离线来源资料包
+
+`source-bundle` 会将研究项目的来源整理为 ZIP，其中包含简体中文来源目录 `来源目录.html`、可导入文献管理器的 `引用信息.ris`，以及 `sources/` 下可离线阅读的来源正文。默认使用阅读清单中已选的来源；如果尚未选择来源，则打包项目中的全部来源。可重复指定 `--source`，仅打包一个或多个指定来源。
+
+```sh
+# 默认打包可再生能源项目中已选的来源，未选择时打包全部来源
+deep-research source-bundle examples/renewables-run.json \
+  --out 可再生能源资料包.zip
+
+# 也可明确指定来源 ID
+deep-research source-bundle examples/renewables-run.json \
+  --source iea-renewables-2024 \
+  --source irena-statistics-2024 \
+  --out 可再生能源资料包.zip
+
+# 解压后用浏览器打开目录，双击相应来源即可查看离线正文
+unzip 可再生能源资料包.zip -d 可再生能源资料包
+```
+
+将解压后的整个目录复制到另一台设备即可阅读。`引用信息.ris` 可导入 Zotero、JabRef 等文献管理器。运行 `deep-research source-bundle --help` 查看命令选项。
 
 ## 持续追踪研究主题
 
