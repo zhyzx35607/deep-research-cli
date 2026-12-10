@@ -37,6 +37,7 @@ def test_source_matrix_exports_saved_annotations_and_filters_sources(tmp_path):
     project = tmp_path / "储能研究.json"
     markdown = tmp_path / "来源对照.md"
     filtered_markdown = tmp_path / "支持试点.md"
+    source_markdown = tmp_path / "第二条来源.md"
     filtered_csv = tmp_path / "筛选来源.csv"
 
     _run_cli("import", source_dir, "--name", "储能研究", "--output", project)
@@ -81,6 +82,17 @@ def test_source_matrix_exports_saved_annotations_and_filters_sources(tmp_path):
         "source-matrix",
         "export",
         project,
+        "--source",
+        "local-2",
+        "--format",
+        "markdown",
+        "--out",
+        source_markdown,
+    )
+    _run_cli(
+        "source-matrix",
+        "export",
+        project,
         "--format",
         "csv",
         "--source",
@@ -107,6 +119,11 @@ def test_source_matrix_exports_saved_annotations_and_filters_sources(tmp_path):
     assert "峰值负荷下降 12%" in filtered and "冬季利用率仅 41%" not in filtered
     assert f"](<{saved_project['sources'][0]['url']}>)" in filtered
     assert f"](<{saved_project['sources'][1]['url']}>)" not in filtered
+
+    source_filtered = source_markdown.read_text(encoding="utf-8")
+    assert "暂缓扩建" in source_filtered and "支持试点" not in source_filtered
+    assert f"](<{saved_project['sources'][1]['url']}>)" in source_filtered
+    assert f"](<{saved_project['sources'][0]['url']}>)" not in source_filtered
 
     with filtered_csv.open(encoding="utf-8", newline="") as saved_csv:
         rows = list(csv.DictReader(saved_csv))

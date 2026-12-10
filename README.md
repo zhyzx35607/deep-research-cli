@@ -12,6 +12,7 @@
 - 为项目来源标记待读、阅读中或已读，重新打开项目后按状态筛选尚未处理的材料。
 - 对已保存研究进行全文搜索、引用核对和后续问答；还可将来源整理为逐项带链接与原文摘录的事件时间线，并导出文献、决策矩阵等成果。
 - 可按主题并排对照同一研究项目中的多个来源，快速查看一致结论、观点分歧及其来源标记。
+- 从已有研究项目生成可筛选的来源证据对照表，整理观点和证据摘录，并导出保留原始链接的 Markdown。
 - 把研究主题拆成可编辑的问题树，关联已有来源中的证据并追踪待查、进行中和已回答状态，导出附带摘要、原文摘录及来源定位的 Markdown 提纲。
 - 根据已收集来源生成分层报告大纲，逐项保留支持出处；可编辑要点并导出带来源链接的 Markdown。
 - 所有资料和简报保存在本地；主题更新由用户手动触发，不会建立后台定时任务。
@@ -410,6 +411,13 @@ deep-research 来源对照 examples/renewables-run.json \
 
 `source-matrix` 从已有研究项目生成来源对照表，按来源列出观点、证据摘录、备注和原始来源链接。研究者可用 `set` 补充或更新标注；标注单独保存在项目同目录、以项目名命名的 `<项目名>.source-matrix.json` 文件中（例如 `城区降温试点.source-matrix.json`），不会改写原项目。`export` 可按来源 ID 和观点筛选，并导出 Markdown 或 CSV；Markdown 中的来源标题链接回项目记录的原始网址。
 
+已有研究项目可以直接生成对照表，不必先填写观点或证据；下面使用仓库附带的研究项目导出 Markdown：
+
+```sh
+deep-research source-matrix export examples/renewables-run.json \
+  --out .source-matrix-demo/可再生能源来源对照.md
+```
+
 下面从仓库附带的本地资料创建项目，为两个来源添加标注，再分别导出 Markdown 和 CSV：
 
 ```sh
@@ -479,4 +487,5 @@ ruff check .
 python -m pytest -q
 python scripts/smoke_feed_inbox.py
 python scripts/smoke_topic_updates.py
+python scripts/smoke-source-matrix.py
 ```
