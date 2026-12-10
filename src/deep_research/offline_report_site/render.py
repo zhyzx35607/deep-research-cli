@@ -79,6 +79,7 @@ th { background: #f1f6f3; }
 .source-excerpt { white-space: pre-wrap; margin: 0; font-size: .93rem; }
 .backlinks { margin: 1rem 0 0; padding-top: .6rem; border-top: 1px solid var(--line); }
 .backlink { display: inline-block; margin-right: .7rem; }
+.citation-return { display: inline-block; margin-top: .9rem; font-size: .88rem; font-weight: 650; }
 mark { background: #ffe6a4; color: #382b09; border-radius: .1rem; }
 footer { max-width: 1220px; margin: 1.5rem auto 2rem; padding: 0 1.25rem;
   text-align: right; color: #657a74; font-size: .8rem; }
@@ -109,7 +110,7 @@ _SCRIPT = r"""
   const results = document.getElementById('search-results');
   const status = document.getElementById('search-status');
   const content = document.getElementById('report-content');
-  const instruction = '搜索正文与已保存来源，支持连续中文短语。按 / 开始搜索。';
+  const instruction = '搜索正文与已保存来源，支持连续中文短语。按 / 开始搜索，按 Enter 跳转首项。';
 
   function clearHighlights() {
     content.querySelectorAll('mark.search-hit').forEach(mark => {
@@ -205,6 +206,9 @@ _SCRIPT = r"""
   }
 
   input.addEventListener('input', search);
+  input.addEventListener('keydown', event => {
+    if (event.key === 'Enter' && !event.isComposing) results.querySelector('a')?.click();
+  });
   document.getElementById('search-clear').addEventListener('click', () => {
     input.value = '';
     search();
@@ -219,6 +223,16 @@ _SCRIPT = r"""
     } else if (event.key === 'Escape' && document.activeElement === input) {
       input.value = '';
       search();
+    }
+  });
+  content.addEventListener('click', event => {
+    const citation = event.target.closest('a.citation');
+    if (!citation) return;
+    const source = document.getElementById(citation.hash.slice(1));
+    const returnLink = source?.querySelector('.citation-return');
+    if (returnLink) {
+      returnLink.href = '#' + citation.id;
+      returnLink.hidden = false;
     }
   });
   function updateNavigation() {
@@ -252,11 +266,14 @@ def _source_html(source: dict[str, Any]) -> str:
     else:
         url_html = '<p class="source-url">未保存原文链接。</p>'
     text = source["text"]
+    empty_note = "此来源未保存正文摘录。"
+    if url.lower().startswith(("http://", "https://")):
+        empty_note += "原文链接需要联网访问。"
     excerpt = (
         '<p class="excerpt-label">已保存的本地摘录 · 可离线阅读</p>'
         f'<blockquote class="source-excerpt">{escape(text)}</blockquote>'
         if text
-        else '<p class="source-empty">此来源未保存正文摘录；原文链接需要联网访问。</p>'
+        else f'<p class="source-empty">{empty_note}</p>'
     )
     backlinks = " ".join(
         f'<a class="backlink" href="#{escape(item["id"], quote=True)}">'
@@ -267,7 +284,9 @@ def _source_html(source: dict[str, Any]) -> str:
     return (
         f'<article class="source-card" id="{anchor}" tabindex="-1">'
         f'<h3><span class="source-number">[{number}]</span> {title}</h3>'
-        f'{metadata_html}{url_html}{excerpt}<p class="backlinks">{backlink_html}</p></article>'
+        f'{metadata_html}{url_html}{excerpt}'
+        '<a class="citation-return" hidden>↩ 返回刚才的引用</a>'
+        f'<p class="backlinks">{backlink_html}</p></article>'
     )
 
 

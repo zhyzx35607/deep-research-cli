@@ -8,12 +8,12 @@ from html import escape, unescape
 from pathlib import Path
 from typing import Any
 
+from ..brief_export.core import _anchor
 from ..report_export import compose_report
 from ..report_export.core import _source_records
 from ..saved_runs import load_saved_run
 
 _SOURCE_TEXT_KEYS = ("text", "excerpt", "quote", "content", "body", "snippet", "summary")
-_SOURCE_SLUG = re.compile(r"[^a-z0-9]+")
 _SOURCE_SECTION_NAMES = {"参考文献", "来源", "来源与本地摘录", "references", "sources"}
 
 
@@ -32,11 +32,6 @@ def _source_text(record: dict[str, Any]) -> str:
             if text:
                 return text
     return ""
-
-
-def _slug_source(source_id: str, number: int) -> str:
-    slug = _SOURCE_SLUG.sub("-", source_id.lower()).strip("-")
-    return f"source-{slug or number}"
 
 
 def _source_rows(
@@ -67,7 +62,7 @@ def _source_rows(
                 "url": str(record.get("url") or record.get("link") or ""),
                 # Keep the loader-validated canonical text; use saved aliases only
                 # when the canonical field is empty.
-                "text": record["text"] or _source_text(original),
+                "text": record["text"].strip() or _source_text(original),
                 "authors": str(authors).strip(),
                 "date": date,
                 "backlinks": [],
@@ -98,10 +93,12 @@ def _markdown_html(
     citation_counts: dict[int, int],
     backlinks: bool = True,
     section_title: str = "",
+    internal_anchors: set[str] | None = None,
+    anchor_targets: dict[str, str] | None = None,
 ) -> str:
     """Render the small Markdown subset used by reports, escaping all raw HTML."""
 
-    def cite(number: int) -> str:
+    def cite(number: int, label: str | None = None) -> str:
         source = sources_by_number.get(number)
         if not source:
             return f"<span class=\"missing-citation\">[{number}]</span>"
@@ -111,7 +108,7 @@ def _markdown_html(
             source["backlinks"].append({"id": citation_id, "title": section_title or "报告正文"})
         return (
             f'<a class="citation" id="{citation_id}" href="#{source["anchor"]}" '
-            f'aria-label="跳转到来源 {number}">[{number}]</a>'
+            f'aria-label="跳转到来源 {number}">{escape(label) if label else f"[{number}]"}</a>'
         )
 
     def inline(value: str) -> str:
@@ -140,16 +137,19 @@ def _markdown_html(
                 matched_number = source_aliases.get(fragment) if fragment else None
                 if not matched_number and fragment.startswith("source-"):
                     matched_number = source_aliases.get(fragment.removeprefix("source-"))
-                if label.isdigit() and matched_number:
-                    pieces.append(cite(int(label)))
+                if matched_number:
+                    pieces.append(cite(matched_number, None if label.isdigit() else label))
                 elif url.startswith(("https://", "http://")):
                     pieces.append(
                         f'<a href="{escape(url, quote=True)}" rel="noopener noreferrer">'
                         f"{literal(label)}</a>"
                     )
                 elif fragment:
-                    # Preserve local report links when present; unknown fragments are plain text.
-                    pieces.append(f'<a href="#{escape(fragment, quote=True)}">{literal(label)}</a>')
+                    destination = (anchor_targets or {}).get(fragment, fragment)
+                    if destination in (internal_anchors or set()):
+                        pieces.append(f'<a href="#{escape(destination, quote=True)}">{literal(label)}</a>')
+                    else:
+                        pieces.append(literal(label))
                 else:
                     pieces.append(literal(label))
             at = match.end()
@@ -221,6 +221,25 @@ def _section_id(title: str, number: int, explicit_id: str | None = None) -> str:
     return f"section-{base or number}"
 
 
+def _heading_anchor(title: str) -> str:
+    """Return a stable, Unicode-aware fragment for a Markdown heading."""
+    text = re.sub(r"`([^`]+)`", r"\1", title)
+    text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)
+    text = re.sub(r"[^\w\- ]", "", text.lower(), flags=re.UNICODE)
+    return re.sub(r"[\s-]+", "-", text).strip("-")
+
+
+def _remove_broken_fragment_links(sections: list[dict[str, Any]], page_ids: set[str]) -> None:
+    link = re.compile(r'<a href="#([^"<>]+)">(.*?)</a>', re.DOTALL)
+    for section in sections:
+        section["html"] = link.sub(
+            lambda match: match.group(0)
+            if unescape(match.group(1)) in page_ids
+            else match.group(2),
+            section["html"],
+        )
+
+
 def _custom_sections(
     markdown: str,
     *,
@@ -238,40 +257,29 @@ def _custom_sections(
         heading_lines = heading_lines[1:]
     chapter_level = min((len(heading.group(1)) for heading in heading_lines), default=2)
     chapters = [heading for heading in heading_lines if len(heading.group(1)) == chapter_level]
-    sections: list[dict[str, Any]] = []
+    chunks: list[tuple[str, str, str | None]] = []
     used_ids = {"references", "report-content", "sources-heading", "toc", "search-input", "search-index"}
     used_ids.update(source["anchor"] for source in sources_by_number.values())
 
-    def append_section(heading_title: str, body: str, explicit_id: str | None = None) -> None:
-        section_id = _section_id(heading_title, len(sections) + 1, explicit_id)
+    def add_chunk(heading_title: str, body: str, explicit_id: str | None = None) -> None:
+        chunks.append((heading_title, body, explicit_id))
+
+    def allocate_section_id(heading_title: str, number: int, explicit_id: str | None = None) -> str:
+        section_id = _section_id(heading_title, number, explicit_id)
         base_id = section_id
         suffix = 2
         while section_id in used_ids:
             section_id = f"{base_id}-{suffix}"
             suffix += 1
         used_ids.add(section_id)
-        sections.append(
-            {
-                "id": section_id,
-                "title": heading_title,
-                "level": 2,
-                "html": _markdown_html(
-                    body,
-                    sources_by_number=sources_by_number,
-                    source_aliases=source_aliases,
-                    citation_counts=citation_counts,
-                    section_title=heading_title,
-                ),
-                "text": _plain_text(body),
-            }
-        )
+        return section_id
 
     if not chapters:
-        append_section("报告正文", markdown[body_start:].strip())
+        add_chunk("报告正文", markdown[body_start:].strip())
     else:
         intro = markdown[body_start : chapters[0].start()].strip()
         if _plain_text(intro):
-            append_section("报告正文", intro)
+            add_chunk("报告正文", intro)
         for index, heading in enumerate(chapters):
             heading_title = heading.group(2).strip().rstrip("# ")
             if heading_title.casefold() in _SOURCE_SECTION_NAMES | {"目录", "contents", "table of contents"}:
@@ -284,7 +292,40 @@ def _custom_sections(
                 before_heading,
                 flags=re.IGNORECASE,
             )
-            append_section(heading_title, body, anchor.group(1) if anchor else None)
+            add_chunk(heading_title, body, anchor.group(1) if anchor else None)
+
+    allocated = [
+        allocate_section_id(heading_title, index + 1, explicit_id)
+        for index, (heading_title, _, explicit_id) in enumerate(chunks)
+    ]
+    anchor_targets: dict[str, str] = {}
+    for (heading_title, _, explicit_id), section_id in zip(chunks, allocated, strict=True):
+        slug = _heading_anchor(heading_title)
+        if slug:
+            anchor_targets.setdefault(slug, section_id)
+        if explicit_id and re.fullmatch(r"[A-Za-z][A-Za-z0-9_.:-]*", explicit_id):
+            anchor_targets[explicit_id] = section_id
+    internal_anchors = used_ids
+
+    sections: list[dict[str, Any]] = []
+    for (heading_title, body, _), section_id in zip(chunks, allocated, strict=True):
+        sections.append(
+            {
+                "id": section_id,
+                "title": heading_title,
+                "level": 2,
+                "html": _markdown_html(
+                    body,
+                    sources_by_number=sources_by_number,
+                    source_aliases=source_aliases,
+                    citation_counts=citation_counts,
+                    section_title=heading_title,
+                    internal_anchors=internal_anchors,
+                    anchor_targets=anchor_targets,
+                ),
+                "text": _plain_text(body),
+            }
+        )
     return report_title, sections
 
 
@@ -321,7 +362,26 @@ def build_report_site(
 ) -> dict[str, Any]:
     """Build serializable reading-page data from a saved run and optional Markdown report."""
     run_path = Path(run_path)
-    run = load_saved_run(run_path)
+    try:
+        run = load_saved_run(run_path)
+    except FileNotFoundError:
+        raise ValueError(f"找不到研究项目文件：{run_path}") from None
+    except json.JSONDecodeError as error:
+        raise ValueError(f"研究项目 JSON 格式无效：第 {error.lineno} 行，第 {error.colno} 列") from None
+    except (TypeError, ValueError) as error:
+        message = str(error)
+        message = message.replace(
+            "saved run must be a JSON object containing a sources list",
+            "研究项目必须是包含 sources 列表的 JSON 对象",
+        ).replace("source IDs must be unique within a saved run", "研究项目中的来源 ID 必须唯一")
+        message = re.sub(r"source (\d+) must be a JSON object", r"第 \1 条来源必须是 JSON 对象", message)
+        message = re.sub(
+            r"source (\d+) must contain string fields: (.*)",
+            r"第 \1 条来源的以下字段必须是字符串：\2",
+            message,
+        )
+        message = re.sub(r"source (\d+) text must be a string when present", r"第 \1 条来源的 text 摘录必须是字符串", message)
+        raise ValueError(message) from None
     raw_run = json.loads(run_path.read_text(encoding="utf-8"))
     if report_path is not None and Path(report_path).resolve() == run_path.resolve():
         raise ValueError("报告 Markdown 不能与研究项目 JSON 是同一个文件")
@@ -332,18 +392,25 @@ def build_report_site(
     sources_by_number = {source["number"]: source for source in sources}
     sources_by_id = {source["id"]: source for source in sources}
     aliases: dict[str, int] = {}
+    used_source_anchors: set[str] = set()
     for source in sources:
         number = source["number"]
         aliases[source["id"]] = number
         aliases[f"source-{source['id']}"] = number
         aliases[f"source-{number}"] = number
-        aliases[_slug_source(source["id"], number)] = number
+    # Actual exported report anchors take precedence over shorthand aliases.
+    for source in sources:
+        number = source["number"]
+        aliases[_anchor(source["id"], number, used_source_anchors)] = number
 
     citation_counts: dict[int, int] = {}
     warnings: list[str] = []
     if report_path is not None:
         report_file = Path(report_path)
-        markdown = report_file.read_text(encoding="utf-8")
+        try:
+            markdown = report_file.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            raise ValueError(f"找不到报告 Markdown 文件：{report_file}") from None
         heading = re.search(r"(?m)^\s{0,3}#{1,1}\s+(.+?)\s*#*\s*$", markdown)
         report_title, report_sections = _custom_sections(
             markdown,
@@ -405,7 +472,7 @@ def build_report_site(
                 source = sources_by_id.get(evidence.source_id)
                 if source:
                     evidence_link = _markdown_html(
-                        f"[{source['number']}](#source-{source['number']})",
+                        f"[{source['number']}]",
                         sources_by_number=sources_by_number,
                         source_aliases=aliases,
                         citation_counts=citation_counts,
@@ -428,9 +495,29 @@ def build_report_site(
         )
         for source in sources:
             if not source["text"]:
-                warnings.append(f"来源 [{source['number']}] {source['title']} 未保存本地摘录；离线页面将保留原始链接。")
+                note = f"来源 [{source['number']}] {source['title']} 未保存本地摘录。"
+                if source["url"]:
+                    note += "离线页面将保留原始链接。"
+                warnings.append(note)
 
     report_sections = _filter_sections(report_sections, sections)
+    available_ids = {
+        "references",
+        "report-content",
+        "sources-heading",
+        "toc",
+        "search-input",
+        "search-results",
+        "search-index",
+        *(source["anchor"] for source in sources),
+        *(section["id"] for section in report_sections),
+    }
+    for section in report_sections:
+        available_ids.update(
+            unescape(value)
+            for value in re.findall(r'\bid="([^"<>]+)"', section["html"])
+        )
+    _remove_broken_fragment_links(report_sections, available_ids)
     included_citations = {
         citation_id
         for section in report_sections

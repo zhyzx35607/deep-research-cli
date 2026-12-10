@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -29,7 +30,9 @@ class _SiteDocument(HTMLParser):
         self.backlinks: list[str] = []
         self.source_cards: set[str] = set()
         self.text: list[str] = []
+        self.search_index_json = ""
         self._hidden_text = False
+        self._in_search_index = False
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         values = dict(attrs)
@@ -38,6 +41,7 @@ class _SiteDocument(HTMLParser):
         href = values.get("href") or ""
         if tag in {"script", "style"}:
             self._hidden_text = True
+            self._in_search_index = element_id == "search-index"
         if element_id:
             self.ids.add(element_id)
         if href.startswith("#"):
@@ -56,12 +60,15 @@ class _SiteDocument(HTMLParser):
             self.source_cards.add(element_id)
 
     def handle_data(self, data: str) -> None:
+        if self._in_search_index:
+            self.search_index_json += data
         if not self._hidden_text:
             self.text.append(data)
 
     def handle_endtag(self, tag: str) -> None:
         if tag in {"script", "style"}:
             self._hidden_text = False
+            self._in_search_index = False
 
 
 def _run_cli(*args: str | Path, check: bool = True) -> subprocess.CompletedProcess[str]:
@@ -119,6 +126,14 @@ def test_real_research_run_exports_self_contained_site_with_source_quotes_and_re
     )
     assert "查看联网原文（需要网络）" in "".join(document.text)
     _assert_offline_and_linked(document)
+    indexed_sources = {
+        item["id"]: item for item in json.loads(document.search_index_json) if item["kind"] == "source"
+    }
+    for number, source in enumerate(json.loads(PROJECT.read_text(encoding="utf-8"))["sources"], 1):
+        indexed = indexed_sources[f"source-{number}"]
+        assert indexed["title"] == f"[{number}] {source['title']}"
+        assert source["url"] in indexed["text"]
+        assert source["text"] in indexed["text"]
 
 
 def test_chinese_report_section_filter_keeps_original_citation_number_and_escapes_html():
@@ -129,7 +144,7 @@ def test_chinese_report_section_filter_keeps_original_citation_number_and_escape
 
 ## 分析
 2023 年太阳能新增装机持续增长，中文搜索短语能离线检索。[2](#source-irena-statistics-2024)
-危险样例：<img src=x onerror=alert(1)>。
+危险样例：<img src=x onerror=alert(1)>，</script><script>网页转义</script>。
 
 ## 结论
 结论独有词语。
@@ -158,17 +173,47 @@ def test_chinese_report_section_filter_keeps_original_citation_number_and_escape
     assert "摘要独有词语" not in html
     assert "结论独有词语" not in html
     assert "&lt;img" in html
+    assert "&lt;script&gt;网页转义&lt;/script&gt;" in html
     assert not any(tag == "img" for tag, _ in document.resources)
-    assert 'id="search-index"' in html
+    index = json.loads(document.search_index_json)
+    assert any("中文搜索短语能离线检索" in item["text"] for item in index)
+    assert all("摘要独有词语" not in item["text"] for item in index)
     assert "分析" in html
     _assert_offline_and_linked(document)
     assert {href for _, href in document.citations} == {"#source-2"}
     assert any("[2]" in part for part in document.text)
 
 
+def test_saved_markdown_export_retains_citations_when_source_anchors_collide():
+    run = json.loads(PROJECT.read_text(encoding="utf-8"))
+    run["sources"][0]["id"] = "renewables_key"
+    run["sources"][1]["id"] = "renewables-key"
+    with TemporaryDirectory(prefix=".report-site-test-", dir=ROOT) as directory:
+        project = Path(directory) / "研究项目.json"
+        report = Path(directory) / "研究报告.md"
+        output = Path(directory) / "研究报告.html"
+        project.write_text(json.dumps(run, ensure_ascii=False), encoding="utf-8")
+        _run_cli("report-export", project, "--format", "markdown", "--out", report)
+        markdown = report.read_text(encoding="utf-8")
+        assert "[2](#source-renewables-key-2)" in markdown
+        report.write_text(
+            markdown.replace("[2](#source-renewables-key-2)", "[统计来源](#source-renewables-key-2)"),
+            encoding="utf-8",
+        )
+        _run_cli("report-site", project, "--report", report, "--out", output)
+        _, document = _read_site(output)
+
+    _assert_offline_and_linked(document)
+    assert {href for _, href in document.citations} == {"#source-1", "#source-2", "#source-3"}
+
+
 def test_unknown_section_reports_chinese_error_without_creating_a_misleading_export():
     with TemporaryDirectory(prefix=".report-site-test-", dir=ROOT) as directory:
         output = Path(directory) / "invalid.html"
+        help_result = _run_cli("report-site", "--help")
+        assert "将已有研究报告与保存的来源导出为单个 HTML" in help_result.stdout
+        assert "位置参数：" in help_result.stdout
+        assert "章节标题" in help_result.stdout
         result = _run_cli(
             "report-site", PROJECT, "--out", output, "--section", "不存在的章节", check=False
         )

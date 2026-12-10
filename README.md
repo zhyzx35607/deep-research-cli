@@ -27,7 +27,15 @@ python -m pip install -e .
 deep-research research "海上风电技术进展" --out 海上风电简报.md
 ```
 
-默认从 Wikipedia 检索。也可以指定一个或多个网页：
+已有研究项目时，无需重新抓取资料即可导出离线阅读网页；下面的命令使用仓库附带的项目：
+
+```sh
+deep-research report-site examples/renewables-run.json --out reports/可再生能源.html
+```
+
+双击生成的 HTML 即可阅读、搜索和跳转来源。分享时只需发送这个 HTML 文件，接收方无需安装本工具。使用中文编辑稿的完整示例见[离线报告网页示例](examples/offline_report_site/README.md)。
+
+`research` 命令默认从 Wikipedia 检索，也可以指定一个或多个网页：
 
 ```sh
 deep-research research "热泵市场动态" \
@@ -353,18 +361,20 @@ deep-research report-site examples/renewables-run.json \
   --out .offline-report-site-demo/renewables.html
 ```
 
-如果已经有报告 Markdown，可显式指定报告并筛选章节：
+如果已经有报告 Markdown，可显式指定报告并筛选章节。下面先用现有报告导出命令保存 Markdown，再只导出“证据与发现”一章：
 
 ```sh
 deep-research report-export examples/renewables-run.json \
   --format markdown --out .offline-report-site-demo/renewables-report.md
 deep-research report-site examples/renewables-run.json \
   --report .offline-report-site-demo/renewables-report.md \
-  --section "证据与发现" --section "参考文献" \
+  --section "证据与发现" \
   --out .offline-report-site-demo/renewables-site.html
 ```
 
-章节筛选不会重排或重编号研究项目的来源。可用仓库内的[离线报告网页示例](examples/offline_report_site/README.md)一键生成可打开的网页；收件人无需安装本工具或启动服务。
+`--section` 按章节标题或 ID 精确选择，可重复指定。来源区会根据研究项目单独生成，始终保留所有已保存来源及原编号；正文的 `[1]` 等编号应与项目来源顺序一致。来源条目仅为已导出的引用提供回跳入口。省略 `--out` 时，网页保存在项目旁的 `<项目名>.site.html`。
+
+双击生成的 HTML 后，即使断网也能搜索正文和本地摘录、点击搜索结果定位命中内容。点击“查看联网原文”才会访问原地址。可用仓库内的[离线报告网页示例](examples/offline_report_site/README.md)一键生成中文报告，并按[浏览器验收步骤](examples/offline_report_site/acceptance.md)复现断网验证。
 
 ## 按主题对照研究来源
 

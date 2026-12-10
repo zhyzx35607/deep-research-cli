@@ -39,7 +39,7 @@ def main() -> None:
     remote_requests: list[str] = []
 
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch()
+        browser = playwright.chromium.launch(executable_path=playwright.chromium.executable_path)
         context = browser.new_context(offline=True, viewport={"width": 1280, "height": 900})
         page = context.new_page()
         page.on("pageerror", lambda error: errors.append(str(error)))
