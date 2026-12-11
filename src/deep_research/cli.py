@@ -2218,12 +2218,17 @@ def _questions(args: argparse.Namespace) -> int:
     )
 
     if args.questions_action == "create":
+        if args.out.resolve() == args.run.resolve():
+            raise ValueError("问题树输出路径不能覆盖研究项目文件")
         run = load_saved_run(args.run)
         topic = args.topic or run.get("question") or run.get("topic") or run.get("query")
         tree = create_tree(topic, run)
         save_tree(args.out, tree)
         print(f"已创建问题树：{args.out}（已载入 {len(tree['sources'])} 个研究来源）")
         return 0
+
+    if args.questions_action == "export" and args.out.resolve() == args.tree.resolve():
+        raise ValueError("Markdown 提纲路径不能覆盖问题树 JSON 文件")
 
     tree = load_tree(args.tree)
     if args.questions_action == "add":

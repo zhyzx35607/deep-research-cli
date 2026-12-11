@@ -447,42 +447,43 @@ python examples/event_timeline/site.py --dir "$DEMO_DIR/site"
 
 ## 把研究主题拆成问题树并追踪证据
 
-`questions` 从已有研究项目创建问题树。可以添加和编辑问题、调整层级与顺序、关联已有来源中的证据，并把问题标为待查、进行中或已回答。`show` 查看整体进度，`export` 生成包含状态、证据摘要、原文摘录和来源定位信息的 Markdown 研究提纲。关联原文摘录时，命令会核验摘录确实存在于研究来源中，并记录行号与字符位置。
+`questions` 从已有研究项目创建问题树。可以添加和编辑问题、调整层级与顺序、关联已有来源中的证据，并把问题标为待查、进行中或已回答。`show` 查看问题树和整体进度，`export` 生成包含状态、证据摘要、原文摘录和来源定位信息的 Markdown 研究提纲。关联原文摘录时，使用 `--run` 指定保存来源正文的研究项目；命令会核验摘录确实存在于对应来源中，并记录来源链接、行号与字符位置。
 
-下面使用仓库附带的河湾区学校屋顶绿化原创资料。导入三份本地资料后，创建问题树并添加子问题；`add` 按顺序生成 `q1`、`q2` 等问题 ID。
+下面使用仓库附带的河湾区学校屋顶绿化原创资料。导入三份本地资料后，创建问题树并添加问题；`add` 按顺序生成 `q1`、`q2` 等问题 ID。命令将项目和提纲写到临时目录，避免在仓库中留下运行产物。
 
 ```sh
-mkdir -p runs
+DEMO_DIR="${TMPDIR:-/tmp}/deep-research-question-tree-demo"
+mkdir -p "$DEMO_DIR"
 deep-research import examples/question_tree/sources \
-  --name "河湾区学校屋顶绿化研究" --output runs/河湾区屋顶绿化研究.json
-deep-research questions create runs/河湾区屋顶绿化研究.json \
-  --out runs/河湾区屋顶绿化问题树.json \
+  --name "河湾区学校屋顶绿化研究" --output "$DEMO_DIR/河湾区屋顶绿化研究.json"
+deep-research questions create "$DEMO_DIR/河湾区屋顶绿化研究.json" \
+  --out "$DEMO_DIR/河湾区屋顶绿化问题树.json" \
   --topic "屋顶绿化能否降低河湾区学校夏季教室热暴露？"
 
-deep-research questions add runs/河湾区屋顶绿化问题树.json \
+deep-research questions add "$DEMO_DIR/河湾区屋顶绿化问题树.json" \
   "屋顶绿化能否降低河湾区学校夏季教室热暴露？"
-deep-research questions add runs/河湾区屋顶绿化问题树.json \
+deep-research questions add "$DEMO_DIR/河湾区屋顶绿化问题树.json" \
   "屋顶绿化能降低屋面表面温度多少？" --parent q1
-deep-research questions add runs/河湾区屋顶绿化问题树.json \
+deep-research questions add "$DEMO_DIR/河湾区屋顶绿化问题树.json" \
   "屋顶绿化对教室室内温度和学生热暴露有什么影响？" --parent q1
-deep-research questions add runs/河湾区屋顶绿化问题树.json \
+deep-research questions add "$DEMO_DIR/河湾区屋顶绿化问题树.json" \
   "试点建设及维护成本是多少？" --parent q1
 ```
 
 可用 `edit` 修改问题文字，用 `move` 调整同级顺序或移动到另一父问题下。下面将预算问题移到第二位，把屋面观测证据关联到 `q2`，再更新状态并查看、导出提纲。
 
 ```sh
-deep-research questions edit runs/河湾区屋顶绿化问题树.json q3 \
+deep-research questions edit "$DEMO_DIR/河湾区屋顶绿化问题树.json" q3 \
   --text "屋顶绿化对教室室内温度和学生热暴露有何影响？"
-deep-research questions move runs/河湾区屋顶绿化问题树.json q4 2
-deep-research questions link runs/河湾区屋顶绿化问题树.json q2 local-1 \
+deep-research questions move "$DEMO_DIR/河湾区屋顶绿化问题树.json" q4 2
+deep-research questions link "$DEMO_DIR/河湾区屋顶绿化问题树.json" q2 local-1 \
   --summary "五个晴天的观测中，绿化屋面表面温度低于相邻未绿化屋面。" \
   --quote '绿化屋面下午两点的表面温度平均为34.2℃，相邻未绿化屋面为41.8℃。' \
-  --run runs/河湾区屋顶绿化研究.json
-deep-research questions status runs/河湾区屋顶绿化问题树.json q2 in_progress
-deep-research questions show runs/河湾区屋顶绿化问题树.json
-deep-research questions export runs/河湾区屋顶绿化问题树.json \
-  --out runs/河湾区屋顶绿化研究提纲.md
+  --run "$DEMO_DIR/河湾区屋顶绿化研究.json"
+deep-research questions status "$DEMO_DIR/河湾区屋顶绿化问题树.json" q2 in_progress
+deep-research questions show "$DEMO_DIR/河湾区屋顶绿化问题树.json"
+deep-research questions export "$DEMO_DIR/河湾区屋顶绿化问题树.json" \
+  --out "$DEMO_DIR/河湾区屋顶绿化研究提纲.md"
 ```
 
 状态值为 `todo`（待查）、`in_progress`（进行中）和 `answered`（已回答）。示例中的 `local-1` 是按文件名排序后第一份资料的来源 ID。完整资料与说明见[问题树示例](examples/question_tree/README.md)。

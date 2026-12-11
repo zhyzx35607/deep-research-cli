@@ -5,6 +5,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE_FOLDER = ROOT / "examples" / "question_tree" / "sources"
 CLI = os.environ.get("DEEP_RESEARCH_CLI") or shutil.which("deep-research")
@@ -93,3 +95,29 @@ def test_cli_tracks_questions_and_exports_source_located_outline(tmp_path):
     line = source["text"].count("\n", 0, start) + 1
     assert f"第 {line}–{line} 行" in markdown
     assert f"字符偏移 [{start}, {end})" in markdown
+
+
+def test_cli_refuses_to_overwrite_research_inputs(tmp_path):
+    run_path = tmp_path / "研究项目.json"
+    tree_path = tmp_path / "问题树.json"
+    _run_cli(
+        "import",
+        SOURCE_FOLDER,
+        "--name",
+        "河湾区学校热暴露研究",
+        "--output",
+        run_path,
+    )
+
+    original_run = run_path.read_bytes()
+    with pytest.raises(subprocess.CalledProcessError) as create_error:
+        _run_cli("questions", "create", run_path, "--out", run_path)
+    assert "问题树输出路径不能覆盖研究项目文件" in create_error.value.stderr
+    assert run_path.read_bytes() == original_run
+
+    _run_cli("questions", "create", run_path, "--out", tree_path)
+    original_tree = tree_path.read_bytes()
+    with pytest.raises(subprocess.CalledProcessError) as export_error:
+        _run_cli("questions", "export", tree_path, "--out", tree_path)
+    assert "Markdown 提纲路径不能覆盖问题树 JSON 文件" in export_error.value.stderr
+    assert tree_path.read_bytes() == original_tree
