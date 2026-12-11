@@ -409,12 +409,12 @@ def _parser() -> argparse.ArgumentParser:
         dest="reading_list_action", required=True
     )
     reading_list_sources = reading_list_actions.add_parser(
-        "sources", help="列出研究项目中的全部来源及其 ID"
+        "sources", aliases=["来源"], help="列出研究项目中的全部来源及其 ID"
     )
     reading_list_sources.add_argument("--run", type=Path, required=True, help="已保存的研究项目 JSON 文件")
 
     reading_list_list = reading_list_actions.add_parser(
-        "list", help="列出项目来源，可按阅读状态筛选"
+        "list", aliases=["列表"], help="列出项目来源，可按阅读状态筛选"
     )
     reading_list_list.add_argument("--run", type=Path, required=True, help="已保存的研究项目 JSON 文件")
     reading_list_list.add_argument(
@@ -475,7 +475,7 @@ def _parser() -> argparse.ArgumentParser:
     )
 
     reading_list_set = reading_list_actions.add_parser(
-        "set", help="更新一个来源的阅读状态"
+        "set", aliases=["状态"], help="更新一个来源的阅读状态"
     )
     reading_list_set.add_argument("source_id", help="研究项目中的来源 ID")
     reading_list_set.add_argument("--run", type=Path, required=True, help="已保存的研究项目 JSON 文件")
@@ -485,21 +485,21 @@ def _parser() -> argparse.ArgumentParser:
     reading_list_set.add_argument("--note", help="同时更新一句阅读备注")
 
     reading_list_note = reading_list_actions.add_parser(
-        "note", help="更新一个来源的一句阅读备注"
+        "note", aliases=["备注"], help="更新一个来源的一句阅读备注"
     )
     reading_list_note.add_argument("source_id", help="研究项目中的来源 ID")
     reading_list_note.add_argument("--run", type=Path, required=True, help="已保存的研究项目 JSON 文件")
     reading_list_note.add_argument("--note", required=True, help="一句阅读备注，留空可清除")
 
     reading_list_reorder = reading_list_actions.add_parser(
-        "reorder", aliases=["move"], help="调整来源在待读顺序中的位置"
+        "reorder", aliases=["move", "排序"], help="调整来源在待读顺序中的位置"
     )
     reading_list_reorder.add_argument("source_id", help="研究项目中的来源 ID")
     reading_list_reorder.add_argument("--run", type=Path, required=True, help="已保存的研究项目 JSON 文件")
     reading_list_reorder.add_argument("--position", type=int, required=True, help="新位置，从 1 开始")
 
     reading_list_next = reading_list_actions.add_parser(
-        "next", help="显示下一篇未读来源及其快照或链接"
+        "next", aliases=["下一篇"], help="显示下一篇未读来源及其快照或链接"
     )
     reading_list_next.add_argument("--run", type=Path, required=True, help="已保存的研究项目 JSON 文件")
 
@@ -2952,7 +2952,7 @@ def _citation_export(args: argparse.Namespace) -> int:
 
 
 def _reading_list(args: argparse.Namespace) -> int:
-    if args.reading_list_action == "sources":
+    if args.reading_list_action in {"sources", "来源"}:
         run = load_saved_run(args.run)
         if not run["sources"]:
             print("此研究项目没有来源。")
@@ -3040,7 +3040,7 @@ def _reading_list(args: argparse.Namespace) -> int:
         print(f"已导出阅读清单：{args.out}")
         return 0
 
-    if args.reading_list_action == "set":
+    if args.reading_list_action in {"set", "状态"}:
         source = update_status(args.run, args.source_id, args.status)
         if args.note is not None:
             source = update_reading_note(args.run, args.source_id, args.note)
@@ -3050,7 +3050,7 @@ def _reading_list(args: argparse.Namespace) -> int:
             print("已更新阅读备注。" if args.note else "已清除阅读备注。")
         return 0
 
-    if args.reading_list_action == "note":
+    if args.reading_list_action in {"note", "备注"}:
         source = update_reading_note(args.run, args.source_id, args.note)
         title = source.get("title") or "未命名来源"
         if args.note:
@@ -3059,14 +3059,14 @@ def _reading_list(args: argparse.Namespace) -> int:
             print(f"已清除来源 [{source['id']}] {title} 的阅读备注。")
         return 0
 
-    if args.reading_list_action in {"reorder", "move"}:
+    if args.reading_list_action in {"reorder", "move", "排序"}:
         sources = reorder_reading_source(args.run, args.source_id, args.position)
         source = next(source for source in sources if source["id"] == args.source_id)
         title = source.get("title") or "未命名来源"
         print(f"已将来源 [{source['id']}] {title} 调整到待读顺序第 {args.position} 位。")
         return 0
 
-    if args.reading_list_action == "next":
+    if args.reading_list_action in {"next", "下一篇"}:
         source = next_reading_source(args.run)
         if source is None:
             print("阅读清单中没有未读来源。")
