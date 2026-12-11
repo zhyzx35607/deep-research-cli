@@ -19,5 +19,73 @@
       "url": "https://www.cop28.com/en/global-renewables-and-energy-efficiency-pledge",
       "text": "Countries endorsed a goal to triple global renewable energy capacity by 2030. Reaching the goal requires accelerating renewable energy deployment and expanding grid infrastructure. The pledge is an ambition; its delivery depends on national policies, investment, permitting and the pace of grid construction."
     }
+  ],
+  "research_timeline": [
+    {
+      "occurred_at": "2026-12-11T22:52:53.543351Z",
+      "event_type": "报告生成",
+      "summary": "生成Markdown研究报告：report-include.md",
+      "source_ids": [
+        "iea-renewables-2024",
+        "irena-statistics-2024",
+        "cop28-tripling-pledge"
+      ],
+      "artifact": "report-include.md"
+    },
+    {
+      "occurred_at": "2026-12-11T22:52:56.732820Z",
+      "event_type": "报告生成",
+      "summary": "生成Markdown研究报告：report-omit.md",
+      "source_ids": [
+        "iea-renewables-2024",
+        "irena-statistics-2024",
+        "cop28-tripling-pledge"
+      ],
+      "artifact": "report-omit.md"
+    },
+    {
+      "occurred_at": "2026-12-11T22:53:13.133808Z",
+      "event_type": "报告生成",
+      "summary": "生成HTML研究报告：report-include.html",
+      "source_ids": [
+        "iea-renewables-2024",
+        "irena-statistics-2024",
+        "cop28-tripling-pledge"
+      ],
+      "artifact": "report-include.html"
+    },
+    {
+      "occurred_at": "2026-12-11T22:53:20.519288Z",
+      "event_type": "报告生成",
+      "summary": "生成HTML研究报告：report-omit.html",
+      "source_ids": [
+        "iea-renewables-2024",
+        "irena-statistics-2024",
+        "cop28-tripling-pledge"
+      ],
+      "artifact": "report-omit.html"
+    },
+    {
+      "occurred_at": "2026-12-11T22:53:47.052460Z",
+      "event_type": "报告生成",
+      "summary": "生成离线网页研究报告：renewables.html",
+      "source_ids": [
+        "iea-renewables-2024",
+        "irena-statistics-2024",
+        "cop28-tripling-pledge"
+      ],
+      "artifact": "renewables.html"
+    },
+    {
+      "occurred_at": "2026-12-11T22:54:11.222709Z",
+      "event_type": "报告生成",
+      "summary": "生成离线网页研究报告：研究报告.html",
+      "source_ids": [
+        "iea-renewables-2024",
+        "irena-statistics-2024",
+        "cop28-tripling-pledge"
+      ],
+      "artifact": "研究报告.html"
+    }
   ]
 }

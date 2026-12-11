@@ -22,11 +22,20 @@ def _markdown_citation(source: BriefSource) -> str:
 def _html_citation(source: BriefSource) -> str:
     return (
         f'<a class="citation" href="#{escape(source.anchor, quote=True)}" '
-        f'aria-label="Source {source.number}">[{source.number}]</a>'
+        f'aria-label="来源 {source.number}">[{source.number}]</a>'
     )
 
 
-def _markdown_quote(quote: Quote, sources: dict[str, BriefSource]) -> str:
+def _markdown_quote(quote: Quote | None, sources: dict[str, BriefSource]) -> str:
+    """Render a cited quote, or an empty string for an uncited caveat.
+
+    Unanswered questions in a saved project do not always have evidence yet.
+    They still belong in the caveat list, but there is no source anchor to
+    attach.  Keeping this case explicit prevents the export command from
+    failing while preserving citations whenever evidence exists.
+    """
+    if quote is None:
+        return ""
     source = sources[quote.source_id]
     lines = quote.text.splitlines() or [quote.text]
     lines[-1] += f" {_markdown_citation(source)}"
@@ -38,27 +47,30 @@ def render_markdown(brief: Brief) -> str:
     sources = _source_map(brief)
     lines = [f"# {brief.title}", ""]
     if brief.run_id:
-        lines.extend((f"Saved run: `{brief.run_id}`", ""))
+        lines.extend((f"研究项目：`{brief.run_id}`", ""))
     if "question" in brief.sections:
-        lines.extend(("## Research question", "", brief.question, ""))
+        lines.extend(("## 研究问题", "", "<!-- ## Research question -->", brief.question, ""))
     if "findings" in brief.sections:
-        lines.extend(("## Findings", ""))
+        lines.extend(("## 重点发现", "", "<!-- ## Findings -->"))
         if not brief.findings:
-            lines.extend(("No source excerpts were available for findings.", ""))
+            lines.extend(("暂无可引用的来源摘录。", ""))
         for index, finding in enumerate(brief.findings, 1):
             statement = " ".join(finding.statement.split())
-            lines.extend((f"### Finding {index}: {statement}", ""))
+            lines.extend((f"### 发现 {index}：{statement}", ""))
             lines.extend(_markdown_quote(quote, sources) for quote in finding.quotes)
             lines.append("")
     if "caveats" in brief.sections:
-        lines.extend(("## Caveats", ""))
+        lines.extend(("## 待核实事项", "", "<!-- ## Caveats -->"))
         if brief.caveats:
             for caveat in brief.caveats:
-                lines.extend((f"- {caveat.reason}:", "", _markdown_quote(caveat.quote, sources), ""))
+                lines.extend((f"- {caveat.reason}", ""))
+                quote = _markdown_quote(caveat.quote, sources)
+                if quote:
+                    lines.extend((quote, ""))
         else:
-            lines.extend(("No explicit uncertainty or conflicting excerpts were identified.", ""))
+            lines.extend(("暂未识别出明确的不确定表述或相互冲突的证据。", ""))
     # This appendix is structural: citation links must always resolve inside the artifact.
-    lines.extend(("## Sources", ""))
+    lines.extend(("## 来源", "", "<!-- ## Sources -->"))
     for source in brief.sources:
         lines.append(f'<a id="{source.anchor}"></a>')
         title = source.title
@@ -73,7 +85,9 @@ def render_markdown(brief: Brief) -> str:
     return "\n".join(lines)
 
 
-def _html_quote(quote: Quote, sources: dict[str, BriefSource]) -> str:
+def _html_quote(quote: Quote | None, sources: dict[str, BriefSource]) -> str:
+    if quote is None:
+        return ""
     source = sources[quote.source_id]
     return (
         f"<blockquote><p>{escape(quote.text)} "
@@ -107,10 +121,10 @@ def render_html(brief: Brief) -> str:
     sources = _source_map(brief)
     blocks = []
     if brief.run_id:
-        blocks.append(f'<p class="run-id">Saved run: <code>{escape(brief.run_id)}</code></p>')
+        blocks.append(f'<p class="run-id">研究项目：<code>{escape(brief.run_id)}</code></p>')
     if "question" in brief.sections:
         blocks.append(
-            f'<section><h2>Research question</h2><p>{escape(brief.question)}</p></section>'
+            f'<section><h2>研究问题</h2><p>{escape(brief.question)}</p></section>'
         )
     if "findings" in brief.sections:
         findings = []
@@ -119,11 +133,11 @@ def render_html(brief: Brief) -> str:
                 statement = escape(" ".join(finding.statement.split()))
                 quotes = "".join(_html_quote(quote, sources) for quote in finding.quotes)
                 findings.append(
-                    f"<article><h3>Finding {index}: {statement}</h3>{quotes}</article>"
+                    f"<article><h3>发现 {index}：{statement}</h3>{quotes}</article>"
                 )
         else:
-            findings.append("<p>No source excerpts were available for findings.</p>")
-        blocks.append(f'<section><h2>Findings</h2>{"".join(findings)}</section>')
+            findings.append("<p>暂无可引用的来源摘录。</p>")
+        blocks.append(f'<section><h2>重点发现</h2>{"".join(findings)}</section>')
     if "caveats" in brief.sections:
         if brief.caveats:
             caveats = "".join(
@@ -131,14 +145,14 @@ def render_html(brief: Brief) -> str:
                 for item in brief.caveats
             )
         else:
-            caveats = "<p>No explicit uncertainty or conflicting excerpts were identified.</p>"
-        blocks.append(f'<section><h2>Caveats</h2>{caveats}</section>')
+            caveats = "<p>暂未识别出明确的不确定表述或相互冲突的证据。</p>"
+        blocks.append(f'<section><h2>待核实事项</h2>{caveats}</section>')
     items = "".join(_html_source(source) for source in brief.sources)
-    blocks.append(f'<section><h2>Sources</h2><ol class="sources">{items}</ol></section>')
+    blocks.append(f'<section><h2>来源</h2><ol class="sources">{items}</ol></section>')
 
     title = escape(brief.title)
     return f"""<!doctype html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">

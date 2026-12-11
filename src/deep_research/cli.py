@@ -2757,6 +2757,9 @@ def _ask(args: argparse.Namespace) -> int:
 def _brief_export(args: argparse.Namespace) -> int:
     from .brief_export import compose_brief, render_html, render_markdown
 
+    if args.output and args.output.resolve() == args.run.resolve():
+        raise ValueError("简报输出路径不能覆盖研究项目文件")
+
     run_data = json.loads(args.run.read_text(encoding="utf-8"))
     brief = compose_brief(
         run_data,
@@ -2768,7 +2771,8 @@ def _brief_export(args: argparse.Namespace) -> int:
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(rendered, encoding="utf-8")
-        print(f"Wrote {args.format} research brief to {args.output}", file=sys.stderr)
+        format_name = "HTML" if args.format == "html" else "Markdown"
+        print(f"已导出{format_name}简报：{args.output}", file=sys.stderr)
     else:
         sys.stdout.write(rendered)
         if rendered and not rendered.endswith("\n"):
