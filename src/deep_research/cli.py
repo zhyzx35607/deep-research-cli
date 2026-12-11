@@ -850,6 +850,30 @@ def _parser() -> argparse.ArgumentParser:
         help="导出格式；省略时根据 --out 扩展名推断",
     )
 
+    research_timeline = commands.add_parser(
+        "research-timeline",
+        help="查看研究项目的活动时间线并导出 Markdown",
+        description="按时间查看项目中的来源添加、笔记保存和报告生成记录。",
+    )
+    research_timeline.add_argument("project", type=Path, help="研究项目 JSON 文件")
+    research_timeline.add_argument(
+        "--from",
+        dest="from_date",
+        type=date.fromisoformat,
+        metavar="YYYY-MM-DD",
+        help="仅显示此日期（含）之后的记录",
+    )
+    research_timeline.add_argument(
+        "--to",
+        dest="to_date",
+        type=date.fromisoformat,
+        metavar="YYYY-MM-DD",
+        help="仅显示此日期（含）之前的记录",
+    )
+    research_timeline.add_argument(
+        "--out", type=Path, help="将 Markdown 时间线导出到此文件；省略时输出到终端"
+    )
+
     ask = commands.add_parser(
         "ask",
         help="仅根据已保存研究中的来源回答后续问题",
@@ -1498,6 +1522,15 @@ def _feed(args: argparse.Namespace) -> int:
         imported.append(source)
 
     if imported:
+        from .research_timeline import record_event
+
+        for source in imported:
+            record_event(
+                project,
+                "来源添加",
+                f"添加来源：{source.get('title') or source.get('id') or '未命名来源'}",
+                [str(source["id"])],
+            )
         args.run.write_text(
             json.dumps(project, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
         )
@@ -1717,6 +1750,7 @@ def _resume_add_sources(
             ),
             None,
         )
+        added_new_source = existing_index is None
         if existing_index is not None:
             existing = sources[existing_index]
             source_id = str(existing.get("id") or f"source-{existing_index + 1}")
@@ -1744,6 +1778,15 @@ def _resume_add_sources(
 
         if source_id not in question_sources:
             question_sources.append(source_id)
+        if added_new_source:
+            from .research_timeline import record_event
+
+            record_event(
+                project,
+                "来源添加",
+                f"添加来源：{source.get('title') or source_id}",
+                [source_id],
+            )
         attached.append(source)
         save_session(project_path, project)
 
@@ -1920,6 +1963,14 @@ def _resume(args: argparse.Namespace) -> int:
 def _snapshot(args: argparse.Namespace) -> int:
     if args.snapshot_action == "add":
         source = add_web_source(args.run, args.url)
+        from .research_timeline import record_project_event
+
+        record_project_event(
+            args.run,
+            "来源添加",
+            f"添加来源：{source.get('title') or source['id']}",
+            [source["id"]],
+        )
         print(f"已添加来源 [{source['id']}] {source['title']}")
         print(f"原始链接：{source['url']}")
         print(f"快照保存时间：{source['snapshot']['saved_at']}")
@@ -2649,6 +2700,30 @@ def _reading_brief(args: argparse.Namespace) -> int:
     return 0
 
 
+def _record_report_generation(project_path: Path, output: Path, format_name: str) -> None:
+    from .research_timeline import record_project_event
+
+    project = json.loads(project_path.read_text(encoding="utf-8"))
+    if not isinstance(project, dict):
+        raise TypeError("研究项目必须是 JSON 对象")
+    sources = project.get("sources", [])
+    if not isinstance(sources, list):
+        sources = []
+    source_ids = [
+        str(source["id"])
+        for source in sources
+        if isinstance(source, dict)
+        and source.get("id")
+    ]
+    record_project_event(
+        project_path,
+        "报告生成",
+        f"生成{format_name}研究报告：{output.name}",
+        source_ids,
+        artifact=output.name,
+    )
+
+
 def _report_export(args: argparse.Namespace) -> int:
     from .report_export import (
         compose_report,
@@ -2677,6 +2752,7 @@ def _report_export(args: argparse.Namespace) -> int:
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(rendered, encoding="utf-8")
     format_name = "HTML" if args.format == "html" else "Markdown"
+    _record_report_generation(args.project, output, format_name)
     print(f"已导出{format_name}研究报告：{output}")
     return 0
 
@@ -2711,6 +2787,7 @@ def _report_html_export(args: argparse.Namespace) -> int:
 
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(rendered, encoding="utf-8")
+    _record_report_generation(args.project, output, "HTML")
     print(f"已导出离线 HTML 研究报告：{output}")
     return 0
 
@@ -2736,6 +2813,7 @@ def _report_pdf_export(args: argparse.Namespace) -> int:
         include_evidence=args.evidence == "include",
     )
     pages = export_pdf(report, output, missing_fields=missing)
+    _record_report_generation(args.project, output, "PDF")
     print(f"已导出 PDF 研究报告：{output}（{pages} 页）")
     return 0
 
@@ -2755,6 +2833,7 @@ def _report_site(args: argparse.Namespace) -> int:
     except OSError as error:
         path = error.filename or output
         raise ValueError(f"无法读取或写入文件：{path}；请检查路径和访问权限") from error
+    _record_report_generation(args.run, output, "离线网页")
     print(f"已导出离线阅读网页：{output}")
     print("双击 HTML 文件即可离线搜索、浏览章节和跳转来源；访问原文链接需要联网。")
     return 0
@@ -3172,6 +3251,23 @@ def _source_timeline(args: argparse.Namespace) -> int:
     return 0
 
 
+def _research_timeline(args: argparse.Namespace) -> int:
+    from .research_timeline import build_timeline, render_markdown
+
+    if args.from_date and args.to_date and args.from_date > args.to_date:
+        raise ValueError("--from 不能晚于 --to")
+    project = load_session(args.project)
+    events = build_timeline(project, since=args.from_date, until=args.to_date)
+    rendered = render_markdown(events, project=project)
+    if args.out:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(rendered, encoding="utf-8")
+        print(f"已导出研究项目时间线：{args.out}")
+    else:
+        sys.stdout.write(rendered)
+    return 0
+
+
 def _outline(args: argparse.Namespace) -> int:
     if args.outline_action == "generate":
         try:
@@ -3239,6 +3335,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _source_bundle(args)
         if args.command in {"source-timeline", "来源时间线"}:
             return _source_timeline(args)
+        if args.command == "research-timeline":
+            return _research_timeline(args)
         if args.command == "compare":
             return _compare(args)
         if args.command in {"来源对照", "source-compare"}:

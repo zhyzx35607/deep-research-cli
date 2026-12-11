@@ -357,6 +357,21 @@ deep-research reading-brief examples/reading_brief/run.json \
 
 不指定 `--out` 时，简报会写入研究项目旁边的 `<项目名>.reading-brief.md` 文件。多个主题可重复指定 `--topic`。可运行 `deep-research reading-brief --help` 查看参数说明。主题筛选和导出步骤见[阅读简报示例](examples/reading_brief/README.md)。
 
+## 按时间线回顾研究项目活动
+
+`research-timeline` 按记录时间回顾研究项目的推进过程，列出来源加入、阶段性笔记保存和报告导出等活动，并为关联来源保留可点击链接。日期筛选包含起止日期。默认将 Markdown 输出到终端；指定 `--out` 可保存为 UTF-8 Markdown 文件。
+
+```sh
+deep-research research-timeline runs/社区储能研究.json \
+  --from 2026-04-01 --to 2026-04-30
+deep-research research-timeline runs/社区储能研究.json \
+  --out runs/社区储能研究-时间线.md
+```
+
+研究项目中的阶段性笔记会按保存时间列入时间线；新记录的来源添加和报告导出活动也会按操作时间显示。旧项目若没有保存来源添加或报告导出的时间，不会把来源发布日期误当成加入项目的时间。可运行 `deep-research research-timeline --help` 查看完整用法。
+
+这条命令记录的是“研究工作何时发生”。下面的 `source-timeline` 用于人工标注来源描述的事件日期；`timeline` 则从来源正文提取历史事件候选。它们分别回答不同的问题。
+
 ## 按事件日期浏览研究来源
 
 `source-timeline` 为已有研究项目中的来源单独记录事件日期和简短说明，按日期升序显示来源标题、说明和引用链接。标注信息保存在项目旁的 `<项目名>.source-timeline.json` 文件中，不会改写研究来源或报告。

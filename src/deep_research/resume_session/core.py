@@ -18,7 +18,7 @@ SESSION_VERSION = 1
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    return datetime.now(timezone.utc).isoformat()
 
 
 def _source_identity(source: Mapping[str, Any]) -> str:
