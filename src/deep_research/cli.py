@@ -36,7 +36,16 @@ from .claim_comparison import (
     resolve_passage,
     save_comparison,
 )
-from .claim_matrix import compare_run, render_html, render_markdown
+from .claim_matrix import (
+    add_claim,
+    claim_matrix_path,
+    compare_run,
+    edit_claim,
+    link_evidence,
+    render_html,
+    render_markdown,
+    render_saved_claim_matrix,
+)
 from .decision_board import build_board
 from .feed_inbox import (
     add_subscription,
@@ -141,6 +150,7 @@ class _ChineseArgumentParser(argparse.ArgumentParser):
                 "questions_action",
                 "reading_list_action",
                 "source_matrix_action",
+                "claim_matrix_action",
                 "snapshot_action",
                 "actions_action",
             ):
@@ -158,6 +168,7 @@ class _ChineseArgumentParser(argparse.ArgumentParser):
                 "questions_action": "子命令",
                 "reading_list_action": "子命令",
                 "source_matrix_action": "子命令",
+                "claim_matrix_action": "子命令",
                 "snapshot_action": "子命令",
                 "actions_action": "子命令",
             }.get(argument, argument)
@@ -613,6 +624,50 @@ def _parser() -> argparse.ArgumentParser:
     )
     source_matrix_export.add_argument(
         "--out", type=Path, help="输出路径（省略时显示在终端）"
+    )
+
+    claim_matrix = commands.add_parser(
+        "claim-matrix",
+        aliases=["主张矩阵"],
+        help="管理研究主张并生成来源证据对照表",
+        description="将研究结论拆成主张，关联支持或反对它的研究来源，并导出 Markdown 对照表。",
+    )
+    claim_matrix_actions = claim_matrix.add_subparsers(
+        dest="claim_matrix_action", required=True
+    )
+    claim_matrix_add = claim_matrix_actions.add_parser("add", help="新增一条研究主张")
+    claim_matrix_add.add_argument("run", type=Path, help="已保存的研究项目 JSON 文件")
+    claim_matrix_add.add_argument("text", help="主张内容；含空格时请用引号括起")
+
+    claim_matrix_edit = claim_matrix_actions.add_parser("edit", help="编辑一条研究主张")
+    claim_matrix_edit.add_argument("run", type=Path, help="已保存的研究项目 JSON 文件")
+    claim_matrix_edit.add_argument("claim_id", help="主张 ID，例如 C01")
+    claim_matrix_edit.add_argument("text", help="新的主张内容；含空格时请用引号括起")
+
+    claim_matrix_link = claim_matrix_actions.add_parser(
+        "link", help="将已有来源关联到主张，并标明证据方向"
+    )
+    claim_matrix_link.add_argument("run", type=Path, help="已保存的研究项目 JSON 文件")
+    claim_matrix_link.add_argument("claim_id", help="主张 ID，例如 C01")
+    claim_matrix_link.add_argument("source_id", help="研究项目中已有的来源 ID")
+    claim_matrix_link.add_argument(
+        "--direction",
+        required=True,
+        choices=("支持", "反对"),
+        help="该来源对主张的证据方向",
+    )
+
+    claim_matrix_show = claim_matrix_actions.add_parser(
+        "show", help="在终端查看主张与来源对照表"
+    )
+    claim_matrix_show.add_argument("run", type=Path, help="已保存的研究项目 JSON 文件")
+
+    claim_matrix_export = claim_matrix_actions.add_parser(
+        "export", help="生成 Markdown 主张证据对照表"
+    )
+    claim_matrix_export.add_argument("run", type=Path, help="已保存的研究项目 JSON 文件")
+    claim_matrix_export.add_argument(
+        "--out", type=Path, help="Markdown 输出路径（省略时显示在终端）"
     )
 
     source_timeline = commands.add_parser(
@@ -2369,6 +2424,35 @@ def _source_comparison(args: argparse.Namespace) -> int:
     return 0
 
 
+def _claim_matrix(args: argparse.Namespace) -> int:
+    if args.claim_matrix_action == "add":
+        claim = add_claim(args.run, args.text)
+        print(f"已新增主张 {claim.id}：{claim_matrix_path(args.run)}")
+        return 0
+    if args.claim_matrix_action == "edit":
+        claim = edit_claim(args.run, args.claim_id, args.text)
+        print(f"已更新主张 {claim.id}：{claim_matrix_path(args.run)}")
+        return 0
+    if args.claim_matrix_action == "link":
+        link_evidence(args.run, args.claim_id, args.source_id, args.direction)
+        print(f"已将来源 {args.source_id} 以“{args.direction}”方向关联到主张 {args.claim_id}")
+        return 0
+
+    rendered = render_saved_claim_matrix(args.run)
+    if args.claim_matrix_action == "export" and args.out:
+        protected_paths = {args.run.resolve(), claim_matrix_path(args.run).resolve()}
+        if args.out.resolve() in protected_paths:
+            raise ValueError("Markdown 输出路径不能覆盖研究项目或主张矩阵数据")
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(rendered, encoding="utf-8")
+        print(f"已导出主张证据对照表：{args.out}")
+    else:
+        sys.stdout.write(rendered)
+        if rendered and not rendered.endswith("\n"):
+            sys.stdout.write("\n")
+    return 0
+
+
 def _source_matrix(args: argparse.Namespace) -> int:
     from .source_matrix.core import (
         edit_source,
@@ -3357,6 +3441,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _source_comparison(args)
         if args.command in {"source-matrix", "来源矩阵"}:
             return _source_matrix(args)
+        if args.command in {"claim-matrix", "主张矩阵"}:
+            return _claim_matrix(args)
         if args.command == "bibliography":
             return _bibliography(args)
         if args.command in {"literature-review", "literature"}:

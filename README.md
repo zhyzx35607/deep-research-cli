@@ -19,6 +19,7 @@
 - 从研究项目、报告章节或指定来源导出 BibTeX 与 CSL JSON，保留来源编号、原始链接和可用的书目信息。
 - 可按主题并排对照同一研究项目中的多个来源，快速查看一致结论、观点分歧及其来源标记。
 - 从已有研究项目生成可筛选的来源证据对照表，整理观点和证据摘录，并导出保留原始链接的 Markdown。
+- 将报告中的结论手动登记为主张，编辑主张文字，并关联支持或反对它的已有研究来源；可导出带证据方向、来源标题和原始链接的 Markdown 对照表。
 - 把研究主题拆成可编辑的问题树，关联已有来源中的证据并追踪待查、进行中和已回答状态，导出附带摘要、原文摘录及来源定位的 Markdown 提纲。
 - 将长研究项目的问题进度、已收集来源和阶段性笔记保存在同一项目中，重新打开时查看进度并继续未完成问题。
 - 根据已收集来源生成分层报告大纲，逐项保留支持出处；可编辑要点并导出带来源链接的 Markdown。
@@ -661,7 +662,40 @@ deep-research 来源对照 examples/renewables-run.json \
 
 省略 `--source` 可比较项目中的全部来源；省略 `--out` 可直接在终端查看对照表。运行 `deep-research 来源对照 --help` 查看参数说明。更多用法见[来源对照示例](examples/source_comparison/README.md)。
 
-## 生成可筛选的来源证据对照表
+## 整理研究主张与证据方向
+
+`claim-matrix` 用于把报告中的结论整理成主张，再将已有研究来源标为“支持”或“反对”。它不会自动判断来源是否支持主张；方向由研究者逐条指定。导出的 Markdown 对照表会列出主张、证据方向、来源标题和项目中保存的原始链接，便于检查出处覆盖情况和相互冲突的材料。编辑记录保存在研究项目 JSON 旁的 `<项目名>.claim-matrix.json` 文件中，不会改写研究项目。
+
+先复制一个已有研究项目到工作目录，查看其中的来源 ID，再新增和编辑主张、关联来源并导出：
+
+```sh
+mkdir -p .claim-matrix-demo
+cp examples/renewables-run.json .claim-matrix-demo/renewables-run.json
+
+# 来源 ID 可从已有研究项目的来源清单中查看
+deep-research reading-list sources --run .claim-matrix-demo/renewables-run.json
+
+# 新增一条主张，命令会返回主张 ID（此全新示例项目的 ID 为 C01）
+deep-research claim-matrix add .claim-matrix-demo/renewables-run.json \
+  "全球可再生能源装机容量将在 2030 年前达到 2022 年的三倍"
+
+# 可编辑主张文字，再分别关联支持和反对它的来源
+deep-research claim-matrix edit .claim-matrix-demo/renewables-run.json C01 \
+  "全球可再生能源装机容量将在 2030 年达到 2022 年的三倍"
+deep-research claim-matrix link .claim-matrix-demo/renewables-run.json C01 \
+  cop28-tripling-pledge --direction 支持
+deep-research claim-matrix link .claim-matrix-demo/renewables-run.json C01 \
+  iea-renewables-2024 --direction 反对
+
+# 查看表格，或保存为 Markdown 文件
+deep-research claim-matrix show .claim-matrix-demo/renewables-run.json
+deep-research claim-matrix export .claim-matrix-demo/renewables-run.json \
+  --out .claim-matrix-demo/可再生能源主张证据对照.md
+```
+
+每个来源的标题和原始链接取自研究项目；同一主张可以关联多个支持或反对来源。新增、编辑、关联和导出命令详见 `deep-research claim-matrix --help`。这与 `compare` 的自动抽取对照不同：`claim-matrix` 保留研究者整理后的主张和证据方向，适合报告定稿前逐项核出处。
+
+## 整理来源证据矩阵
 
 `source-matrix` 从已有研究项目生成来源对照表，按来源并列展示观点、证据摘录、备注和原始来源链接，便于核对不同来源的说法。研究者可用 `set` 补充或更新标注；标注单独保存在项目同目录、以项目名命名的 `<项目名>.source-matrix.json` 文件中（例如 `城区降温试点.source-matrix.json`），不会改写原项目。`export` 可按来源 ID 和观点筛选，并导出 Markdown 或 CSV；Markdown 中的来源标题链接回项目记录的原始网址。
 
