@@ -94,6 +94,15 @@ def test_web_source_snapshot_remains_readable_after_page_goes_offline(tmp_path):
     assert "snapshot open" in source_list
     assert page_url in source_list
 
+    all_sources = _run_cli(
+        "reading-list", "sources", "--run", relocated_run_path
+    ).stdout
+    assert source_id in all_sources
+    assert "河湾观测记录" in all_sources
+    assert page_url in all_sources
+    assert source["snapshot"]["saved_at"] in all_sources
+    assert f"snapshot open {source_id}" in all_sources
+
     opened = _run_cli(
         "snapshot", "open", source_id, "--run", relocated_run_path
     ).stdout

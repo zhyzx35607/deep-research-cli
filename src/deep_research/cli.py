@@ -2977,6 +2977,12 @@ def _reading_list(args: argparse.Namespace) -> int:
                 print(f"  {url}")
             if snapshot:
                 print(f"  本地快照：{snapshot['path']}")
+                print(f"  快照保存时间：{snapshot['saved_at']}")
+                command = (
+                    f"deep-research snapshot open {shlex.quote(source['id'])} "
+                    f"--run {shlex.quote(str(args.run))}"
+                )
+                print(f"  查看快照：{command}")
         return 0
 
     if args.reading_list_action in {"add", "加入"}:
