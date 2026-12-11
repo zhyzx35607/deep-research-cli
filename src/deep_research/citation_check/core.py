@@ -304,15 +304,18 @@ def check_report(
         related_uses = source_uses.get(source.key) or [
             _Use(source.key, f"[{source.key}]", "参考文献")
         ]
-        if not source.url:
-            for use in related_uses:
+        for use in related_uses:
+            # A report-level link is sufficient for this citation even when
+            # the saved project source has no URL of its own.
+            if use.url:
+                continue
+            if not source.url:
                 issues.append(
                     CitationIssue(
                         "missing_url", use.chapter, use.citation, f"来源“{source.title}”缺少链接"
                     )
                 )
-        elif not _valid_url(source.url):
-            for use in related_uses:
+            elif not _valid_url(source.url):
                 issues.append(
                     CitationIssue(
                         "missing_url",

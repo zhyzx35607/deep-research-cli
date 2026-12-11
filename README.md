@@ -600,7 +600,7 @@ deep-research report-site examples/renewables-run.json \
 
 ## 检查研究报告引用
 
-`citation-check` 将 Markdown 报告中的引用与研究项目来源进行核对，按章节列出缺失来源、重复链接和无法打开的网页。检查清单以简体中文 Markdown 导出，并为有效来源附上可点击链接。修正报告或来源后，可用同一命令重新检查。
+`citation-check` 将 Markdown 报告正文中的编号引用与研究项目来源进行核对，按章节列出报告中找不到的来源、重复链接和无法打开的网页。检查清单以简体中文 Markdown 导出，并为可访问的来源附上可点击链接。检查需要联网访问来源网页，修改报告或项目来源后再次运行同一命令即可刷新清单。
 
 下面检查仓库附带的可再生能源研究项目及其中文报告：
 
@@ -613,6 +613,8 @@ deep-research citation-check examples/renewables-run.json \
 ```
 
 省略 `--out` 时，清单会输出到终端；可运行 `deep-research citation-check --help` 查看参数。
+
+清单会列出问题所在章节和报告中的引用内容，并汇总已确认可访问的来源。检查后修正报告引用或项目中的来源链接，再执行相同命令即可确认问题是否已解决。
 
 ## 按主题对照研究来源
 
