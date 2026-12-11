@@ -51,10 +51,14 @@ from .local_import import discover_files, import_folder
 from .reading_list import (
     STATUSES,
     list_sources,
+    select_sources,
     update_status,
 )
 from .reading_list import (
     add_source as add_reading_source,
+)
+from .reading_list import (
+    export_markdown as export_reading_list_markdown,
 )
 from .reading_list import (
     next_source as next_reading_source,
@@ -64,6 +68,12 @@ from .reading_list import (
 )
 from .reading_list import (
     update_note as update_reading_note,
+)
+from .reading_list import (
+    update_priority as update_reading_priority,
+)
+from .reading_list import (
+    update_theme as update_reading_theme,
 )
 from .report_outline import generate_outline, load_outline, render_outline_markdown, save_outline
 from .resume_session import (
@@ -391,8 +401,9 @@ def _parser() -> argparse.ArgumentParser:
 
     reading_list = commands.add_parser(
         "reading-list",
-        help="查看和更新研究项目来源的阅读状态",
-        description="按研究项目记录来源的阅读状态；状态保存在项目旁边的 .reading.json 文件中。",
+        aliases=["阅读清单"],
+        help="按主题和优先级整理研究来源并导出阅读清单",
+        description="从已保存的研究项目挑选待读来源，记录主题、优先级和个人备注，并导出可打印的 Markdown 清单。",
     )
     reading_list_actions = reading_list.add_subparsers(
         dest="reading_list_action", required=True
@@ -410,10 +421,58 @@ def _parser() -> argparse.ArgumentParser:
         "--status", choices=_READING_STATUS_CHOICES, help="仅显示此状态的来源（可选：未读、阅读中、已读）"
     )
     reading_list_add = reading_list_actions.add_parser(
-        "add", help="将研究项目中的来源加入阅读清单"
+        "add", aliases=["加入"], help="将研究项目中的来源加入阅读清单"
     )
     reading_list_add.add_argument("source_id", help="研究项目中的来源 ID")
     reading_list_add.add_argument("--run", type=Path, required=True, help="已保存的研究项目 JSON 文件")
+    reading_list_add.add_argument("--topic", help="来源主题，用于整理阅读清单")
+    reading_list_add.add_argument(
+        "--priority", choices=("高", "中", "低"), help="阅读优先级"
+    )
+    reading_list_add.add_argument("--note", help="个人阅读备注")
+
+    reading_list_select = reading_list_actions.add_parser(
+        "select", aliases=["筛选"], help="按来源 ID 或主题挑选待读来源"
+    )
+    reading_list_select.add_argument("--run", type=Path, required=True, help="已保存的研究项目 JSON 文件")
+    reading_list_select.add_argument(
+        "--source", action="append", default=[], metavar="来源ID", help="选择指定来源，可重复指定"
+    )
+    reading_list_select.add_argument("--topic", help="选择包含此主题的来源")
+
+    reading_list_theme = reading_list_actions.add_parser(
+        "theme", aliases=["主题"], help="设置来源的阅读主题"
+    )
+    reading_list_theme.add_argument("source_id", help="研究项目中的来源 ID")
+    reading_list_theme.add_argument("--run", type=Path, required=True, help="已保存的研究项目 JSON 文件")
+    reading_list_theme.add_argument("--topic", required=True, help="来源主题")
+
+    reading_list_priority = reading_list_actions.add_parser(
+        "priority", aliases=["优先级"], help="设置来源的阅读优先级"
+    )
+    reading_list_priority.add_argument("source_id", help="研究项目中的来源 ID")
+    reading_list_priority.add_argument("--run", type=Path, required=True, help="已保存的研究项目 JSON 文件")
+    reading_list_priority.add_argument(
+        "--priority", choices=("高", "中", "低"), required=True, help="阅读优先级"
+    )
+
+    reading_list_export = reading_list_actions.add_parser(
+        "export", aliases=["导出"], help="将已选来源导出为可打印的 Markdown 阅读清单"
+    )
+    reading_list_export.add_argument("--run", type=Path, required=True, help="已保存的研究项目 JSON 文件")
+    reading_list_export.add_argument("--out", type=Path, required=True, help="Markdown 清单输出路径")
+    reading_list_export.add_argument(
+        "--source", action="append", default=[], metavar="来源ID", help="仅导出指定来源，可重复指定"
+    )
+    reading_list_export.add_argument(
+        "--topic", action="append", default=[], metavar="主题", help="按主题筛选，可重复指定"
+    )
+    reading_list_export.add_argument(
+        "--priority", action="append", default=[], choices=("高", "中", "低"), help="按优先级筛选，可重复指定"
+    )
+    reading_list_export.add_argument(
+        "--group-by", choices=("topic", "priority"), default="topic", help="按主题或优先级分组"
+    )
 
     reading_list_set = reading_list_actions.add_parser(
         "set", help="更新一个来源的阅读状态"
@@ -2920,10 +2979,59 @@ def _reading_list(args: argparse.Namespace) -> int:
                 print(f"  本地快照：{snapshot['path']}")
         return 0
 
-    if args.reading_list_action == "add":
+    if args.reading_list_action in {"add", "加入"}:
         source = add_reading_source(args.run, args.source_id)
+        if args.topic:
+            source = update_reading_theme(args.run, args.source_id, args.topic)
+        if args.priority:
+            source = update_reading_priority(args.run, args.source_id, args.priority)
+        if args.note is not None:
+            source = update_reading_note(args.run, args.source_id, args.note)
         title = source.get("title") or "未命名来源"
         print(f"已将来源 [{source['id']}] {title} 加入阅读清单，状态为{source.get('status', '未读')}。")
+        if source.get("theme"):
+            print(f"主题：{source['theme']}")
+        if source.get("priority"):
+            print(f"优先级：{source['priority']}")
+        if args.note is not None:
+            print("已更新阅读备注。" if args.note else "已清除阅读备注。")
+        return 0
+
+    if args.reading_list_action in {"select", "筛选"}:
+        sources = select_sources(args.run, args.source or None, topic=args.topic)
+        print(f"已将 {len(sources)} 个来源加入阅读清单。")
+        for source in sources:
+            title = source.get("title") or "未命名来源"
+            print(f"- [{source['id']}] {title}")
+        return 0
+
+    if args.reading_list_action in {"theme", "主题"}:
+        source = update_reading_theme(args.run, args.source_id, args.topic)
+        title = source.get("title") or "未命名来源"
+        print(f"已将来源 [{source['id']}] {title} 归入主题“{args.topic}”。")
+        return 0
+
+    if args.reading_list_action in {"priority", "优先级"}:
+        source = update_reading_priority(args.run, args.source_id, args.priority)
+        title = source.get("title") or "未命名来源"
+        print(f"已将来源 [{source['id']}] {title} 的优先级设为{args.priority}。")
+        return 0
+
+    if args.reading_list_action in {"export", "导出"}:
+        project_path = args.run.resolve()
+        output_path = args.out.resolve()
+        if output_path in {project_path, Path(f"{project_path}.reading.json")}:
+            raise ValueError("阅读清单输出路径不能覆盖研究项目或阅读清单数据")
+        rendered = export_reading_list_markdown(
+            args.run,
+            source_ids=args.source or None,
+            topics=args.topic or None,
+            priorities=args.priority or None,
+            group_by=args.group_by,
+        )
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(rendered, encoding="utf-8")
+        print(f"已导出阅读清单：{args.out}")
         return 0
 
     if args.reading_list_action == "set":
@@ -3119,7 +3227,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _feed(args)
         if args.command == "snapshot":
             return _snapshot(args)
-        if args.command == "reading-list":
+        if args.command in {"reading-list", "阅读清单"}:
             return _reading_list(args)
         if args.command == "source-bundle":
             return _source_bundle(args)

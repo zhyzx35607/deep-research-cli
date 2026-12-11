@@ -92,3 +92,40 @@ def test_reading_list_tracks_selected_sources_and_next_item_after_restart(tmp_pa
     assert "neighborhood-plan.md" in rendered
     assert "[1](#source-local-1)" in rendered
     assert '<a id="source-local-1"></a>' in rendered
+
+
+def test_reading_list_exports_filtered_sources_as_grouped_markdown(tmp_path):
+    project = tmp_path / "cooling-question.json"
+    report = tmp_path / "reading-list.md"
+    question = "社区降温试点采用了哪些有效策略？"
+    _run_cli("import", EXAMPLE, "--name", question, "--output", project)
+    sources = json.loads(project.read_text(encoding="utf-8"))["sources"]
+    first, second, excluded = sources[:3]
+
+    first_note = "核对遮阴覆盖范围。"
+    second_note = "比较高温日与常规日的数据。"
+    _run_cli(
+        "reading-list", "add", first["id"], "--run", project,
+        "--topic", "降温策略", "--priority", "高", "--note", first_note,
+    )
+    _run_cli(
+        "reading-list", "add", second["id"], "--run", project,
+        "--topic", "效果评估", "--priority", "中", "--note", second_note,
+    )
+    _run_cli(
+        "reading-list", "add", excluded["id"], "--run", project,
+        "--topic", "施工安排", "--priority", "低",
+    )
+    _run_cli(
+        "阅读清单", "导出", "--run", project, "--out", report,
+        "--topic", "降温策略", "--topic", "效果评估", "--group-by", "priority",
+    )
+
+    rendered = report.read_text(encoding="utf-8")
+    assert f"研究问题：{question}" in rendered
+    assert "## 高" in rendered and "## 中" in rendered
+    assert f"- [{first['title']}](<{first['url']}>)" in rendered
+    assert f"- [{second['title']}](<{second['url']}>)" in rendered
+    assert f"优先级：高\n  - 阅读备注：{first_note}" in rendered
+    assert f"优先级：中\n  - 阅读备注：{second_note}" in rendered
+    assert excluded["title"] not in rendered

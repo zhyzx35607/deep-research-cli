@@ -12,7 +12,7 @@
 - 将研究项目中选定的来源及其标题、网址、备注和引用信息打包为 ZIP，可在其他设备离线查看来源目录和引用清单。
 - 保存主题的问题、检索时间范围、来源和上次检查时间；手动执行更新时比较来源并突出新增来源。
 - 为研究项目订阅 RSS 和 Atom，按标题或摘要筛选新文章，并可抓取所选链接正文加入原有来源列表。
-- 将项目来源加入待读清单，标记未读、阅读中或已读，记录阅读备注并查看下一篇来源。
+- 从研究项目挑选待读来源，按主题或优先级整理，保留研究问题、来源链接和个人备注，并导出可打印的 Markdown 阅读清单；也可标记未读、阅读中或已读并查看下一篇来源。
 - 从研究结论创建行动项，记录负责人、截止日期、优先级和来源引用；支持编辑、按状态筛选、标记完成及导出 Markdown。
 - 将已有研究来源按主题整理成阅读简报，显示标题、摘要和原始链接，并可按主题筛选后导出 Markdown。
 - 对已保存研究进行全文搜索、引用核对和后续问答；还可将来源整理为逐项带链接与原文摘录的事件时间线，并导出文献、决策矩阵等成果。
@@ -280,7 +280,7 @@ deep-research citation-export examples/renewables-run.json \
 
 ## 管理来源阅读清单
 
-`reading-list` 可将已有研究项目中的来源逐篇加入待读清单，并记录“未读”“阅读中”或“已读”状态、一句阅读备注和待读顺序。清单数据保存在项目旁的 `.reading.json` 文件中，例如 `run.json` 对应 `run.json.reading.json`，不会改写项目中的来源正文或已有报告。`next` 会显示排序最前的未读来源，并提供本地快照位置或原始链接。
+`reading-list` 可从已有研究项目中挑选来源加入待读清单，为每篇来源设置主题、优先级和个人阅读备注，并按主题或优先级排序导出带可点击链接的 Markdown。清单会保留项目研究问题、来源标题和网址。清单数据保存在项目旁的 `.reading.json` 文件中，例如 `run.json` 对应 `run.json.reading.json`，不会改写项目中的来源正文或已有报告。也可记录“未读”“阅读中”或“已读”状态和调整阅读顺序；`next` 会显示排序最前的未读来源，并提供本地快照位置或原始链接。
 
 下面使用仓库已有的可再生能源研究项目。先复制到临时目录，避免在示例文件旁写入清单数据；再添加两篇来源、调整待读顺序、记录进度和备注，并查看下一篇未读来源：
 
@@ -291,18 +291,21 @@ cp examples/renewables-run.json "$DEMO_DIR/renewables-run.json"
 PROJECT="$DEMO_DIR/renewables-run.json"
 
 deep-research reading-list add iea-renewables-2024 --run "$PROJECT"
-deep-research reading-list add irena-statistics-2024 --run "$PROJECT"
+deep-research reading-list add irena-statistics-2024 --run "$PROJECT" \
+  --topic "装机与发电" --priority 高 --note "核对统计口径及容量定义"
 deep-research reading-list move irena-statistics-2024 --position 1 --run "$PROJECT"
 deep-research reading-list list --run "$PROJECT"
+deep-research reading-list export --run "$PROJECT" \
+  --group-by priority --out "$DEMO_DIR/可再生能源阅读清单.md"
+deep-research reading-list export --run "$PROJECT" --topic "装机与发电" \
+  --group-by topic --out "$DEMO_DIR/装机与发电阅读清单.md"
 deep-research reading-list next --run "$PROJECT"
 deep-research reading-list set irena-statistics-2024 --status 阅读中 --run "$PROJECT"
-deep-research reading-list note irena-statistics-2024 \
-  --note "核对统计口径及容量定义" --run "$PROJECT"
 deep-research reading-list set irena-statistics-2024 --status 已读 --run "$PROJECT"
 deep-research reading-list next --run "$PROJECT"
 ```
 
-`add` 使用研究项目中已有的来源 ID；可先通过 `deep-research reading-list sources --run "$PROJECT"` 查看项目来源并选择要读的材料。`move` 也可写作 `reorder`，`--position 1` 表示将来源移到待读顺序首位。`set` 更新状态，`note` 保存一句阅读备注；状态、备注和顺序在后续 CLI 进程中仍然可用。下一篇来源有本地快照时会显示快照位置和查看方式，没有快照时会显示原始链接。
+`add` 使用研究项目中已有的来源 ID；可先通过 `deep-research reading-list sources --run "$PROJECT"` 查看来源并挑选材料。`--topic` 和 `--priority` 可在加入清单时分别设置主题和高、中、低优先级，`--note` 记录个人阅读备注。`export` 默认导出当前清单中的来源；尚未挑选来源时会使用项目全部来源。可重复指定 `--source`、`--topic` 或 `--priority` 进一步筛选；`--group-by topic` 或 `--group-by priority` 设置分组方式。Markdown 会保留研究问题、来源标题、可点击的网址、优先级和备注，适合打印或分享。主题、优先级和备注保存在项目旁的 `.reading.json` 文件中。`move` 也可写作 `reorder`，`--position 1` 表示将来源移到待读顺序首位。`set` 更新阅读状态，`note` 命令可单独修改备注；清单信息会在后续 CLI 进程中继续保留。下一篇来源有本地快照时会显示快照位置和查看方式，没有快照时会显示原始链接。
 
 运行 `deep-research reading-list --help` 查看命令选项。[本地阅读清单示例](examples/reading_list/README.md)提供可直接执行的来源阅读进度冒烟流程。
 
