@@ -612,6 +612,29 @@ deep-research citation-check examples/renewables-run.json \
   --timeout 5
 ```
 
+以下记录用真实研究项目和报告执行 CLI 冒烟检查。临时报告副本追加一条缺失引用，原始示例保持不变：
+
+```sh
+tmp_dir=$(mktemp -d)
+python3 - "$tmp_dir/report.md" <<'PY'
+import sys
+from pathlib import Path
+
+report = Path("examples/offline_report_site/report.md").read_text(encoding="utf-8")
+Path(sys.argv[1]).write_text(
+    report + "\n\n## 冒烟核对\n\n这条引用在项目来源中不存在。[99]\n",
+    encoding="utf-8",
+)
+PY
+PYTHONPATH=src python3 -m deep_research citation-check \
+  examples/renewables-run.json \
+  --report "$tmp_dir/report.md" \
+  --out "$tmp_dir/checklist.md" \
+  --timeout 2
+```
+
+2026-12-11 的运行结果为检查 8 处引用并发现 3 项待核对，其中 `[99]` 被标记为缺失来源；来源 `[1]` 和 `[3]` 可访问，来源 `[2]` 返回 HTTP 403。
+
 省略 `--out` 时，清单会输出到终端；可运行 `deep-research citation-check --help` 查看参数。
 
 清单会列出问题所在章节和报告中的引用内容，并汇总已确认可访问的来源。检查后修正报告引用或项目中的来源链接，再执行相同命令即可确认问题是否已解决。
