@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import tempfile
 from collections.abc import Mapping, Sequence
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 
 def _now() -> str:
@@ -95,6 +97,19 @@ def _source_ids(value: Any) -> list[str]:
     return []
 
 
+def _markdown_text(value: Any) -> str:
+    text = " ".join(str(value or "").split())
+    return re.sub(r"([\\`*_{}\[\]<>()#+.!|])", r"\\\1", text)
+
+
+def _markdown_code(value: Any) -> str:
+    text = " ".join(str(value or "").split())
+    delimiter = "`" * (max((len(run) for run in re.findall(r"`+", text)), default=0) + 1)
+    if text.startswith("`") or text.endswith("`"):
+        text = f" {text} "
+    return f"{delimiter}{text}{delimiter}"
+
+
 def _note_events(project: Mapping[str, Any]) -> list[dict[str, Any]]:
     session = project.get("resume_session")
     notes = session.get("notes", []) if isinstance(session, Mapping) else []
@@ -171,7 +186,7 @@ def render_markdown(events: Sequence[Mapping[str, Any]], project: Mapping[str, A
     """Render project activity as UTF-8 friendly Simplified Chinese Markdown."""
     topic = "研究项目"
     if isinstance(project, Mapping):
-        topic = str(project.get("topic") or project.get("question") or topic)
+        topic = _markdown_text(project.get("topic") or project.get("question") or topic)
     lines = [f"# 研究项目时间线：{topic}", "", f"共 {len(events)} 条记录。", ""]
     source_records = project.get("sources", []) if isinstance(project, Mapping) else []
     sources = {
@@ -182,25 +197,30 @@ def render_markdown(events: Sequence[Mapping[str, Any]], project: Mapping[str, A
     for event in events:
         occurred_at = str(event.get("occurred_at") or "")
         day = occurred_at[:10]
-        lines.append(f"## {day} · {event.get('event_type') or '项目活动'}")
+        event_type = _markdown_text(event.get("event_type") or "项目活动")
+        lines.append(f"## {day} · {event_type}")
         if len(occurred_at) > 10:
-            lines.append(f"- 时间：{occurred_at}")
-        summary = str(event.get("summary") or "").strip()
+            lines.append(f"- 时间：{_markdown_text(occurred_at)}")
+        summary = _markdown_text(event.get("summary"))
         if summary:
             lines.append(f"- 记录：{summary}")
         linked_sources = []
         for source_id in _source_ids(event.get("source_ids")):
             source = sources.get(source_id)
             if not source:
-                linked_sources.append(source_id)
+                linked_sources.append(_markdown_text(source_id))
                 continue
-            title = str(source.get("title") or source_id)
+            title = _markdown_text(source.get("title") or source_id)
             url = str(source.get("url") or "")
-            linked_sources.append(f"[{title}](<{url}>)" if url else title)
+            if url.lower().startswith(("http://", "https://", "file://")):
+                safe_url = quote(url, safe=":/?#[]@!$&'()*+,;=%")
+                linked_sources.append(f"[{title}](<{safe_url}>)")
+            else:
+                linked_sources.append(title)
         if linked_sources:
             lines.append(f"- 来源：{'、'.join(linked_sources)}")
         artifact = event.get("artifact")
         if artifact:
-            lines.append(f"- 文件：`{artifact}`")
+            lines.append(f"- 文件：{_markdown_code(artifact)}")
         lines.append("")
     return "\n".join(lines).rstrip() + "\n"

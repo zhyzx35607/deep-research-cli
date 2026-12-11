@@ -3256,6 +3256,15 @@ def _research_timeline(args: argparse.Namespace) -> int:
 
     if args.from_date and args.to_date and args.from_date > args.to_date:
         raise ValueError("--from 不能晚于 --to")
+    if args.out and (
+        args.out.resolve() == args.project.resolve()
+        or (
+            args.out.exists()
+            and args.project.exists()
+            and args.out.samefile(args.project)
+        )
+    ):
+        raise ValueError("时间线输出路径不能覆盖研究项目文件")
     project = load_session(args.project)
     events = build_timeline(project, since=args.from_date, until=args.to_date)
     rendered = render_markdown(events, project=project)
