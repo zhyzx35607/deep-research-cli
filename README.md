@@ -620,9 +620,9 @@ deep-research 来源对照 examples/renewables-run.json \
 
 省略 `--source` 可比较项目中的全部来源；省略 `--out` 可直接在终端查看对照表。运行 `deep-research 来源对照 --help` 查看参数说明。更多用法见[来源对照示例](examples/source_comparison/README.md)。
 
-## 整理来源证据矩阵
+## 生成可筛选的来源证据对照表
 
-`source-matrix` 从已有研究项目生成来源对照表，按来源列出观点、证据摘录、备注和原始来源链接。研究者可用 `set` 补充或更新标注；标注单独保存在项目同目录、以项目名命名的 `<项目名>.source-matrix.json` 文件中（例如 `城区降温试点.source-matrix.json`），不会改写原项目。`export` 可按来源 ID 和观点筛选，并导出 Markdown 或 CSV；Markdown 中的来源标题链接回项目记录的原始网址。
+`source-matrix` 从已有研究项目生成来源对照表，按来源并列展示观点、证据摘录、备注和原始来源链接，便于核对不同来源的说法。研究者可用 `set` 补充或更新标注；标注单独保存在项目同目录、以项目名命名的 `<项目名>.source-matrix.json` 文件中（例如 `城区降温试点.source-matrix.json`），不会改写原项目。`export` 可按来源 ID 和观点筛选，并导出 Markdown 或 CSV；Markdown 中的来源标题链接回项目记录的原始网址。
 
 已有研究项目可以直接生成对照表，不必先填写观点或证据；下面使用仓库附带的研究项目导出 Markdown：
 
