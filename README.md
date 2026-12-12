@@ -584,6 +584,23 @@ deep-research questions export "$DEMO_DIR/河湾区屋顶绿化问题树.json" \
 
 状态值为 `todo`（待查）、`in_progress`（进行中）和 `answered`（已回答）。示例中的 `local-1` 是按文件名排序后第一份资料的来源 ID。完整资料与说明见[问题树示例](examples/question_tree/README.md)。
 
+## 生成来源证据矩阵
+
+`source-evidence-matrix` 根据已保存的研究项目整理来源证据；可用 `--questions` 指定问题树，按问题组织证据。默认将 Markdown 矩阵显示在终端，指定 `--out` 可保存到文件。下面先用仓库附带的可再生能源项目生成矩阵；第二条命令复用上文问题树示例创建的项目和问题树：
+
+```sh
+# 将仓库示例保存为 Markdown 矩阵
+deep-research source-evidence-matrix examples/renewables-run.json \
+  --out reports/可再生能源来源证据矩阵.md
+
+# 按上文创建的问题树整理河湾区学校屋顶绿化项目证据
+deep-research source-evidence-matrix "$DEMO_DIR/河湾区屋顶绿化研究.json" \
+  --questions "$DEMO_DIR/河湾区屋顶绿化问题树.json" \
+  --out "$DEMO_DIR/河湾区屋顶绿化来源证据矩阵.md"
+```
+
+省略 `--questions` 时直接使用研究项目中的来源证据；省略 `--out` 时输出到终端。运行 `deep-research source-evidence-matrix --help` 查看参数说明。
+
 ## 暂停并继续研究项目
 
 长研究任务可以保存为同一个研究项目。创建项目时一次列出问题，工具会按顺序处理，并把问题进度、已收集来源和阶段性笔记保存到项目文件。运行结束或中断后，再次使用同一项目文件即可查看进度并从下一个未完成问题继续。继续时会沿用项目已有来源，不会重新处理已完成的问题。需要复核某个问题时，可以单独指定它重新执行，新结果仍写回原项目。

@@ -586,6 +586,26 @@ def _parser() -> argparse.ArgumentParser:
         "--out", type=Path, help="Markdown 输出路径（省略时显示在终端）"
     )
 
+    source_evidence_matrix = commands.add_parser(
+        "source-evidence-matrix",
+        aliases=["来源证据矩阵"],
+        help="根据研究项目和问题树生成来源证据矩阵",
+        description="按研究问题整理已有来源的证据，并导出 Markdown 矩阵。",
+    )
+    source_evidence_matrix.add_argument("run", type=Path, metavar="RUN", help="研究项目 JSON 文件")
+    source_evidence_matrix.add_argument(
+        "--questions",
+        type=Path,
+        metavar="QUESTION_TREE_JSON",
+        help="可选的问题树 JSON 文件",
+    )
+    source_evidence_matrix.add_argument(
+        "--out",
+        type=Path,
+        metavar="MARKDOWN",
+        help="Markdown 输出文件（省略时显示在终端）",
+    )
+
     source_matrix = commands.add_parser(
         "source-matrix",
         aliases=["来源矩阵"],
@@ -2705,6 +2725,36 @@ def _source_matrix(args: argparse.Namespace) -> int:
     return 0
 
 
+def _source_evidence_matrix(args: argparse.Namespace) -> int:
+    protected_paths = {args.run.resolve()}
+    if args.questions is not None:
+        protected_paths.add(args.questions.resolve())
+    if args.out is not None and args.out.resolve() in protected_paths:
+        raise ValueError("Markdown 输出路径不能覆盖研究项目或问题树文件")
+
+    run = json.loads(args.run.read_text(encoding="utf-8"))
+    question_tree = (
+        json.loads(args.questions.read_text(encoding="utf-8"))
+        if args.questions is not None
+        else None
+    )
+
+    from .source_evidence_matrix.core import build_matrix
+    from .source_evidence_matrix.render import render_markdown
+
+    matrix = build_matrix(run, question_tree)
+    rendered = render_markdown(matrix)
+    if args.out is not None:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(rendered, encoding="utf-8")
+        print(f"已导出来源证据矩阵：{args.out}")
+    else:
+        sys.stdout.write(rendered)
+        if rendered and not rendered.endswith("\n"):
+            sys.stdout.write("\n")
+    return 0
+
+
 def _bibliography(args: argparse.Namespace) -> int:
     if args.bibliography_action == "preview":
         print(preview_run(args.run, args.overrides))
@@ -3653,6 +3703,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _source_comparison(args)
         if args.command in {"source-matrix", "来源矩阵"}:
             return _source_matrix(args)
+        if args.command in {"source-evidence-matrix", "来源证据矩阵"}:
+            return _source_evidence_matrix(args)
         if args.command in {"claim-matrix", "主张矩阵"}:
             return _claim_matrix(args)
         if args.command == "bibliography":
