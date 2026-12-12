@@ -32,6 +32,7 @@ class BibliographyExportCliTest(unittest.TestCase):
         self.assertIn("待补充信息", preview)
         self.assertIn("作者", missing_source)
         self.assertIn("发布日期", missing_source)
+        self.assertIn("访问日期", missing_source)
 
         with tempfile.TemporaryDirectory() as temp_dir:
             output = Path(temp_dir) / "references.md"
@@ -74,6 +75,10 @@ class BibliographyExportCliTest(unittest.TestCase):
             "https://www.epa.gov/heatislands/heat-island-reduction-solutions",
             bibliography,
         )
+        self.assertIn(
+            "[Heat Island Reduction Solutions](https://www.epa.gov/heatislands/heat-island-reduction-solutions)",
+            bibliography,
+        )
         self.assertIn("https://example.org/community-cooling-notes", bibliography)
         self.assertIn("note = {研究项目来源 ID: who-heat-health}", bibtex)
         self.assertIn("note = {研究项目来源 ID: epa-heat-islands}", bibtex)
@@ -114,7 +119,7 @@ class BibliographyExportCliTest(unittest.TestCase):
                 for index, line in enumerate(markdown_lines)
                 if "Heat Island Reduction Solutions" in line
             )
-            self.assertIn("待补充字段：作者、发布日期", markdown_lines[epa_citation + 1])
+            self.assertIn("待补充字段：作者、发布日期、访问日期", markdown_lines[epa_citation + 1])
 
             bibtex_blocks = bibtex_output.read_text(encoding="utf-8").strip().split("\n\n")
             epa_entry = next(
@@ -123,7 +128,7 @@ class BibliographyExportCliTest(unittest.TestCase):
                 if "title = {Heat Island Reduction Solutions}" in block
             )
             self.assertIn("% 待补充字段", bibtex_blocks[epa_entry + 1])
-            self.assertIn("作者、发布日期", bibtex_blocks[epa_entry + 1])
+            self.assertIn("作者、发布日期、访问日期", bibtex_blocks[epa_entry + 1])
 
     def test_bibtex_preserves_raw_source_urls(self):
         with tempfile.TemporaryDirectory() as temp_dir:

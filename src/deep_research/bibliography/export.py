@@ -9,7 +9,7 @@ import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import quote, urlsplit, urlunsplit
 
 
 @dataclass
@@ -212,6 +212,21 @@ def _year(date: str) -> str:
     return match.group(0) if match else ""
 
 
+def _sort_sources(sources: list[Source]) -> list[Source]:
+    def sort_key(source: Source) -> tuple[str, bool, str, str, str]:
+        author = source.authors[0].casefold() if source.authors else source.title.casefold()
+        year = _year(source.publication_date)
+        return (
+            author,
+            not bool(year),
+            year,
+            source.title.casefold(),
+            source.citation_key.casefold(),
+        )
+
+    return sorted(sources, key=sort_key)
+
+
 def _citation_base(source: Source) -> str:
     author = _slug(source.authors[0].split()[-1]) if source.authors else ""
     title = _slug(source.title)[:24]
@@ -332,7 +347,12 @@ def _markdown(sources: list[Source]) -> str:
     lines = ["# 参考文献", ""]
     for source in sources:
         title = source.title or "Untitled source"
-        title_text = f"[{title}]({source.url})" if source.url else title
+        if source.url:
+            link_text = "".join("\\" + character if character in "\\[]" else character for character in title)
+            url = quote(source.url, safe=":/?#[]@!$&'*+,;=%")
+            title_text = f"[{link_text}]({url})"
+        else:
+            title_text = title
         authors = ", ".join(source.authors) if source.authors else "Unknown author"
         citation = f"{authors}."
         if source.publication_date:
@@ -364,6 +384,7 @@ def _source_listing(run_id: str, sources: list[Source]) -> str:
 def preview_run(run_path: Path, overrides_path: Path | None = None) -> str:
     run_id, sources = _load_run(run_path, overrides_path)
     _assign_keys(sources)
+    sources = _sort_sources(sources)
     lines = [
         f"研究运行：{run_id}",
         f"来源数：{sum(len(source.source_refs) for source in sources)}（{len(sources)} 条独立来源）",
@@ -404,6 +425,7 @@ def export_run(
 ) -> Path | str:
     run_id, sources = _load_run(run_path, overrides_path)
     _assign_keys(sources)
+    sources = _sort_sources(sources)
     formatters = {"bibtex": _bibtex, "ris": _ris, "markdown": _markdown}
     if export_format not in formatters:
         raise ValueError(f"unsupported export format: {export_format}")
