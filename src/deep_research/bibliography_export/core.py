@@ -11,6 +11,7 @@ from ..bibliography.export import (
     _bibtex,
     _load_run,
     _markdown,
+    _sort_sources,
     _source_listing,
 )
 
@@ -25,6 +26,8 @@ def _missing_fields(source: Source) -> list[str]:
         missing.append("发布日期")
     if not source.url:
         missing.append("网址")
+    if not source.access_date:
+        missing.append("访问日期")
     return missing
 
 
@@ -55,6 +58,7 @@ def preview_run(run_path: Path, overrides_path: Path | None = None) -> str:
     """Show citation keys, source metadata, and fields to verify before citing."""
     run_id, sources = _load_run(Path(run_path), overrides_path)
     _assign_keys(sources)
+    sources = _sort_sources(sources)
     source_count = sum(len(source.source_refs) for source in sources)
     lines = [
         f"研究项目：{run_id}",
@@ -81,6 +85,8 @@ def preview_run(run_path: Path, overrides_path: Path | None = None) -> str:
             missing.append("标题")
         if not source.url:
             missing.append("网址")
+        if not source.access_date:
+            missing.append("访问日期")
 
         title = source.title.replace("|", "\\|")
         lines.append(
@@ -106,6 +112,7 @@ def export_run(
     run_path = Path(run_path)
     run_id, sources = _load_run(run_path, overrides_path)
     _assign_keys(sources)
+    sources = _sort_sources(sources)
     rendered = formatters[export_format](sources)
     rendered = _mark_missing_fields(export_format, rendered, sources)
     if output_path is None:

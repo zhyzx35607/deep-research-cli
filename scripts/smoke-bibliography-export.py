@@ -27,43 +27,53 @@ def main():
 
     run_path = EXAMPLE / "run.json"
     preview = run("bibliography", "preview", run_path)
-    missing_source = next(line for line in preview.splitlines() if "source-2" in line)
-    for field in ("作者", "发布日期"):
+    missing_source = next(line for line in preview.splitlines() if "epa-heat-islands" in line)
+    for field in ("作者", "发布日期", "访问日期"):
         if field not in missing_source:
-            raise SystemExit(f"预览未提示 source-2 缺少{field}。")
+            raise SystemExit(f"预览未提示 epa-heat-islands 缺少{field}。")
 
     with tempfile.TemporaryDirectory() as temp_dir:
-        output = Path(temp_dir) / "references.md"
-        run(
-            "bibliography",
-            "export",
-            run_path,
-            "--format",
-            "markdown",
-            "--out",
-            output,
-            "--overrides",
-            EXAMPLE / "overrides.json",
+        outputs = {
+            "markdown": Path(temp_dir) / "references.md",
+            "bibtex": Path(temp_dir) / "references.bib",
+        }
+        for export_format, output in outputs.items():
+            run(
+                "bibliography",
+                "export",
+                run_path,
+                "--format",
+                export_format,
+                "--out",
+                output,
+                "--overrides",
+                EXAMPLE / "overrides.json",
+            )
+        markdown = outputs["markdown"].read_text(encoding="utf-8")
+        bibtex = outputs["bibtex"].read_text(encoding="utf-8")
+        source_listing = Path(str(outputs["markdown"]) + ".sources.md").read_text(
+            encoding="utf-8"
         )
-        bibliography = output.read_text(encoding="utf-8")
-        source_listing = Path(str(output) + ".sources.md").read_text(encoding="utf-8")
 
     expected_entries = {
-        "河湾社区储能站首轮调度记录": ("林澄", "2025-11-16"),
-        "社区储能运行记录补充说明": ("周禾", "2025-12-03"),
+        "Heat Island Reduction Solutions": ("US EPA", "2014-06-17"),
+        "社区降温调研记录": ("研究小组", "2026-11-18"),
     }
     for title, values in expected_entries.items():
-        entry = next((line for line in bibliography.splitlines() if title in line), "")
-        if not entry:
+        markdown_entry = next((line for line in markdown.splitlines() if title in line), "")
+        bibtex_entry = next(
+            (block for block in bibtex.split("\n\n") if title in block), ""
+        )
+        if not markdown_entry or not bibtex_entry:
             raise SystemExit(f"导出的参考文献缺少来源：{title}")
         for value in values:
-            if value not in entry:
+            if value not in markdown_entry or value not in bibtex_entry:
                 raise SystemExit(f"来源“{title}”的引文缺少预期内容：{value}")
-    for source_id in ("source-1", "source-2"):
+    for source_id in ("epa-heat-islands", "local-cooling-notes"):
         if source_id not in source_listing:
             raise SystemExit(f"来源映射文件缺少 {source_id}。")
 
-    print("参考文献预览与 Markdown 导出冒烟验证通过。")
+    print("参考文献预览、Markdown 与 BibTeX 导出冒烟验证通过。")
 
 
 if __name__ == "__main__":

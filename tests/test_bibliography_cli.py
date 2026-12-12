@@ -108,6 +108,11 @@ class BibliographyCliTest(unittest.TestCase):
                     self.assertEqual(content.count("TY  - ELEC"), 1)
                     self.assertEqual(content.count("ER  -"), 3)
                     self.assertIn("Y2  - 2025-04-03", content)
+                if format_name == "markdown":
+                    self.assertIn(
+                        "[Déjà Vu: Café & AI](https://example.org/paper-a)",
+                        content,
+                    )
 
         overrides = self.root / "overrides.json"
         overrides.write_text(
@@ -158,6 +163,27 @@ class BibliographyCliTest(unittest.TestCase):
                     self.assertIn("date = {2025-02-03}", output)
                     self.assertIn("urldate = {2025-04-02}", output)
 
+    def test_markdown_escapes_link_text_and_url_delimiters(self):
+        self.write_run(
+            [
+                {
+                    "id": "special-markdown",
+                    "title": r"A [title] \\ note",
+                    "authors": ["Ada Researcher"],
+                    "url": "https://example.org/a_(b)?query=two words",
+                }
+            ]
+        )
+
+        output = self.invoke(
+            "bibliography", "export", self.run_path, "--format", "markdown"
+        ).stdout
+
+        self.assertIn(
+            r"[A \[title\] \\\\ note](https://example.org/a_%28b%29?query=two%20words)",
+            output,
+        )
+
     def test_keys_do_not_depend_on_source_order(self):
         forward = [self.sources[0], self.sources[2]]
         reverse = list(reversed(forward))
@@ -174,6 +200,82 @@ class BibliographyCliTest(unittest.TestCase):
             }
 
         self.assertEqual(citation_keys(first), citation_keys(second))
+
+    def test_preview_and_exports_use_author_year_title_order(self):
+        sources = [
+            {
+                "id": "zoe-2020",
+                "title": "Later Author",
+                "authors": ["Zoë Chen"],
+                "publication_date": "2020-01-01",
+                "url": "https://example.org/zoe",
+            },
+            {
+                "id": "ada-2021",
+                "title": "Newer Work",
+                "authors": ["Ada Researcher"],
+                "publication_date": "2021-01-01",
+                "url": "https://example.org/ada-2021",
+            },
+            {
+                "id": "ada-2019-b",
+                "title": "Beta Study",
+                "authors": ["Ada Researcher"],
+                "publication_date": "2019-01-01",
+                "url": "https://example.org/beta",
+            },
+            {
+                "id": "ada-2019-a",
+                "title": "Alpha Study",
+                "authors": ["Ada Researcher"],
+                "publication_date": "2019-01-01",
+                "url": "https://example.org/alpha",
+            },
+        ]
+        expected_titles = ["Alpha Study", "Beta Study", "Newer Work", "Later Author"]
+        exported = {}
+
+        for input_sources in (sources, list(reversed(sources))):
+            self.write_run(input_sources)
+            preview = self.invoke("bibliography", "preview", self.run_path).stdout
+            preview_titles = [
+                line.split(" | ")[2]
+                for line in preview.splitlines()
+                if line.startswith("`")
+            ]
+            self.assertEqual(preview_titles, expected_titles)
+
+            for format_name in ("markdown", "bibtex"):
+                output = self.root / f"references-{format_name}.{format_name}"
+                self.invoke(
+                    "bibliography",
+                    "export",
+                    self.run_path,
+                    "--format",
+                    format_name,
+                    "--out",
+                    output,
+                )
+                exported[(format_name, len(exported))] = output.read_text(encoding="utf-8")
+
+        markdown_exports = [value for (format_name, _), value in exported.items() if format_name == "markdown"]
+        bibtex_exports = [value for (format_name, _), value in exported.items() if format_name == "bibtex"]
+        self.assertEqual(markdown_exports[0], markdown_exports[1])
+        self.assertEqual(bibtex_exports[0], bibtex_exports[1])
+        for text in (markdown_exports[0], bibtex_exports[0]):
+            positions = [text.index(title) for title in expected_titles]
+            self.assertEqual(positions, sorted(positions))
+
+    def test_markdown_file_export_creates_nested_output_directory(self):
+        self.write_run([self.sources[0]])
+        output = self.root / "nested" / "references" / "sources.md"
+
+        self.invoke(
+            "bibliography", "export", self.run_path, "--format", "markdown", "--out", output
+        )
+
+        self.assertTrue(output.is_file())
+        self.assertTrue(Path(str(output) + ".sources.md").is_file())
 
     def test_historical_publication_year_is_exported(self):
         self.write_run(

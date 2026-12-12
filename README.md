@@ -327,7 +327,7 @@ deep-research feed entries --run runs/储能研究.json --subscription feed-3
 
 ## 从研究项目导出参考文献
 
-`bibliography preview` 按来源列出题名、作者、发布日期、访问日期、链接和标识符，并标明缺少的字段。`bibliography export` 可将项目整理成 Markdown、BibTeX 或 RIS。使用 `--overrides` 可以从 JSON 文件补充已核实的元数据，覆盖值只用于预览和导出，不会改写研究项目。
+`bibliography preview` 按作者、出版年份和题名列出来源，并显示题名、作者、发布日期、访问日期、链接、标识符及待补充字段。`bibliography export` 可将项目整理成 Markdown、BibTeX 或 RIS，条目顺序与预览一致。使用 `--overrides` 可以从 JSON 文件补充已核实的元数据，覆盖值只用于预览和导出，不会改写研究项目。
 
 仓库附带一个社区降温研究项目示例。先查看来源信息，再分别导出 Markdown 和 BibTeX：
 
@@ -339,7 +339,7 @@ deep-research bibliography export examples/bibliography_export/run.json \
   --format bibtex --out /tmp/社区降温参考文献.bib
 ```
 
-缺少的作者或日期会在清单中明确标示。示例中的 `epa-heat-islands` 缺少这两项信息。核对原始来源后，可用随示例提供的覆盖文件补充字段；字段名包括 `title`、`authors`、`publication_date`、`access_date`、`url` 和 `identifiers`。
+缺少的作者、发布日期、访问日期等字段会在清单中明确标示。示例中的 `epa-heat-islands` 缺少作者、发布日期和访问日期。访问日期应按实际核实的信息填写，工具不会自动推测；核对原始来源后，可用随示例提供的覆盖文件补充字段。字段名包括 `title`、`authors`、`publication_date`、`access_date`、`url` 和 `identifiers`。
 
 ```sh
 deep-research bibliography preview examples/bibliography_export/run.json \
@@ -349,7 +349,7 @@ deep-research bibliography export examples/bibliography_export/run.json \
   --out /tmp/社区降温参考文献.bib
 ```
 
-文件导出会同时生成带来源链接的 `.sources.md` 对照表，记录引文键与研究项目来源编号；每条 BibTeX 也会在备注字段保留来源 ID。也可将 `--format` 设为 `ris`。完整示例见[参考文献导出示例](examples/bibliography_export/README.md)。
+指定 `--out` 导出文件时，还会将带来源链接的对照表写到完整输出路径后追加 `.sources.md`，例如 `references.md.sources.md` 或 `references.bib.sources.md`；对照表记录引文键与研究项目来源编号，每条 BibTeX 也会在备注字段保留来源 ID。也可将 `--format` 设为 `ris`。完整示例见[参考文献导出示例](examples/bibliography_export/README.md)。
 
 生成 `.bib` 文件后，可在 Zotero、JabRef 等文献管理器中选择“导入”，再选中该文件并确认导入预览。缺少的题录字段会使用清楚标示的占位值，正式引用前请在文献管理器中核对并编辑。
 
