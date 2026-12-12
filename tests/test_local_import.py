@@ -34,7 +34,8 @@ def test_mixed_formats_preserve_local_sources_and_saved_run_compatibility(tmp_pa
         Path(__file__).resolve().parents[1] / "examples" / "claim_comparison" / "run.json"
     )
     assert len(legacy["sources"]) == 2
-    assert all(set(source) == {"id", "title", "url", "text"} for source in legacy["sources"])
+    assert all({"id", "title", "url", "text"} <= set(source) for source in legacy["sources"])
+    assert legacy["sources"][0]["authors"] == ["David Card", "Alan B. Krueger"]
 
 
 def test_recursive_import_lists_unreadable_files(tmp_path):

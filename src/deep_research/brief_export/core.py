@@ -63,6 +63,16 @@ _UNRESOLVED_MARKERS = (
     "未知",
     "有待",
     "未解决",
+    "没有给出",
+    "未给出",
+    "没有记载",
+    "未记载",
+    "没有说明",
+    "未说明",
+    "没有提供",
+    "未提供",
+    "缺少",
+    "缺乏",
     # Saved projects may contain English source excerpts even when the brief
     # itself is rendered in Chinese.
     "TBD",
@@ -294,7 +304,7 @@ def compose_brief(
     selected_records = [
         record for record, source_id in zip(all_records, source_ids_in_run) if source_id in wanted
     ]
-    if not selected_records:
+    if not selected_records and source_ids is not None:
         raise ValueError("source selection contains no sources")
 
     sources: list[BriefSource] = []
@@ -319,31 +329,32 @@ def compose_brief(
             )
         )
 
-    selected_run = dict(run)
-    selected_run[records_key] = selected_records
-    matrix = compare_run(selected_run)
     findings: list[Finding] = []
     caveats: list[Caveat] = []
     seen_caveats: set[tuple[str, str]] = set()
-    for claim in matrix.claims:
-        quotes: list[Quote] = []
-        for source in matrix.sources:
-            for evidence in claim.cells[source.id].evidence:
-                quote = _make_quote(evidence.source_id, evidence.quote)
-                if quote.text:
-                    quotes.append(quote)
-                    if evidence.status in {"uncertain", "contradiction"}:
-                        key = (quote.source_id, quote.text)
-                        if key not in seen_caveats:
-                            reason = (
-                                "来源表述存在不确定性"
-                                if evidence.status == "uncertain"
-                                else "来源之间的证据存在冲突"
-                            )
-                            caveats.append(Caveat(reason=reason, quote=quote))
-                            seen_caveats.add(key)
-        if quotes:
-            findings.append(Finding(statement=claim.text, quotes=quotes))
+    if selected_records:
+        selected_run = dict(run)
+        selected_run[records_key] = selected_records
+        matrix = compare_run(selected_run)
+        for claim in matrix.claims:
+            quotes: list[Quote] = []
+            for source in matrix.sources:
+                for evidence in claim.cells[source.id].evidence:
+                    quote = _make_quote(evidence.source_id, evidence.quote)
+                    if quote.text:
+                        quotes.append(quote)
+                        if evidence.status in {"uncertain", "contradiction"}:
+                            key = (quote.source_id, quote.text)
+                            if key not in seen_caveats:
+                                reason = (
+                                    "来源表述存在不确定性"
+                                    if evidence.status == "uncertain"
+                                    else "来源之间的证据存在冲突"
+                                )
+                                caveats.append(Caveat(reason=reason, quote=quote))
+                                seen_caveats.add(key)
+            if quotes:
+                findings.append(Finding(statement=claim.text, quotes=quotes))
 
     # claim_matrix currently tokenizes English prose. Add CJK sentences and
     # preserve unpunctuated excerpts so existing projects remain useful.

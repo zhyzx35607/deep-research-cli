@@ -77,37 +77,37 @@ export OPENAI_MODEL="gpt-4o-mini"                  # 可选
 
 ## 从已有研究项目生成汇报简报
 
-`brief-export` 直接读取已经保存的研究项目 JSON，不会重新抓取来源。它把项目内容整理成便于快速汇报的 Markdown，按以下顺序保留可回查信息：
+`brief-export` 直接读取已经保存的研究项目 JSON，不会重新抓取来源。简报使用简体中文栏目，并从项目中整理可回查的信息：
 
-- **研究问题**：使用项目中保存的 `question`、`topic` 或检索问题。
-- **重点发现**：从来源正文和摘录中归纳可引用的发现，每条发现附项目来源编号。
-- **来源链接**：列出来源标题、来源 ID、日期和原始网址，引用编号可以跳回来源清单。
-- **待核实事项**：列出来源措辞不确定或来源之间存在冲突的证据；没有识别到时也会明确标注。
+- **研究问题**：读取项目保存的问题或主题。
+- **重点发现**：从来源正文和摘录提取发现，并附上对应的来源编号；原文摘录保留项目中的语言。
+- **待核实事项**：列出项目中未回答的问题、明确标记待核实的内容，以及不确定或相互冲突的证据；没有识别到时会明确标注。
+- **来源**：列出来源标题、来源 ID、日期和原始网址。
 
-不传输出路径时，简报会直接预览在终端；使用 `--out`（或等价的 `--output`）即可导出独立的 UTF-8 Markdown 文件。下面使用仓库附带的研究项目进行预览和导出：
+不传输出路径时，Markdown 简报会直接显示在终端。使用 `--out`（或等价的 `--output`）可导出独立的 UTF-8 Markdown 文件。下面使用仓库附带的研究项目进行预览和导出：
 
 ```sh
 # 在终端预览 Markdown 简报
-deep-research brief-export examples/renewables-run.json
+deep-research brief-export examples/event_timeline/saved-run.json
 
 # 导出到指定路径，目录不存在时会自动创建
 mkdir -p reports
-deep-research brief-export examples/renewables-run.json \
-  --out reports/可再生能源汇报简报.md
+deep-research brief-export examples/event_timeline/saved-run.json \
+  --out reports/图书馆翻修汇报简报.md
 ```
 
-默认包含项目中的全部来源；可重复指定 `--source` 只保留需要汇报的来源，也可以用 `--title` 设置标题：
+默认包含项目中的全部来源；可重复指定 `--source` 只保留需要汇报的来源，也可以用 `--title` 设置标题。`--section` 可重复指定需要显示的栏目；Markdown 是默认格式，也可指定 `--format html` 导出 HTML：
 
 ```sh
-deep-research brief-export examples/renewables-run.json \
-  --source iea-renewables-2024 \
-  --source irena-statistics-2024 \
-  --title "可再生能源增长汇报" \
+deep-research brief-export examples/event_timeline/saved-run.json \
+  --source construction-diary \
+  --source service-note \
+  --title "图书馆翻修进展简报" \
   --format markdown \
-  --out reports/可再生能源重点简报.md
+  --out reports/图书馆翻修重点简报.md
 ```
 
-导出的 Markdown 包含研究问题、重点发现、待核实事项和来源清单四个栏目。引用使用文内编号链接到文末来源，来源网址仍取自原研究项目；因此接收者可以从简报回到原始网页或项目中的来源记录继续核对。运行 `deep-research brief-export --help` 查看完整参数。
+导出的 Markdown 包含研究问题、重点发现、待核实事项和来源四个栏目。文内引用编号链接到文末对应的来源条目，条目保留项目中的原始网址和来源 ID，读者可继续打开网页或回到研究项目核对。运行 `deep-research brief-export --help` 查看完整参数。
 
 ## 保存网页来源快照
 

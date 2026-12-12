@@ -1,4 +1,5 @@
 import json
+import os
 import re
 import subprocess
 import sys
@@ -8,6 +9,7 @@ from pathlib import Path
 from deep_research.brief_export import compose_brief, render_html, render_markdown
 
 EXAMPLE_RUN = Path(__file__).resolve().parents[1] / "examples" / "brief_export" / "run.json"
+SAVED_PROJECT = Path(__file__).resolve().parents[1] / "examples" / "event_timeline" / "saved-run.json"
 
 
 class _Links(HTMLParser):
@@ -44,6 +46,19 @@ def _export(format_name: str, output: Path) -> str:
         encoding="utf-8",
     )
     return output.read_text(encoding="utf-8")
+
+
+def _run_saved_project(*args: str) -> subprocess.CompletedProcess[str]:
+    root = Path(__file__).resolve().parents[1]
+    return subprocess.run(
+        [sys.executable, "-m", "deep_research", "brief-export", str(SAVED_PROJECT), *args],
+        cwd=root,
+        env={**os.environ, "PYTHONPATH": str(root / "src")},
+        check=True,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
 
 
 def test_cli_exports_markdown_and_html_with_resolving_citations(tmp_path):
@@ -91,9 +106,9 @@ def test_composer_groups_excerpts_and_respects_brief_options():
     assert selected.sections == {"findings", "sources"}
 
     markdown = render_markdown(selected)
-    assert "## Findings" in markdown
-    assert "## Research question" not in markdown
-    assert "## Caveats" not in markdown
+    assert "## 重点发现" in markdown
+    assert "## 研究问题" not in markdown
+    assert "## 待核实事项" not in markdown
     markdown_refs = set(re.findall(r"\]\(#([^)]*)\)", markdown))
     markdown_targets = set(re.findall(r'<a\s+id="([^"]+)"', markdown))
     assert markdown_refs == markdown_targets == {"source-utility-tariff-study"}
@@ -102,3 +117,27 @@ def test_composer_groups_excerpts_and_respects_brief_options():
     links = _Links()
     links.feed(html)
     assert links.fragments == links.targets == {"source-utility-tariff-study"}
+
+
+def test_cli_previews_and_reopens_brief_from_saved_research_project(tmp_path):
+    preview = _run_saved_project().stdout
+    output = tmp_path / "可再生能源简报.md"
+    _run_saved_project("--output", str(output))
+
+    exported = output.read_text(encoding="utf-8")
+    assert exported == preview
+    assert "## 研究问题" in exported
+    assert "## 重点发现" in exported
+    assert "## 待核实事项" in exported
+    assert "虚构的西港市中央图书馆翻修经过" in exported
+    assert "市议会会议纪要记载" in exported
+    assert "资料没有记载这项服务何时开始或结束" in exported
+    assert "待核实：来源内容包含“没有给出”" in exported
+    assert "待核实：来源内容包含“没有记载”" in exported
+    assert "https://example.org/xigang/construction-diary" in exported
+    assert "https://example.org/xigang/service-note" in exported
+
+    references = set(re.findall(r"\]\(#([^)]*)\)", exported))
+    targets = set(re.findall(r'<a\s+id="([^"]+)"', exported))
+    assert references
+    assert references <= targets

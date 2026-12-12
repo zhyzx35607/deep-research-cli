@@ -49,9 +49,9 @@ def render_markdown(brief: Brief) -> str:
     if brief.run_id:
         lines.extend((f"研究项目：`{brief.run_id}`", ""))
     if "question" in brief.sections:
-        lines.extend(("## 研究问题", "", "<!-- ## Research question -->", brief.question, ""))
+        lines.extend(("## 研究问题", "", brief.question, ""))
     if "findings" in brief.sections:
-        lines.extend(("## 重点发现", "", "<!-- ## Findings -->"))
+        lines.extend(("## 重点发现", ""))
         if not brief.findings:
             lines.extend(("暂无可引用的来源摘录。", ""))
         for index, finding in enumerate(brief.findings, 1):
@@ -60,7 +60,7 @@ def render_markdown(brief: Brief) -> str:
             lines.extend(_markdown_quote(quote, sources) for quote in finding.quotes)
             lines.append("")
     if "caveats" in brief.sections:
-        lines.extend(("## 待核实事项", "", "<!-- ## Caveats -->"))
+        lines.extend(("## 待核实事项", ""))
         if brief.caveats:
             for caveat in brief.caveats:
                 lines.extend((f"- {caveat.reason}", ""))
@@ -70,7 +70,9 @@ def render_markdown(brief: Brief) -> str:
         else:
             lines.extend(("暂未识别出明确的不确定表述或相互冲突的证据。", ""))
     # This appendix is structural: citation links must always resolve inside the artifact.
-    lines.extend(("## 来源", "", "<!-- ## Sources -->"))
+    lines.extend(("## 来源", ""))
+    if not brief.sources:
+        lines.extend(("项目尚未记录来源。", ""))
     for source in brief.sources:
         lines.append(f'<a id="{source.anchor}"></a>')
         title = source.title
@@ -148,6 +150,8 @@ def render_html(brief: Brief) -> str:
             caveats = "<p>暂未识别出明确的不确定表述或相互冲突的证据。</p>"
         blocks.append(f'<section><h2>待核实事项</h2>{caveats}</section>')
     items = "".join(_html_source(source) for source in brief.sources)
+    if not items:
+        items = "<li>项目尚未记录来源。</li>"
     blocks.append(f'<section><h2>来源</h2><ol class="sources">{items}</ol></section>')
 
     title = escape(brief.title)

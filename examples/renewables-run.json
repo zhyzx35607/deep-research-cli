@@ -86,6 +86,94 @@
         "cop28-tripling-pledge"
       ],
       "artifact": "研究报告.html"
+    },
+    {
+      "occurred_at": "2026-12-12T01:13:10.060749Z",
+      "event_type": "报告生成",
+      "summary": "生成离线网页研究报告：renewables.html",
+      "source_ids": [
+        "iea-renewables-2024",
+        "irena-statistics-2024",
+        "cop28-tripling-pledge"
+      ],
+      "artifact": "renewables.html"
+    },
+    {
+      "occurred_at": "2026-12-12T01:13:19.453794Z",
+      "event_type": "报告生成",
+      "summary": "生成离线网页研究报告：研究报告.html",
+      "source_ids": [
+        "iea-renewables-2024",
+        "irena-statistics-2024",
+        "cop28-tripling-pledge"
+      ],
+      "artifact": "研究报告.html"
+    },
+    {
+      "occurred_at": "2026-12-12T01:17:00.429596Z",
+      "event_type": "报告生成",
+      "summary": "生成Markdown研究报告：report-include.md",
+      "source_ids": [
+        "iea-renewables-2024",
+        "irena-statistics-2024",
+        "cop28-tripling-pledge"
+      ],
+      "artifact": "report-include.md"
+    },
+    {
+      "occurred_at": "2026-12-12T01:17:02.059270Z",
+      "event_type": "报告生成",
+      "summary": "生成Markdown研究报告：report-omit.md",
+      "source_ids": [
+        "iea-renewables-2024",
+        "irena-statistics-2024",
+        "cop28-tripling-pledge"
+      ],
+      "artifact": "report-omit.md"
+    },
+    {
+      "occurred_at": "2026-12-12T01:17:05.853892Z",
+      "event_type": "报告生成",
+      "summary": "生成HTML研究报告：report-include.html",
+      "source_ids": [
+        "iea-renewables-2024",
+        "irena-statistics-2024",
+        "cop28-tripling-pledge"
+      ],
+      "artifact": "report-include.html"
+    },
+    {
+      "occurred_at": "2026-12-12T01:17:08.643508Z",
+      "event_type": "报告生成",
+      "summary": "生成HTML研究报告：report-omit.html",
+      "source_ids": [
+        "iea-renewables-2024",
+        "irena-statistics-2024",
+        "cop28-tripling-pledge"
+      ],
+      "artifact": "report-omit.html"
+    },
+    {
+      "occurred_at": "2026-12-12T01:17:11.252785Z",
+      "event_type": "报告生成",
+      "summary": "生成HTML研究报告：renewables.html",
+      "source_ids": [
+        "iea-renewables-2024",
+        "irena-statistics-2024",
+        "cop28-tripling-pledge"
+      ],
+      "artifact": "renewables.html"
+    },
+    {
+      "occurred_at": "2026-12-12T01:17:35.554294Z",
+      "event_type": "报告生成",
+      "summary": "生成PDF研究报告：renewables-report.pdf",
+      "source_ids": [
+        "iea-renewables-2024",
+        "irena-statistics-2024",
+        "cop28-tripling-pledge"
+      ],
+      "artifact": "renewables-report.pdf"
     }
   ]
 }
