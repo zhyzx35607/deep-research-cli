@@ -96,3 +96,16 @@ def test_search_project_path_without_runs_directory_and_show_context(projects, c
     detail = capsys.readouterr().out
     assert "调查背景" in detail and "**storage** loss fell" in detail
     assert "调度建议" not in detail and "capacity doubled" not in detail
+
+
+def test_search_rejects_missing_result_and_protects_project_from_export(projects, capsys):
+    project, _ = projects
+    original = project.read_bytes()
+    args = ["search", "storage", "--project", str(project)]
+
+    assert main([*args, "--show", "99"]) == 1
+    assert "不存在编号 99" in capsys.readouterr().err
+
+    assert main([*args, "--out", str(project)]) == 1
+    assert "不能覆盖研究项目" in capsys.readouterr().err
+    assert project.read_bytes() == original

@@ -102,9 +102,14 @@ def _pdf_source(source: dict, url: str) -> dict | None:
     return {"text": text, "filename": Path(unquote(url)).name, "pages": pages}
 
 
-def _documents(path: Path, data: dict, kind: str) -> Iterator[tuple[dict, str, dict | None]]:
+def _documents(
+    path: Path, data: dict, kind: str, output: Path | None
+) -> Iterator[tuple[dict, str, dict | None]]:
+    reports = list(_report_paths(path, data)) if kind != "source" or output else []
+    if output and any(output.samefile(original) for original in (path, *reports)):
+        raise ValueError("搜索清单不能覆盖研究项目或关联报告")
     if kind != "source":
-        for report in _report_paths(path, data):
+        for report in reports:
             try:
                 title, text = _report_text(report)
             except (OSError, ValueError):
@@ -139,6 +144,8 @@ def search_projects(
     kind: str = "all",
     context: int = 100,
     limit: int = 50,
+    show: int | None = None,
+    output: Path | None = None,
 ) -> dict:
     """Find occurrences in project, report/source and character order."""
     query = query.strip()
@@ -150,7 +157,10 @@ def search_projects(
         raise ValueError("上下文长度不能小于零")
     if limit < 1:
         raise ValueError("--limit 必须是正整数")
+    if show is not None and show < 1:
+        raise ValueError("--show 编号必须从 1 开始")
 
+    existing_output = output if output and output.exists() else None
     hits = []
     projects = []
     counts = {"report": 0, "source": 0}
@@ -160,15 +170,20 @@ def search_projects(
         projects.append(run_id)
         name = data.get("topic") or data.get("question") or data.get("name") or run_id
         run_path = str(path.resolve())
-        for document, text, pdf in _documents(path, data, kind):
+        for document, text, pdf in _documents(path, data, kind, existing_output):
             counts[document["kind"]] += 1
             matches = _phrase_matches(text, query)
-            total_hits += len(matches)
-            for start, end in matches[: limit - len(hits)]:
-                offset, excerpt, highlighted = _excerpt(text, start, end, context)
+            for rank, (start, end) in enumerate(matches, start=total_hits + 1):
+                if rank > (show or limit):
+                    break
+                if show is not None and rank != show:
+                    continue
+                offset, excerpt, highlighted = _excerpt(
+                    text, start, end, len(text) if show else context
+                )
                 hit = {
                     **document,
-                    "rank": len(hits) + 1,
+                    "rank": rank,
                     "project": str(name),
                     "run_id": run_id,
                     "run_path": run_path,
@@ -179,8 +194,11 @@ def search_projects(
                     "excerpt": excerpt,
                     "highlighted_excerpt": highlighted,
                 }
+                if show:
+                    hit["full_text"] = text
                 if document["kind"] == "report":
-                    hit["line"] = text.count("\n", 0, start) + 1
+                    if not document["report_path"].lower().endswith((".htm", ".html")):
+                        hit["line"] = text.count("\n", 0, start) + 1
                 else:
                     hit["reference"] = _reference(run_id, document["source_id"], start, end)
                 if pdf is not None:
@@ -190,7 +208,10 @@ def search_projects(
                     except (KeyError, TypeError):
                         hit["physical_pages"] = []
                 hits.append(hit)
+            total_hits += len(matches)
 
+    if show is not None and not hits:
+        raise ValueError(f"搜索结果中不存在编号 {show}，共找到 {total_hits} 条命中")
     return {
         "query": query,
         "summary": {
@@ -200,5 +221,5 @@ def search_projects(
             "total_hits": total_hits,
         },
         "hits": hits,
-        "truncated": total_hits > limit,
+        "truncated": show is None and total_hits > limit,
     }
