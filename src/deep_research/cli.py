@@ -58,6 +58,7 @@ from .feed_inbox import (
 )
 from .followup import Answer, load_followup_session, load_followup_transcript, render_answer
 from .local_import import discover_files, import_folder
+from .project_search import search_projects
 from .reading_list import (
     STATUSES,
     list_sources,
@@ -968,46 +969,63 @@ def _parser() -> argparse.ArgumentParser:
     )
 
     search = commands.add_parser(
-        "search", help="搜索以前研究任务中保存的来源文本"
+        "search",
+        help="离线搜索研究报告和已保存的来源原文",
+        description="在本地研究项目中查找词句，不联网、不调用模型。",
+        epilog="查看全文时，保持搜索词、项目和筛选条件不变，追加 --show 编号。",
     )
-    search.add_argument("query", nargs="?", help="要在已保存来源文本中查找的词句")
+    search.add_argument("query", nargs="?", metavar="搜索词", help="要查找的词句")
     run_selection = search.add_mutually_exclusive_group()
-    run_selection.add_argument("--run", help="已保存研究的 ID 或 JSON 文件路径")
     run_selection.add_argument(
-        "--all-runs", action="store_true", help="搜索 --runs-dir 中的所有 JSON 研究记录"
+        "--project", metavar="项目", help="只搜索指定项目的报告和来源，填写 JSON 路径或项目 ID"
+    )
+    run_selection.add_argument("--run", metavar="项目", help="按原有方式搜索指定研究的来源，填写 JSON 路径或 ID")
+    run_selection.add_argument(
+        "--all-runs", action="store_true", help="按原有方式搜索项目目录中的所有来源"
     )
     search.add_argument(
         "--runs-dir",
         type=Path,
+        metavar="目录",
         default=Path("runs"),
-        help="用于查找研究 ID 和执行 --all-runs 的目录（默认：runs）",
+        help="研究项目目录（默认：runs），也用于查找项目 ID",
+    )
+    search.add_argument(
+        "--type",
+        dest="search_type",
+        choices=("all", "report", "source"),
+        help="按内容类型筛选：all 为报告和来源，report 仅报告，source 仅来源",
+    )
+    search.add_argument(
+        "--show", type=int, metavar="编号", help="查看指定结果的全文，编号从 1 开始"
     )
     search.add_argument(
         "--source",
         action="append",
         default=[],
-        metavar="SOURCE_ID",
-        help="来源 ID 筛选条件，可重复指定",
+        metavar="来源ID",
+        help="按来源 ID 筛选，可重复指定（仅原有来源搜索）",
     )
     search.add_argument(
         "--domain",
         action="append",
         default=[],
-        metavar="DOMAIN",
-        help="域名筛选条件，可重复指定",
+        metavar="域名",
+        help="按域名筛选，可重复指定（仅原有来源搜索）",
     )
     search.add_argument(
         "--limit",
         type=int,
         default=50,
+        metavar="条数",
         help="最多显示或导出的排序结果数（默认：50）",
     )
     search.add_argument(
         "--format", choices=("markdown", "json"), default="markdown", help="输出格式"
     )
-    search.add_argument("--out", type=Path, help="将筛选结果写入此文件")
+    search.add_argument("--out", type=Path, metavar="文件", help="导出结果清单（默认：Markdown）")
     search.add_argument(
-        "--open", metavar="REFERENCE", help="根据搜索命中引用打开完整的已保存来源"
+        "--open", metavar="引用", help="配合 --run 按引用打开已保存的来源全文"
     )
 
     local_pdf = commands.add_parser(
@@ -1366,14 +1384,59 @@ def _claims(args: argparse.Namespace) -> int:
     return 0
 
 
+def _render_project_search_markdown(result: dict[str, Any], show: int | None) -> str:
+    summary = result["summary"]
+    hits = result["hits"]
+    lines = [
+        f"# 搜索结果：{result['query']}",
+        "",
+        (
+            f"共找到 {summary['total_hits']} 条命中；搜索了 "
+            f"{len(summary['projects'])} 个项目中的 {summary['searched_reports']} 份报告和 "
+            f"{summary['searched_sources']} 个来源。"
+        ),
+        "",
+    ]
+    if not hits:
+        lines.extend(["未找到匹配内容，请尝试其他搜索词或调整筛选条件。", ""])
+    if result["truncated"] and show is None:
+        lines.extend([f"仅显示前 {len(hits)} 条结果，可用 --limit 增加条数。", ""])
+    for hit in hits:
+        lines.extend(
+            [
+                f"## {hit['rank']}. {hit['title']}",
+                f"- 项目：{hit['project']}（`{hit['run_id']}`）",
+                f"- 类型：{'报告' if hit['kind'] == 'report' else '来源'}",
+            ]
+        )
+        if hit["kind"] == "report":
+            lines.append(f"- 报告路径：`{hit['report_path']}`")
+            if hit.get("line"):
+                lines.append(f"- 行号：{hit['line']}")
+        else:
+            if hit.get("url"):
+                lines.append(f"- 来源链接：{hit['url']}")
+            if hit.get("reference"):
+                lines.append(f"- 引用：`{hit['reference']}`")
+            if hit.get("filename"):
+                lines.append(f"- 文件名：`{hit['filename']}`")
+            if hit.get("physical_pages"):
+                pages = "、".join(f"第 {page} 页" for page in hit["physical_pages"])
+                lines.append(f"- 页码：{pages}")
+        lines.extend(["", hit["highlighted_excerpt"], ""])
+    return "\n".join(lines)
+
+
 def _search(args: argparse.Namespace) -> int:
     if args.open:
+        if args.project is not None or args.search_type is not None or args.show is not None:
+            raise ValueError("--open 只能与原有的 --run 来源搜索一起使用")
         if args.query:
-            raise ValueError("provide a query or --open, not both")
+            raise ValueError("搜索词不能与 --open 同时使用")
         if not args.run:
-            raise ValueError("--open requires --run")
+            raise ValueError("使用 --open 时请用 --run 指定项目")
         if args.out:
-            raise ValueError("--out cannot be used with --open")
+            raise ValueError("--out 不能与 --open 同时使用")
         run_path = resolve_run_paths(args.run, False, args.runs_dir)[0]
         opened = open_saved_match(run_path, args.open)
         if opened.get("filename"):
@@ -1400,25 +1463,39 @@ def _search(args: argparse.Namespace) -> int:
         return 0
 
     if not args.query:
-        raise ValueError("provide a search phrase or --open REFERENCE")
-    if bool(args.run) == args.all_runs:
-        raise ValueError("provide exactly one of --run RUN or --all-runs")
+        raise ValueError("请提供搜索词，或用 --run 项目 --open 引用查看来源原文")
 
-    run_paths = resolve_run_paths(args.run, args.all_runs, args.runs_dir)
-    result = search_saved_runs(
-        args.query,
-        run_paths,
-        source_ids=args.source,
-        domains=args.domain,
-        limit=args.limit,
-    )
-    markdown = render_search_markdown(result)
+    if (args.run is not None or args.all_runs) and args.search_type is None:
+        if args.show is not None:
+            raise ValueError("原有来源搜索请用 --run 项目 --open 引用；按编号查看请先用 --type source 重新搜索")
+        run_paths = resolve_run_paths(args.run, args.all_runs, args.runs_dir)
+        result = search_saved_runs(
+            args.query,
+            run_paths,
+            source_ids=args.source,
+            domains=args.domain,
+            limit=args.limit,
+        )
+        markdown = render_search_markdown(result)
+    else:
+        if args.source or args.domain:
+            raise ValueError("--source 和 --domain 仅适用于不带 --type 的 --run 或 --all-runs 来源搜索")
+        result = search_projects(
+            args.query,
+            runs_dir=args.runs_dir,
+            project=args.project if args.project is not None else args.run,
+            kind=args.search_type or "all",
+            limit=args.limit,
+            show=args.show,
+            output=args.out,
+        )
+        markdown = _render_project_search_markdown(result, args.show)
     if args.out:
         rendered = render_search_json(result) if args.format == "json" else markdown
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(rendered, encoding="utf-8")
         print(markdown, end="")
-        print(f"Exported {args.format} to {args.out}")
+        print(f"搜索结果已导出至：{args.out}")
     elif args.format == "json":
         print(render_search_json(result), end="")
     else:
@@ -2935,12 +3012,16 @@ def _record_report_generation(project_path: Path, output: Path, format_name: str
         if isinstance(source, dict)
         and source.get("id")
     ]
+    try:
+        artifact = output.resolve().relative_to(project_path.parent.resolve()).as_posix()
+    except ValueError:
+        artifact = None
     record_project_event(
         project_path,
         "报告生成",
         f"生成{format_name}研究报告：{output.name}",
         source_ids,
-        artifact=output.name,
+        artifact=artifact,
     )
 
 

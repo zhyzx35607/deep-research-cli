@@ -16,7 +16,8 @@
 - 从研究项目挑选待读来源，按主题或优先级整理，保留研究问题、来源链接和个人备注，并导出可打印的 Markdown 阅读清单；也可标记未读、阅读中或已读并查看下一篇来源。
 - 从研究结论创建行动项，记录负责人、截止日期、优先级和来源引用；支持编辑、按状态筛选、标记完成及导出 Markdown。
 - 将已有研究来源按主题整理成阅读简报，显示标题、摘要和原始链接，并可按主题筛选后导出 Markdown。
-- 对已保存研究进行全文搜索、引用核对和后续问答；还可将来源整理为逐项带链接与原文摘录的事件时间线，并导出文献、决策矩阵等成果。
+- 跨项目离线搜索研究报告和来源原文，按项目和内容类型筛选，按编号查看上下文并导出 Markdown 清单。
+- 对已保存研究进行引用核对和后续问答；还可将来源整理为逐项带链接与原文摘录的事件时间线，并导出文献、决策矩阵等成果。
 - 从研究项目、报告章节或指定来源导出 BibTeX 与 CSL JSON，保留来源编号、原始链接和可用的书目信息。
 - 可按主题并排对照同一研究项目中的多个来源，快速查看一致结论、观点分歧及其来源标记。
 - 从已有研究项目生成可筛选的来源证据对照表，整理观点和证据摘录，并导出保留原始链接的 Markdown。
@@ -134,6 +135,37 @@ deep-research snapshot export source-1 --run runs/热泵研究.json \
 ```
 
 `source-1` 是研究项目中显示的来源 ID。也可以用 `deep-research snapshot add https://example.org/another-report.html --run runs/热泵研究.json` 将新网页加入已有项目并保存快照。运行 `deep-research snapshot --help` 查看命令选项。
+
+## 离线搜索研究报告和来源原文
+
+`deep-research search "搜索词"` 在 `runs/` 中搜索本地项目的报告和已保存的来源原文。用 `--runs-dir` 切换项目目录，或用 `--project` 指定一个项目的 JSON 文件路径或项目 ID。搜索不会访问来源网址，也不需要模型或 API 密钥。
+
+搜索只读取项目 JSON 所在目录及其子目录中的关联报告：同目录下的 `<项目名>.report.md`、`<项目名>.report.html`，与 `<报告文件名>.sources.json` 配对的报告，以及 `report-export` 在项目时间线中登记的 Markdown 或 HTML 报告。自定义文件名时，请把报告导出到项目目录或其子目录；其他位置的报告不会被搜索。
+
+下面将示例项目复制到临时目录，再用 `report-export` 在项目旁生成 `图书馆.report.md`。这样可以同时搜索报告和来源，又不改动仓库里的示例：
+
+```sh
+DEMO_DIR="$(mktemp -d)"
+cp examples/event_timeline/saved-run.json "$DEMO_DIR/图书馆.json"
+cp examples/renewables-run.json "$DEMO_DIR/可再生能源.json"
+deep-research report-export "$DEMO_DIR/图书馆.json"
+
+# 搜索目录内的所有项目
+deep-research search "无障碍入口" --runs-dir "$DEMO_DIR"
+
+# 只在图书馆项目的报告中查找，再查看第 1 条结果的全文
+deep-research search "无障碍入口" --project "$DEMO_DIR/图书馆.json" --type report
+deep-research search "无障碍入口" --project "$DEMO_DIR/图书馆.json" --type report --show 1
+
+# 按项目 ID 筛选，只将来源命中导出为 Markdown 清单
+deep-research search "无障碍入口" --runs-dir "$DEMO_DIR" \
+  --project westhaven-library-renewal-example --type source \
+  --out "$DEMO_DIR/入口资料清单.md"
+```
+
+每条结果显示编号、所属项目、内容类型、标题、命中片段和报告路径或来源链接。`--type all` 同时搜索报告和来源，`report` 只查报告，`source` 只查来源。`--limit` 限制显示或导出的条数（默认 50）。编号从 1 开始，每次搜索都会重新编号。查看全文时请保持项目文件、搜索词和筛选条件不变，追加 `--show 编号`。
+
+`--run` 和 `--all-runs` 不带 `--type` 时仍按原有方式搜索来源，支持 `--source` 和 `--domain` 筛选。请用 `--run 项目 --open 引用` 查看来源全文，详见[来源搜索示例](examples/source_search/README.md)。如需按编号查看，请先加 `--type source` 重新搜索，再按新的编号使用 `--show`。
 
 ## 将本地 PDF 加入研究项目并按页引用
 
