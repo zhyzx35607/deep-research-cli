@@ -31,7 +31,7 @@ def load_saved_run(path: str | Path) -> dict[str, Any]:
             text = ""
         if not isinstance(text, str):
             raise TypeError(f"source {index} text must be a string when present")
-        sources.append({**{key: source[key] for key in required}, "text": text})
+        sources.append({**source, **{key: source[key] for key in required}, "text": text})
 
     source_ids = [source["id"] for source in sources]
     if len(source_ids) != len(set(source_ids)):

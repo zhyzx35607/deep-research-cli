@@ -6,6 +6,7 @@
 
 - 从 Wikipedia 搜索资料，或直接抓取指定网页并保存来源原文。
 - 为研究来源保存带原链接和保存时间的本地网页快照，网页内容变化或暂时无法访问时仍可离线阅读和导出 Markdown。
+- 将本地 PDF 逐页加入研究项目并全文检索，引用保留文件名、物理页码和原文片段。扫描件会提示本轮不提供 OCR。
 - 生成带来源链接和引用的 Markdown/HTML 研究简报。
 - 将研究项目和报告正文导出为适合打印、分享的中文 PDF，保留章节目录、页码和可点击来源链接。
 - 将现有研究报告和已保存来源打包为单文件离线阅读网页，支持中文搜索、章节导航和引用回跳。
@@ -133,6 +134,34 @@ deep-research snapshot export source-1 --run runs/热泵研究.json \
 ```
 
 `source-1` 是研究项目中显示的来源 ID。也可以用 `deep-research snapshot add https://example.org/another-report.html --run runs/热泵研究.json` 将新网页加入已有项目并保存快照。运行 `deep-research snapshot --help` 查看命令选项。
+
+## 将本地 PDF 加入研究项目并按页引用
+
+`local-pdf import` 将可提取的 PDF 文本按物理页保存到研究项目，并显示文档标题、文件名、页数和提取结果。PDF 来源可以和网页来源一起搜索。搜索命中会给出来源及引用编号，`search --open` 用来复核命中的原文上下文，`local-pdf page` 用来查看指定页。选定证据后，`local-pdf cite` 将发现与逐页原文摘录保存到项目，报告导出会保留文件名、物理页码和引用片段。扫描件没有可提取文本时，命令会提示本轮不提供 OCR。
+
+以下示例以当前目录中的 `论文.pdf` 为例。先导入 PDF，再搜索论文中的中英文词句。`--open` 的参数使用搜索结果显示的引用编号；`SOURCE_ID` 使用导入结果显示的来源 ID。引用原文和页码请替换为 PDF 中实际存在的内容。
+
+```sh
+mkdir -p runs
+deep-research local-pdf import ./论文.pdf --run runs/论文研究.json
+
+deep-research search "将此处替换为论文中的已知短语" \
+  --run runs/论文研究.json
+deep-research search --open '将此处替换为搜索结果中的引用编号' \
+  --run runs/论文研究.json
+
+# 将 local-pdf-1 替换为导入结果显示的 SOURCE_ID，将 3 替换为要核对的物理页码
+deep-research local-pdf page local-pdf-1 3 --run runs/论文研究.json
+deep-research local-pdf cite local-pdf-1 --page 3 \
+  --quote '将此处替换为第 3 页中的原文摘录' \
+  --finding '将此处替换为这段原文支持的研究发现' \
+  --run runs/论文研究.json
+
+deep-research report-export runs/论文研究.json \
+  --out runs/论文研究报告.md
+```
+
+报告中的参考文献和证据段落会显示 PDF 文件名、物理页码及所选原文片段。项目 JSON 会保存页文本和引用信息，之后可重新运行 `search` 检索，或用相同的 `SOURCE_ID` 和页码再次查看原文。运行 `deep-research local-pdf --help` 可查看完整参数。
 
 ## 生成离线来源资料包
 

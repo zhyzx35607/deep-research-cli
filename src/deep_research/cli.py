@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import shlex
 import sys
@@ -153,6 +154,7 @@ class _ChineseArgumentParser(argparse.ArgumentParser):
                 "claim_matrix_action",
                 "snapshot_action",
                 "actions_action",
+                "local_pdf_action",
             ):
                 required = required.replace(action_name, "子命令")
             localized = f"缺少必需参数：{required}"
@@ -171,6 +173,7 @@ class _ChineseArgumentParser(argparse.ArgumentParser):
                 "claim_matrix_action": "子命令",
                 "snapshot_action": "子命令",
                 "actions_action": "子命令",
+                "local_pdf_action": "子命令",
             }.get(argument, argument)
             if detail.startswith("invalid choice: "):
                 localized = f"参数 {argument} 的取值无效，请使用 --help 查看可用选项"
@@ -1007,6 +1010,40 @@ def _parser() -> argparse.ArgumentParser:
         "--open", metavar="REFERENCE", help="根据搜索命中引用打开完整的已保存来源"
     )
 
+    local_pdf = commands.add_parser(
+        "local-pdf", help="导入本地 PDF、查看页原文并记录引用"
+    )
+    local_pdf_actions = local_pdf.add_subparsers(
+        dest="local_pdf_action", required=True
+    )
+    local_pdf_import = local_pdf_actions.add_parser(
+        "import", help="逐页提取 PDF 文本并加入研究项目"
+    )
+    local_pdf_import.add_argument("path", type=Path, help="本地 PDF 文件路径")
+    local_pdf_import.add_argument(
+        "--run", type=Path, required=True, help="研究项目 JSON 文件"
+    )
+
+    local_pdf_page = local_pdf_actions.add_parser(
+        "page", help="查看本地 PDF 指定物理页的原文"
+    )
+    local_pdf_page.add_argument("source_id", help="本地 PDF 来源 ID")
+    local_pdf_page.add_argument("page", type=int, help="物理页码，从 1 开始")
+    local_pdf_page.add_argument(
+        "--run", type=Path, required=True, help="研究项目 JSON 文件"
+    )
+
+    local_pdf_cite = local_pdf_actions.add_parser(
+        "cite", help="将页内原文摘录和研究发现写入项目"
+    )
+    local_pdf_cite.add_argument("source_id", help="本地 PDF 来源 ID")
+    local_pdf_cite.add_argument("--page", type=int, required=True, help="物理页码，从 1 开始")
+    local_pdf_cite.add_argument("--quote", required=True, help="必须与该页原文完全一致的摘录")
+    local_pdf_cite.add_argument("--finding", required=True, help="关联的研究发现")
+    local_pdf_cite.add_argument(
+        "--run", type=Path, required=True, help="研究项目 JSON 文件"
+    )
+
     claims = commands.add_parser(
         "claims", help="对照已保存研究中的来源核查一项主张"
     )
@@ -1339,6 +1376,19 @@ def _search(args: argparse.Namespace) -> int:
             raise ValueError("--out cannot be used with --open")
         run_path = resolve_run_paths(args.run, False, args.runs_dir)[0]
         opened = open_saved_match(run_path, args.open)
+        if opened.get("filename"):
+            pages = "、".join(
+                f"第 {page} 页" for page in opened.get("physical_pages", [])
+            )
+            print(f"文件：{opened['filename']}")
+            print(f"文档标题：{opened['title']}")
+            if pages:
+                print(f"页码：{pages}")
+            print(f"匹配引用：{opened['reference']}")
+            print("原文（匹配内容已加粗）：")
+            print()
+            print(opened["highlighted_text"])
+            return 0
         source_label = opened["title"]
         if opened["url"]:
             source_label += f" — {opened['url']}"
@@ -1373,6 +1423,83 @@ def _search(args: argparse.Namespace) -> int:
         print(render_search_json(result), end="")
     else:
         print(markdown, end="")
+    return 0
+
+
+def _local_pdf(args: argparse.Namespace) -> int:
+    from .local_pdf_sources import import_pdf, read_pdf_page
+
+    if args.local_pdf_action == "import":
+        result = import_pdf(args.path, args.run)
+        summary = result["summary"]
+        source = result["source"]
+        print(f"文档标题：{summary['title']}")
+        print(f"文件名：{summary['filename']}")
+        print(f"页数：{summary['page_count']}")
+        print(summary["message"])
+        print(f"来源 ID：{source['id']}")
+        print(f"研究项目：{args.run}")
+        return 0
+
+    try:
+        project = json.loads(args.run.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as error:
+        raise ValueError(f"研究项目不是有效的 JSON：{args.run}") from error
+    if not isinstance(project, dict) or not isinstance(project.get("sources"), list):
+        raise TypeError("研究项目必须是包含 sources 列表的 JSON 对象。")
+    source = next(
+        (
+            item
+            for item in project["sources"]
+            if isinstance(item, dict) and item.get("id") == args.source_id
+        ),
+        None,
+    )
+    if source is None or source.get("source_type") != "local_pdf":
+        raise ValueError(f"研究项目中不存在本地 PDF 来源：{args.source_id}")
+
+    if args.local_pdf_action == "page":
+        page = read_pdf_page(source, args.page)
+        print(f"文件名：{page['filename']}")
+        print(f"页码：第 {page['page']} 页")
+        print()
+        print(page["text"])
+        return 0
+
+    page = read_pdf_page(source, args.page)
+    if not args.quote.strip():
+        raise ValueError("引用摘录不能为空。")
+    if args.quote not in page["text"]:
+        raise ValueError(f"引用摘录与{page['filename']}第 {args.page} 页原文不一致。")
+    finding = args.finding.strip()
+    if not finding:
+        raise ValueError("研究发现不能为空。")
+
+    citations = project.setdefault("local_pdf_citations", [])
+    if not isinstance(citations, list):
+        raise TypeError("研究项目中的 local_pdf_citations 必须是列表。")
+    citations.append(
+        {
+            "source_id": args.source_id,
+            "filename": page["filename"],
+            "page": page["page"],
+            "quote": args.quote,
+            "finding": finding,
+        }
+    )
+    temporary = args.run.with_name(args.run.name + ".tmp")
+    try:
+        temporary.write_text(
+            json.dumps(project, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        os.replace(temporary, args.run)
+    finally:
+        if temporary.exists():
+            temporary.unlink()
+    print(f"已记录引用：{page['filename']}，第 {page['page']} 页")
+    print(args.quote)
+    print(f"关联发现：{finding}")
     return 0
 
 
@@ -3479,6 +3606,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
         if args.command == "search":
             return _search(args)
+        if args.command == "local-pdf":
+            return _local_pdf(args)
         if args.command == "claims":
             return _claims(args)
         if args.command == "brief-export":

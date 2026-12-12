@@ -231,6 +231,12 @@ def _evidence_paragraph(
 ) -> Paragraph:
     text = "<br/>".join(escape(line) for line in evidence.text.splitlines())
     citation = _source_citation(sources[evidence.source_id])
+    if evidence.filename and evidence.physical_page is not None:
+        location = (
+            f'<font size="8">{escape(evidence.filename)}，'
+            f'第 {evidence.physical_page} 页</font><br/>'
+        )
+        text = f"{location}{text}"
     return Paragraph(f"{text} {citation}", style)
 
 

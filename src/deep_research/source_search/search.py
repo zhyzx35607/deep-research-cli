@@ -7,6 +7,7 @@ import shlex
 from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
 
+from ..local_pdf_sources import pdf_pages_for_match
 from ..saved_runs import load_saved_run
 
 
@@ -178,6 +179,8 @@ def search_saved_runs(
                 "url": source["url"],
                 "domain": host,
             }
+            if source.get("source_type") == "local_pdf":
+                source_ref["filename"] = source.get("filename", source["title"])
             if not source["text"].strip():
                 sources_without_text.append(
                     {
@@ -196,20 +199,21 @@ def search_saved_runs(
         for start, end in _phrase_matches(text, phrase):
             excerpt_start, excerpt, highlighted_excerpt = _excerpt(text, start, end)
             reference = _reference(run["run_id"], source["id"], start, end)
-            hits.append(
-                {
-                    **source_ref,
-                    "reference": reference,
-                    "start": start,
-                    "end": end,
-                    "excerpt_start": excerpt_start,
-                    "excerpt": excerpt,
-                    "highlighted_excerpt": highlighted_excerpt,
-                    "match": text[start:end],
-                    "_title_match": title_match,
-                    "_exact_case": text[start:end] == phrase,
-                }
-            )
+            hit = {
+                **source_ref,
+                "reference": reference,
+                "start": start,
+                "end": end,
+                "excerpt_start": excerpt_start,
+                "excerpt": excerpt,
+                "highlighted_excerpt": highlighted_excerpt,
+                "match": text[start:end],
+                "_title_match": title_match,
+                "_exact_case": text[start:end] == phrase,
+            }
+            if source.get("source_type") == "local_pdf":
+                hit["physical_pages"] = pdf_pages_for_match(source, start, end)
+            hits.append(hit)
 
     hits.sort(
         key=lambda hit: (
@@ -281,6 +285,14 @@ def open_saved_match(run_path: Path, reference: str) -> dict:
         "text": text,
         "highlighted_text": highlighted,
         "reference": reference,
+        **(
+            {
+                "filename": source.get("filename", source["title"]),
+                "physical_pages": pdf_pages_for_match(source, start, end),
+            }
+            if source.get("source_type") == "local_pdf"
+            else {}
+        ),
     }
 
 

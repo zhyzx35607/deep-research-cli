@@ -23,6 +23,8 @@ class ReportSource:
 class ReportEvidence:
     source_id: str
     text: str
+    filename: str = ""
+    physical_page: int | None = None
 
 
 @dataclass(frozen=True)
@@ -120,73 +122,58 @@ def _project_items(project: dict[str, Any], keys: tuple[str, ...]) -> list[str]:
     return []
 
 
-def _resume_findings(
-    project: dict[str, Any], source_ids: set[str]
+def _local_pdf_findings(
+    project: dict[str, Any], source_records: dict[str, dict[str, Any]]
 ) -> list[ReportFinding]:
-    session = project.get("resume_session")
-    if not isinstance(session, dict):
-        return []
-    tree = session.get("question_tree")
-    notes = session.get("notes")
-    if not isinstance(tree, dict) or not isinstance(notes, list):
-        return []
-
-    questions = tree.get("questions", [])
-    if not isinstance(questions, list):
-        return []
-    latest_notes: dict[str, dict[str, Any]] = {}
-    for note in notes:
-        if not isinstance(note, dict):
-            continue
-        question_id = note.get("question_id")
-        text = note.get("text")
-        if isinstance(question_id, str) and isinstance(text, str) and text.strip():
-            latest_notes[question_id] = note
+    citations = project.get("local_pdf_citations", [])
+    if not isinstance(citations, list):
+        raise TypeError("研究项目中的 local_pdf_citations 必须是列表")
 
     findings = []
-    for question in questions:
-        if not isinstance(question, dict):
-            continue
-        question_id = question.get("id")
-        note = latest_notes.get(question_id)
-        if note is None:
-            continue
+    for index, citation in enumerate(citations, 1):
+        if not isinstance(citation, dict):
+            raise TypeError(f"本地 PDF 引用 {index} 必须是对象")
+        source_id = citation.get("source_id")
+        page_number = citation.get("page")
+        quote = citation.get("quote")
+        finding_text = citation.get("finding")
+        if (
+            not isinstance(source_id, str)
+            or not isinstance(page_number, int)
+            or isinstance(page_number, bool)
+            or page_number < 1
+            or not isinstance(quote, str)
+            or not quote.strip()
+            or not isinstance(finding_text, str)
+            or not finding_text.strip()
+        ):
+            raise ValueError(f"本地 PDF 引用 {index} 缺少有效的来源、页码、摘录或发现")
 
-        note_source_ids = note.get("source_ids", [])
-        if not isinstance(note_source_ids, list):
-            note_source_ids = []
-        question_evidence = question.get("evidence", [])
-        if not isinstance(question_evidence, list):
-            question_evidence = []
-        evidence_by_source = {
-            evidence.get("source_id"): evidence
-            for evidence in question_evidence
-            if isinstance(evidence, dict)
-            and isinstance(evidence.get("source_id"), str)
-            and evidence.get("source_id") in source_ids
-        }
-        cited_ids = tuple(
-            dict.fromkeys(
-                source_id
-                for source_id in note_source_ids
-                if isinstance(source_id, str) and source_id in evidence_by_source
+        source = source_records.get(source_id)
+        if source is None or source.get("source_type") != "local_pdf":
+            raise ValueError(f"本地 PDF 引用 {index} 指向不存在的 PDF 来源：{source_id}")
+        page = next(
+            (
+                item
+                for item in source.get("pages", [])
+                if isinstance(item, dict) and item.get("number") == page_number
+            ),
+            None,
+        )
+        if page is None or not isinstance(page.get("text"), str) or quote not in page["text"]:
+            raise ValueError(
+                f"本地 PDF 引用 {index} 与来源 {source_id} 第 {page_number} 页原文不一致"
+            )
+
+        filename = str(source.get("filename") or citation.get("filename") or source["title"])
+        evidence = ReportEvidence(source_id, quote, filename, page_number)
+        findings.append(
+            ReportFinding(
+                finding_text.strip(),
+                (source_id,),
+                (evidence,),
             )
         )
-        evidence = tuple(
-            ReportEvidence(source_id, evidence_by_source[source_id]["quote"])
-            for source_id in cited_ids
-            if isinstance(evidence_by_source[source_id].get("quote"), str)
-            and evidence_by_source[source_id]["quote"].strip()
-        )
-
-        question_text = question.get("text")
-        answer = note["text"].strip()
-        finding_text = (
-            f"{question_text.strip()}：{answer}"
-            if isinstance(question_text, str) and question_text.strip()
-            else answer
-        )
-        findings.append(ReportFinding(finding_text, cited_ids, evidence))
     return findings
 
 
@@ -203,12 +190,14 @@ def compose_report(
     records = _source_records(project)
     brief = compose_brief(project)
     sources: list[ReportSource] = []
+    source_records_by_id: dict[str, dict[str, Any]] = {}
     used_ids: set[str] = set()
     for index, source in enumerate(records, 1):
         source_id = str(source.get("id") or source.get("source_id") or f"source-{index}")
         if source_id in used_ids:
             raise ValueError(f"研究项目中的来源 ID 必须唯一：{source_id}")
         used_ids.add(source_id)
+        source_records_by_id[source_id] = source
         source_brief = next((item for item in brief.sources if item.id == source_id), None)
         sources.append(
             ReportSource(
@@ -232,7 +221,8 @@ def compose_report(
         )
         cited_ids = tuple(dict.fromkeys(quote.source_id for quote in evidence))
         findings.append(ReportFinding(item.statement, cited_ids, evidence))
-    findings.extend(_resume_findings(project, source_ids))
+    local_findings = _local_pdf_findings(project, source_records_by_id)
+    findings.extend(local_findings)
 
     conclusions = _project_items(project, ("conclusions", "conclusion", "summary"))
     question = str(project.get("question") or project.get("topic") or project.get("query") or "未记录研究问题").strip()
@@ -247,5 +237,5 @@ def compose_report(
         sources=tuple(sources),
         include_evidence=include_evidence,
         evidence_omitted=not include_evidence
-        and any(item.quotes for item in brief.findings),
+        and (any(item.quotes for item in brief.findings) or bool(local_findings)),
     )

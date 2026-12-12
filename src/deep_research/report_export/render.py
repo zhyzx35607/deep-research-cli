@@ -46,6 +46,8 @@ def _markdown_evidence(evidence: ReportEvidence, sources: dict[str, ReportSource
     source = sources[evidence.source_id]
     lines = evidence.text.splitlines() or [evidence.text]
     lines[-1] += f" {_citation_markdown(source)}"
+    if evidence.filename and evidence.physical_page is not None:
+        lines.insert(0, f"来源：{evidence.filename}，第 {evidence.physical_page} 页")
     return "\n".join(f"> {line}" if line else ">" for line in lines)
 
 
@@ -130,7 +132,16 @@ def _html_source(source: ReportSource) -> str:
 
 def _html_evidence(evidence: ReportEvidence, sources: dict[str, ReportSource]) -> str:
     source = sources[evidence.source_id]
-    return f"<blockquote><p>{escape(evidence.text)} {_citation_html(source)}</p></blockquote>"
+    location = ""
+    if evidence.filename and evidence.physical_page is not None:
+        location = (
+            f'<p class="metadata">{escape(evidence.filename)}，'
+            f'第 {evidence.physical_page} 页</p>'
+        )
+    return (
+        f"<blockquote>{location}<p>{escape(evidence.text)} "
+        f"{_citation_html(source)}</p></blockquote>"
+    )
 
 
 def render_html(report: ResearchReport) -> str:

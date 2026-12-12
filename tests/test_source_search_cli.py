@@ -3,6 +3,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 from deep_research.cli import main
+from deep_research.local_pdf_sources import make_pdf_source
+from deep_research.source_search import open_saved_match, search_saved_runs
 
 
 def _write_run(path: Path, run_id: str, sources: list[dict[str, str]]) -> None:
@@ -136,3 +138,31 @@ def test_search_all_runs_and_empty_results_report_text_availability(tmp_path, ca
     assert result["summary"]["sources_without_text"][0]["source_id"] == "empty"
     assert "no match" in output
     assert "saved text" in output
+
+
+def test_search_preserves_local_pdf_metadata_and_maps_physical_pages(tmp_path):
+    source = make_pdf_source(
+        tmp_path / "白皮书.pdf",
+        "local-pdf-1",
+        {
+            "filename": "白皮书.pdf",
+            "title": "跨页研究白皮书",
+            "page_count": 2,
+            "pages": [
+                {"number": 1, "text": "中文摘要包含关键结论。"},
+                {"number": 2, "text": "The English finding remains searchable."},
+            ],
+        },
+    )
+    run_path = tmp_path / "研究.json"
+    _write_run(run_path, "研究", [source])
+
+    result = search_saved_runs("English finding", [run_path])
+    hit = result["hits"][0]
+    assert hit["filename"] == "白皮书.pdf"
+    assert hit["physical_pages"] == [2]
+
+    opened = open_saved_match(run_path, hit["reference"])
+    assert opened["filename"] == "白皮书.pdf"
+    assert opened["physical_pages"] == [2]
+    assert "The English finding remains searchable." in opened["text"]
