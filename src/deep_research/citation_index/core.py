@@ -239,7 +239,10 @@ def _index(sources: list[_IndexedSource]) -> dict[str, _IndexedSource | None]:
             shared_url = len({item.url for item in items if _valid_url(item.url)}) == 1 and all(
                 _valid_url(item.url) for item in items
             )
-            if not (shared_anchor or shared_url):
+            shared_title = len({item.title for item in items if item.title}) == 1 and all(
+                item.title for item in items
+            )
+            if not (shared_anchor or shared_url or shared_title):
                 result[key] = None
                 continue
         result[key] = _unique(items)
