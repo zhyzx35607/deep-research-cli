@@ -13,11 +13,13 @@ jobs:
   checks:
     runs-on: ubuntu-latest
     env:
-      EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      EXPECTED_SHA: ${{ github.event_name == 'push' && github.sha || github.event.pull_request.head.sha }}
     steps:
+      - name: 确认事件提供了完整提交号
+        run: '[[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]'
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ env.EXPECTED_SHA }}
           persist-credentials: false
       - name: 核对待测提交
         run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"

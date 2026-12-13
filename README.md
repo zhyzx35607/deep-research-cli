@@ -31,7 +31,7 @@
 
 ## 安装与一键运行
 
-需要 Python 3.10 或更高版本。在仓库根目录安装工具，用[社区图书馆示例报告](examples/html_export/report.md)试一次离线导出：
+**作者**需要 Python 3.10 或更高版本。首次安装可能需要联网下载依赖；安装后，导出已有的 Markdown 报告无需联网或配置模型。在仓库根目录运行以下命令，导出[社区图书馆脱敏示例](examples/html_export/report.md)：
 
 ```sh
 mkdir -p "${TMPDIR:-/tmp}"
@@ -41,13 +41,25 @@ python -m pip install -e .
 deep-research report-html-export examples/html_export/report.md --out reports/研究报告.html
 ```
 
-双击 `reports/研究报告.html`，从目录进入“证据与发现”，点击正文中的 `[1]` 跳到“夜间开放试点通知”。导出和阅读都不需要联网、配置模型或启动服务器。分享时只需发送这个 HTML 文件。导出不会下载来源网页，点击外链访问原文仍需联网。
+**收件人**只需要一个 HTML 文件和浏览器，不用安装工具或启动服务器。发送前，可将 `reports/研究报告.html` 单独复制到空文件夹，断网后双击打开，按以下步骤检查：
+
+1. 从目录进入“证据与发现”，点击正文中的 `[1]`，跳到“夜间开放试点通知”。
+2. 点击“↩ 返回证据与发现”，回到刚才的引用处。
+3. 在“全文搜索”中输入 `186`，点击“研究结论”查看高亮的人次。搜索需要启用 JavaScript，目录和引用跳转不需要。
+
+导出不会下载来源网页，点击“查看联网原文”仍需联网。示例中的 `example.org` 链接仅用于演示。
 
 `导出网页报告`（英文别名：`report-html-export`）可直接读取 UTF-8 编码的 `.md` 或 `.markdown` 文件，无需项目 JSON。省略 `--out` 时，网页保存在报告旁，扩展名改为 `.html`；可用 `--title` 自定义网页标题。
 
-手写报告时，可在正文中用 `[1]` 标注引用，在文末的 `## 参考文献` 下写上对应的 `[1] [来源标题](https://example.org/report)`。找不到对应来源的编号会保留为文本，不生成跳转链接。
+手写报告时，可在正文中用 `[1]` 标注引用，或用 `[@liu2024report](#ref-liu2024report)` 这种键名锚点引用；文末在 `## 参考文献` 或 `## 引用文献` 下写上 `[1] [来源标题](https://example.org/report)`，或用 `<a id="ref-liu2024report"></a>` 后接键名来源条目。导出会把引用跳转到对应来源并提供返回正文的链接；找不到对应来源的编号会保留为文本，不生成跳转链接。
 
-一键验证示例导出：
+也可以离线导出仓库中的[文献综述](examples/literature_review/review.md)：
+
+```sh
+deep-research report-html-export examples/literature_review/review.md --out reports/文献综述.html
+```
+
+一键验证图书馆示例导出：
 
 ```sh
 python scripts/smoke_html_export.py

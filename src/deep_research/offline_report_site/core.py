@@ -219,7 +219,9 @@ def _markdown_html(
 
     def flush_quote() -> None:
         if quote_lines:
-            output.append(f"<blockquote><p>{inline(' '.join(quote_lines))}</p></blockquote>")
+            quote = " ".join(quote_lines)
+            rendered = escape(quote) if _heading_name(section_title) == "source digest" else inline(quote)
+            output.append(f"<blockquote><p>{rendered}</p></blockquote>")
             quote_lines.clear()
 
     fence_char = ""
@@ -335,10 +337,16 @@ def _markdown_chapters(markdown: str, title: str | None) -> tuple[str, int, list
             chunks.append(("报告正文", intro, None))
         for index, heading in enumerate(chapters):
             heading_title = heading.group(2).strip().rstrip("# ")
-            if heading_title.casefold() in {"目录", "contents", "table of contents"}:
-                continue
             end = chapters[index + 1].start() if index + 1 < len(chapters) else len(markdown)
             body = markdown[heading.end() : end].strip()
+            if heading_title.casefold() in {"目录", "contents", "table of contents"}:
+                body = re.sub(
+                    r"(?m)^[ \t]*[-*+] \[[^\]\n]+\]\(#[^)\n]+\)[ \t]*$",
+                    "",
+                    body,
+                ).strip()
+                if not _plain_text(body):
+                    continue
             before_heading = markdown[max(0, heading.start() - 160) : heading.start()]
             anchor = re.search(
                 r'<a\s+id=["\']([^"\']+)["\']\s*>\s*</a>\s*$',
@@ -423,6 +431,12 @@ def _markdown_references(
     remaining = []
     pending_anchor = ""
     code_ranges = _fenced_code_ranges(body)
+    reserved_numbers = {
+        int(match.group(1) or match.group(2))
+        for line in body.splitlines()
+        if (match := re.match(r"^\s*(?:[-*]\s*)?(?:\[(\d+)\]\s*|(\d+)[.)、:：]\s+)", line))
+    }
+    next_number = max(reserved_numbers, default=0) + 1
     offset = 0
     for line in body.splitlines(keepends=True):
         in_code = any(start <= offset < end for start, end in code_ranges)
@@ -433,10 +447,16 @@ def _markdown_references(
         if anchor := _ANCHOR.search(line):
             pending_anchor = anchor[1].strip()
         reference = _parse_reference_line(line, pending_anchor)
-        if not reference or not reference.key.isdecimal():
+        if not reference:
             remaining.append(line)
             continue
-        number = int(reference.key)
+        if reference.key.isdecimal():
+            number = int(reference.key)
+        else:
+            while next_number in sources or next_number in reserved_numbers:
+                next_number += 1
+            number = next_number
+            next_number += 1
         pending_anchor = ""
         if number in sources:
             remaining.append(line)
@@ -456,7 +476,7 @@ def _markdown_references(
         aliases.setdefault(f"source-{number}", number)
         aliases.setdefault(f"ref-{number}", number)
         if reference.anchor:
-            aliases[reference.anchor] = number
+            aliases.setdefault(reference.anchor, number)
             aliases[f"source-{reference.anchor}"] = number
             aliases[f"ref-{reference.anchor}"] = number
     return "".join(remaining).strip()
@@ -472,14 +492,14 @@ def render_markdown_html(markdown: str, *, title: str | None = None) -> str:
     sources: dict[int, dict[str, Any]] = {}
     aliases: dict[str, int] = {}
     body_chapters = []
-    references_title = ""
+    chapter_sources: dict[int, list[dict[str, Any]]] = {}
     for heading, body, anchor in chapters:
         if _heading_name(heading) in _REFERENCE_HEADINGS:
+            source_count = len(sources)
             body = _markdown_references(body, sources, aliases)
-            if sources:
-                references_title = heading
-                if not _plain_text(body):
-                    continue
+            if len(sources) > source_count:
+                anchor = anchor or "references"
+                chapter_sources[len(body_chapters)] = list(sources.values())[source_count:]
         body_chapters.append((heading, body, anchor))
     sections = _custom_sections(
         body_chapters,
@@ -487,14 +507,16 @@ def render_markdown_html(markdown: str, *, title: str | None = None) -> str:
         sources_by_number=sources,
         source_aliases=aliases,
         citation_counts={},
-        references_title=references_title,
     )
+    for index, rows in chapter_sources.items():
+        sections[index]["sources"] = rows
     rows = list(sources.values())
     return render_html({
         "title": report_title,
         "sections": sections,
         "sources": rows,
-        "references_title": references_title,
+        "references_title": "",
+        "sources_in_sections": True,
         "warnings": [],
         "search_index": _search_index(sections, rows),
     })

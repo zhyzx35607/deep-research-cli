@@ -304,17 +304,23 @@ def render_html(data: dict[str, Any]) -> str:
         toc_items.append(f'<li><a{nested} href="#{anchor}">{label}</a></li>')
         sections.append(
             f'<section class="report-section" id="{anchor}" tabindex="-1">'
-            f'<h{level}>{label}</h{level}>{section["html"]}</section>'
+            f'<h{level}>{label}</h{level}>{section["html"]}'
+            + "".join(
+                _source_html(source, show_excerpts=False)
+                for source in section.get("sources", [])
+            )
+            + "</section>"
         )
     references_title = escape(data.get("references_title", "来源与本地摘录"))
     show_excerpts = "references_title" not in data
+    sources_in_sections = data.get("sources_in_sections", False)
     reading_note = "本页正文与搜索均可离线使用。外部链接需要联网访问。"
     source_note = "点击编号可定位来源，再通过“返回”回到正文引用。"
     if show_excerpts:
         reading_note = "本页正文、搜索与来源摘录均可离线使用。来源编号沿用报告；“查看联网原文”保留来源原地址，需要网络。"
         source_note = "摘录来自研究项目保存的资料，不代表完整原文。" + source_note
     references = ""
-    if references_title:
+    if references_title and not sources_in_sections:
         toc_items.append(f'<li><a href="#references">{references_title}</a></li>')
         sources = "".join(
             _source_html(source, show_excerpts=show_excerpts) for source in data["sources"]

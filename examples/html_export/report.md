@@ -12,13 +12,15 @@
 
 ### 入馆记录
 
-首月四个周五，19 时后入馆人次分别为 42、48、45、51。[2]
+首月四个周五，19 时后入馆人次分别为 42、48、45、51。 [2](#source-library-visits)
 
 ## 研究结论
 
-延长开放的时段内，首月共有 186 人次入馆。统计按人次计算，无法据此判断有多少位不同的读者到访。
+延长开放的时段内，首月共有 186 人次入馆。 [2](#source-library-visits) 统计按人次计算，无法据此判断有多少位不同的读者到访。
 
 ## 参考文献
 
 [1] [夜间开放试点通知](https://example.org/library/hours)
-[2] [首月入馆统计表](https://example.org/library/visits)
+
+<a id="source-library-visits"></a>
+[2]. [首月入馆统计表](<https://example.org/library/visits>)
