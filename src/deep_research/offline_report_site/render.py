@@ -249,7 +249,7 @@ _SCRIPT = r"""
 """
 
 
-def _source_html(source: dict[str, Any]) -> str:
+def _source_html(source: dict[str, Any], *, show_excerpts: bool = True) -> str:
     number = source["number"]
     anchor = escape(source["anchor"], quote=True)
     title = escape(source["title"])
@@ -285,7 +285,7 @@ def _source_html(source: dict[str, Any]) -> str:
     return (
         f'<article class="source-card" id="{anchor}" tabindex="-1">'
         f'<h3><span class="source-number">[{number}]</span> {title}</h3>'
-        f'{metadata_html}{url_html}{excerpt}'
+        f'{metadata_html}{url_html}{excerpt if show_excerpts else ""}'
         '<a class="citation-return" hidden>↩ 返回刚才的引用</a>'
         f'<p class="backlinks">{backlink_html}</p></article>'
     )
@@ -306,10 +306,26 @@ def render_html(data: dict[str, Any]) -> str:
             f'<section class="report-section" id="{anchor}" tabindex="-1">'
             f'<h{level}>{label}</h{level}>{section["html"]}</section>'
         )
-    toc_items.append('<li><a href="#references">来源与本地摘录</a></li>')
-    sources = "".join(_source_html(source) for source in data["sources"])
-    if not sources:
-        sources = "<p>此研究项目没有已保存的来源。</p>"
+    references_title = escape(data.get("references_title", "来源与本地摘录"))
+    show_excerpts = "references_title" not in data
+    reading_note = "本页正文与搜索均可离线使用。外部链接需要联网访问。"
+    source_note = "点击编号可定位来源，再通过“返回”回到正文引用。"
+    if show_excerpts:
+        reading_note = "本页正文、搜索与来源摘录均可离线使用。来源编号沿用报告；“查看联网原文”保留来源原地址，需要网络。"
+        source_note = "摘录来自研究项目保存的资料，不代表完整原文。" + source_note
+    references = ""
+    if references_title:
+        toc_items.append(f'<li><a href="#references">{references_title}</a></li>')
+        sources = "".join(
+            _source_html(source, show_excerpts=show_excerpts) for source in data["sources"]
+        )
+        if not sources:
+            sources = "<p>此研究项目没有已保存的来源。</p>"
+        references = f"""<section id="references" tabindex="-1" aria-labelledby="sources-heading">
+<h2 id="sources-heading">{references_title}</h2>
+<p class="source-meta">{source_note}</p>
+{sources}
+</section>"""
     warnings = "".join(f"<li>{escape(item)}</li>" for item in data["warnings"])
     warnings_html = f'<ul class="warnings">{warnings}</ul>' if warnings else ""
     project_id = data.get("project_id", "")
@@ -352,14 +368,10 @@ def render_html(data: dict[str, Any]) -> str:
 <noscript><p>正文、章节目录与来源跳转可直接使用。全文搜索需要浏览器启用 JavaScript。</p></noscript>
 </aside>
 <main id="report-content" tabindex="-1">
-<p class="reading-note">本页正文、搜索与来源摘录均可离线使用。来源编号沿用报告；“查看联网原文”保留来源原地址，需要网络。</p>
+<p class="reading-note">{reading_note}</p>
 {warnings_html}
 {''.join(sections)}
-<section id="references" tabindex="-1" aria-labelledby="sources-heading">
-<h2 id="sources-heading">来源与本地摘录</h2>
-<p class="source-meta">摘录来自研究项目保存的资料，不代表完整原文。点击编号可定位来源，再通过“返回”回到正文引用。</p>
-{sources}
-</section>
+{references}
 </main>
 </div>
 <footer>离线研究阅读页 · 所有阅读资源已包含在本文件中</footer>

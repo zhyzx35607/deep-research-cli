@@ -25,7 +25,7 @@ _SITE_SPEC.loader.exec_module(_SITE)
 PAGES = _SITE.PAGES
 start_site = _SITE.start_site
 
-from deep_research.retrieval import fetch_source
+fetch_source = importlib.import_module("deep_research.retrieval").fetch_source
 
 
 def run_cli(arguments: list[str], environment: dict[str, str]) -> None:
