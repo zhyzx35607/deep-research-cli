@@ -62,8 +62,20 @@ _CITATION = re.compile(
 )
 _HEADING = re.compile(r"^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$")
 _FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
-_URL = re.compile(r"https?://[^\s<>\])}]+", re.IGNORECASE)
-_MARKDOWN_LINK_DESTINATION = re.compile(r"^\(\s*(?:<([^>]*)>|([^\s)]+))")
+_PLAIN_DESTINATION = r"(?:[^\s<>()]|\((?:[^\s<>()]|\([^\s<>()]*\))*\))+"
+_URL = re.compile(rf"https?://{_PLAIN_DESTINATION}", re.IGNORECASE)
+_LINK_TITLE = r'''(?:"[^"]*"|'[^']*'|\([^)]*\))'''
+_MARKDOWN_LINK_DESTINATION = re.compile(
+    rf"\(\s*(?:<([^>]*)>|({_PLAIN_DESTINATION}))(?:\s+{_LINK_TITLE})?\s*\)"
+)
+_MARKDOWN_LINK = re.compile(
+    rf"!?(\[(?:[^\[\]]|\[[^\[\]]*\])*\]){_MARKDOWN_LINK_DESTINATION.pattern}"
+)
+_MARKDOWN_REFERENCE_DEFINITION = re.compile(
+    r"^\s{0,3}\[(\d+)\]:\s*(<https?://[^\s<>]+>|https?://[^\s<>]+)"
+    rf"(?:\s+({_LINK_TITLE}))?\s*$",
+    re.IGNORECASE,
+)
 _ANCHOR = re.compile(r"<a\s+[^>]*id=[\"'](?:ref|source)-([^\"']+)[\"'][^>]*>", re.IGNORECASE)
 _REFERENCE_HEADINGS = {
     "bibliography",
@@ -99,8 +111,9 @@ def _report_references_and_uses(text: str) -> tuple[list[_Source], list[_Use]]:
     section = ""
     pending_anchor = ""
     fence = ""
+    lines = text.splitlines()
 
-    for line_number, line in enumerate(text.splitlines(), 1):
+    for line_number, line in enumerate(lines, 1):
         marker = _FENCE.match(line)
         if fence:
             if marker and marker[1].startswith(fence) and not line[marker.end() :].strip():
@@ -130,6 +143,10 @@ def _report_references_and_uses(text: str) -> tuple[list[_Source], list[_Use]]:
                 and (reference := _parse_reference_line(title, ""))
             ):
                 references.append(reference)
+                following = line_number
+                while following < len(lines) and not lines[following].strip():
+                    following += 1
+                quote = lines[following].strip() if following < len(lines) else ""
                 uses.append(
                     _Use(
                         reference.key,
@@ -137,7 +154,7 @@ def _report_references_and_uses(text: str) -> tuple[list[_Source], list[_Use]]:
                         chapter,
                         line=line_number,
                         column=heading.start(2) + 1,
-                        context=line.strip(),
+                        context=quote[1:].strip() if quote.startswith(">") else line.strip(),
                     )
                 )
                 continue
@@ -164,7 +181,19 @@ def _report_references_and_uses(text: str) -> tuple[list[_Source], list[_Use]]:
                 pending_anchor = ""
             continue
 
+        if section == "digest" and line.lstrip().startswith(">"):
+            continue
+
+        if _MARKDOWN_REFERENCE_DEFINITION.match(line):
+            if reference := _parse_reference_line(line, ""):
+                references.append(reference)
+            continue
+
         citation_text = re.sub(r"(`+).*?\1", lambda match: " " * len(match.group(0)), line)
+        citation_text = _MARKDOWN_LINK.sub(
+            lambda link: link[0] if _CITATION.fullmatch(link[1]) else " " * len(link[0]),
+            citation_text,
+        )
         for match in _CITATION.finditer(citation_text):
             if match.start() and citation_text[match.start() - 1] in ("!", "\\"):
                 continue
@@ -209,21 +238,23 @@ def _report_references_and_uses(text: str) -> tuple[list[_Source], list[_Use]]:
 
 def _parse_reference_line(line: str, anchor: str) -> _Source | None:
     line = _ANCHOR.sub("", line).replace("</a>", "").strip()
+    if definition := _MARKDOWN_REFERENCE_DEFINITION.match(line):
+        return _Source(definition[1], (definition[3] or "")[1:-1], definition[2].strip("<>"), anchor)
+
     numbered = _NUMBERED_REFERENCE.match(line)
     key = (numbered.group(1) or numbered.group(2)) if numbered else anchor
     if not key:
         return None
 
-    urls = _URL.findall(line)
-    url = urls[0].rstrip(".,;:，。；") if urls else ""
     content = numbered.group(3) if numbered else line
-    if anchor and not content and not url:
+    if anchor and not content:
         return None
-    label = re.match(r"[.。:：\s]*\[([^\]]*)\](?=\()", content)
-    if label and (link := _MARKDOWN_LINK_DESTINATION.match(content[label.end() :])):
-        url = link[1] or link[2] or ""
-        content = label[1]
-    content = re.sub(r"\s*\(`[^`]+`\)\s*$", "", content)
+    if link := _MARKDOWN_LINK.match(content.lstrip(".。:： \t")):
+        content, url = link[1][1:-1], link[2] or link[3] or ""
+    else:
+        found = _URL.search(line)
+        url = found[0].rstrip(".,;:，。；]}") if found else ""
+    content = re.sub(r"\s*(?:\(`[^`]+`\)|（ID：`[^`]+`）)\s*$", "", content)
     content = re.sub(r"https?://[^\s<>]+", "", content).strip()
     content = re.sub(r"<\s*>", "", content).strip()
     content = re.sub(r"`@?[^`]+`", "", content).strip(" \t.。—–-:：；;")

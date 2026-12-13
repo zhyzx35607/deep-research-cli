@@ -1259,11 +1259,17 @@ def _parser() -> argparse.ArgumentParser:
     citations = commands.add_parser(
         "citations",
         help="按报告正文中的引用顺序离线生成阅读清单",
-        description="离线读取 Markdown 报告和配套来源，按正文中的引用顺序生成阅读清单。",
+        description=(
+            "按来源在 Markdown 正文中首次出现的顺序生成阅读清单，无需联网或模型密钥。\n"
+            "根据正文链接、来源锚点、参考资料或项目中的明确编号匹配来源，不按列表顺序推测。\n"
+            "同一来源合并展示，保留各处编号和位置。无法确认来源或标题时标为“待核对”。"
+        ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
-            "示例：deep-research citations 报告.md\n"
-            "导出：deep-research citations 报告.md --project 项目.json --out 清单.md"
+            "示例（在仓库根目录运行）：\n"
+            "  deep-research citations examples/citation_index/report.md "
+            "--project examples/citation_index/run.json\n"
+            "导出：在命令末尾加上 --out 清单.md"
         ),
     )
     citations.add_argument("report", type=Path, metavar="报告", help="本地 Markdown 研究报告")
@@ -3219,9 +3225,9 @@ def _citations(args: argparse.Namespace) -> int:
     except (OSError, UnicodeDecodeError) as error:
         raise ValueError(f"无法读取 Markdown 报告：{args.report}；请检查路径和 UTF-8 编码") from error
 
-    project_path = args.project or args.report.with_name(args.report.name + ".sources.json")
+    sidecar_path = args.report.with_name(args.report.name + ".sources.json")
+    project_path = args.project or sidecar_path
     project = None
-    input_paths = [args.report]
     if args.project or project_path.exists():
         try:
             project = json.loads(project_path.read_text(encoding="utf-8"))
@@ -3233,16 +3239,19 @@ def _citations(args: argparse.Namespace) -> int:
             ) from error
         if not isinstance(project, dict):
             raise TypeError("研究项目必须是 JSON 对象")
-        input_paths.append(project_path)
 
     rendered = render_markdown(build_citation_index(markdown, project), args.report.name)
     if not args.out:
         sys.stdout.write(rendered)
         return 0
 
+    output = args.out.resolve()
+    for path in {args.report, project_path, sidecar_path}:
+        if output == path.resolve() or (
+            output.exists() and path.exists() and output.samefile(path)
+        ):
+            raise ValueError("引用阅读清单输出路径不能覆盖输入报告或来源文件")
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    if args.out.exists() and any(args.out.samefile(path) for path in input_paths):
-        raise ValueError("引用阅读清单输出路径不能覆盖输入报告或来源文件")
     args.out.write_text(rendered, encoding="utf-8")
     print(f"已导出引用阅读清单：{args.out}")
     return 0

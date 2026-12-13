@@ -111,3 +111,183 @@ def test_citations_does_not_resolve_plain_number_by_project_position(tmp_path):
     index = _cli("citations", report, "--project", project).stdout
     assert "## [1] 待核对" in index
     assert "Known source" not in index
+
+
+def _index_with_project(tmp_path, markdown, sources):
+    project = tmp_path / "project.json"
+    project.write_text(json.dumps({"sources": sources}), encoding="utf-8")
+    report = tmp_path / "report.md"
+    report.write_text(markdown, encoding="utf-8")
+    return _cli("citations", report, "--project", project).stdout
+
+
+def test_citations_keeps_equal_numbers_with_distinct_anchors_separate(tmp_path):
+    index = _index_with_project(
+        tmp_path,
+        "# Report\n## Findings\nAlpha evidence [1](#source-alpha).\n"
+        "Beta evidence [1](#source-beta).\nUnclear evidence [1].\n",
+        [
+            {"id": "alpha", "citation_number": 1, "title": "Alpha source"},
+            {"id": "beta", "citation_number": 1, "title": "Beta source"},
+        ],
+    )
+
+    entries = re.split(r"(?=^## \[)", index, flags=re.MULTILINE)[1:]
+    assert [entry.splitlines()[0] for entry in entries] == [
+        "## [1] Alpha source",
+        "## [1] Beta source",
+        "## [1] 待核对",
+    ]
+    alpha, beta, unclear = entries
+    assert "第 3 行" in alpha and "Alpha evidence" in alpha
+    assert "Beta evidence" not in alpha
+    assert "第 4 行" in beta and "Beta evidence" in beta
+    assert "Alpha evidence" not in beta
+    assert "第 5 行" in unclear and "Unclear evidence" in unclear
+    assert "Unclear evidence" not in alpha + beta
+
+
+def test_citations_keeps_a_direct_url_without_a_title_for_review(tmp_path):
+    report = tmp_path / "report.md"
+    report.write_text("正文 [7](https://example.org/untitled)\n", encoding="utf-8")
+
+    index = _cli("citations", report).stdout
+    assert "## [7] 待核对" in index
+    assert "[打开来源](<https://example.org/untitled>)" in index
+
+
+def test_citations_distinguishes_body_from_link_definitions_and_outline_metadata(tmp_path):
+    report = tmp_path / "报告.md"
+    report.write_text(
+        '# 进展\n## 调查\n统计 [3]，访谈 [1]。\n\n[3]: <https://example.org/stats> "统计表"\n'
+        "\n## 来源\n[1] 访谈记录（ID：`notes`）\n",
+        encoding="utf-8",
+    )
+
+    index = _cli("citations", report).stdout
+    assert "共 2 处引用，合并为 2 条" in index
+    assert "## [3] 统计表\n\n[打开来源](<https://example.org/stats>)" in index
+    assert "## [1] 访谈记录\n\n未提供可用的来源链接。" in index
+
+
+def test_citations_groups_project_anchor_direct_url_and_later_plain_number(tmp_path):
+    url = "https://example.org/stats(annual)"
+    index = _index_with_project(
+        tmp_path,
+        f"项目 [2](#source-stats)\n直链 [8]({url})\n再引 [8]\n",
+        [{"id": "stats", "title": "Statistics", "url": url}],
+    )
+
+    assert "共 3 处引用，合并为 1 条" in index
+    assert "## [2] [8] Statistics" in index.splitlines()
+    assert "直链 [8]\n" in index
+    assert index.count(f"[打开来源](<{url}>)") == 1
+    assert re.findall(r"第 (\d+) 行", index) == ["1", "2", "3"]
+
+
+def test_citations_coalesces_different_numbers_for_the_same_anchor(tmp_path):
+    source = {
+        "id": "canonical",
+        "citation_number": 1,
+        "title": "Canonical source",
+        "url": "https://example.org/canonical",
+    }
+    index = _index_with_project(
+        tmp_path,
+        "# Report\n## Findings\nFirst evidence [1](#source-canonical).\n"
+        "Second evidence [2](#source-canonical).\n",
+        [source],
+    )
+
+    assert "共 2 处引用，合并为 1 条" in index
+    assert index.splitlines().count("## [1] [2] Canonical source") == 1
+    assert index.count("[打开来源](<https://example.org/canonical>)") == 1
+    assert "第 3 行" in index and "First evidence" in index
+    assert "第 4 行" in index and "Second evidence" in index
+
+
+def test_citations_does_not_fall_back_to_explicit_number_for_unknown_anchor(tmp_path):
+    source = {
+        "id": "known",
+        "citation_number": 1,
+        "title": "Known source",
+        "url": "https://example.org/known",
+    }
+    index = _index_with_project(tmp_path, "正文 [1](#source-unknown)\n", [source])
+
+    assert "## [1] 待核对" in index
+    assert "Known source" not in index
+    assert "https://example.org/known" not in index
+
+
+def test_citations_does_not_invent_an_anchor_from_a_missing_project_id(tmp_path):
+    index = _index_with_project(
+        tmp_path,
+        "正文 [1](#source-source-1)\n",
+        [{"title": "Missing ID", "url": "https://example.org/missing"}],
+    )
+
+    assert "## [1] 待核对" in index
+    assert "Missing ID" not in index and "[打开来源]" not in index
+
+
+def test_citations_does_not_assign_colliding_project_anchors_by_array_order(tmp_path):
+    index = _index_with_project(
+        tmp_path,
+        "正文 [1](#source-team-a) 和 [2](#source-team-a-2)\n",
+        [
+            {"id": "Team A", "title": "First source", "url": "https://example.org/first"},
+            {"id": "team-a", "title": "Second source", "url": "https://example.org/second"},
+        ],
+    )
+
+    assert "## [1] 待核对" in index and "## [2] 待核对" in index
+    assert "First source" not in index and "Second source" not in index
+    assert "[打开来源]" not in index
+
+
+def test_citations_does_not_borrow_metadata_from_a_different_bibliography_anchor(tmp_path):
+    index = _index_with_project(
+        tmp_path,
+        "正文 [1](#source-body)\n\n## 参考文献\n"
+        '<a id="source-other"></a>\n[1]. [Other source](<https://example.org/other>)\n',
+        [{"id": "body", "title": "Body source"}],
+    )
+
+    assert "## [1] Body source" in index
+    assert "Other source" not in index and "https://example.org/other" not in index
+    assert "[打开来源]" not in index
+
+
+def test_citations_indexes_only_digest_headings_from_rendered_briefing(tmp_path):
+    from deep_research.briefing import render_briefing
+
+    sources = [
+        {
+            "id": "source-1",
+            "title": "Stats [2024]",
+            "url": "https://example.org/stats(annual)",
+            "quote": "See table [123].",
+        },
+        {
+            "id": "source-2",
+            "title": "Baseline",
+            "url": "https://example.org/base",
+            "quote": "Data.",
+        },
+    ]
+    report = tmp_path / "briefing.md"
+    report.write_text(render_briefing("Stats", sources), encoding="utf-8")
+    bundle = tmp_path / "briefing.md.sources.json"
+    bundle.write_text(json.dumps({"topic": "Stats", "sources": sources}), encoding="utf-8")
+
+    index = _cli("citations", report).stdout
+    assert "共 2 处引用，合并为 2 条" in index
+    first, second = index.split("## [2] Baseline")
+    assert "## [1] Stats [2024]" in first
+    assert "[打开来源](<https://example.org/stats(annual)>)" in first
+    assert "**Source digest** · 第 7 行，第 5 列" in first
+    assert "See table [123]." in first
+    assert "[打开来源](<https://example.org/base>)" in second
+    assert "**Source digest** · 第 11 行，第 5 列" in second
+    assert "Data." in second

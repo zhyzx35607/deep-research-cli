@@ -109,8 +109,12 @@ def _source_records(run: dict[str, Any]) -> tuple[str, list[dict[str, Any]]]:
     return key, [record for record in records if isinstance(record, dict)]
 
 
+def _anchor_slug(source_id: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", source_id.lower()).strip("-")
+
+
 def _anchor(source_id: str, index: int, used: set[str]) -> str:
-    slug = re.sub(r"[^a-z0-9]+", "-", source_id.lower()).strip("-")
+    slug = _anchor_slug(source_id)
     base = f"source-{slug or index}"
     anchor = base
     suffix = 2

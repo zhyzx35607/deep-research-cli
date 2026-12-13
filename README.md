@@ -731,9 +731,11 @@ cat "$workdir/reading-list.md"
 python examples/citation_index/smoke.py
 ```
 
-[示例报告](examples/citation_index/report.md)的 6 处引用依次为 `[2] [1] [3] [2] [1] [9]`。[导出的阅读清单](examples/citation_index/reading-list.md)按 `[2]`、`[1]`、`[3]` 的顺序列出 3 个来源，最后保留找不到对应来源的 `[9]`，标为“待核对”。
+[示例报告](examples/citation_index/report.md)的 6 处引用依次为 `[2] [1] [3] [2] [1] [9]`。[导出的阅读清单](examples/citation_index/reading-list.md)按 `[2]`、`[1]`、`[3]` 的顺序列出 3 个来源，最后保留找不到对应来源的 `[9]`，标为“待核对”。一键验证脚本还会用项目副本导出可再生能源报告，逐一核对 20 处引用的位置和 3 个来源链接。
 
-`--project` 指定已保存的研究项目。省略时，命令会在报告旁自动查找 `<报告文件名>.sources.json`（如 `report.md.sources.json`），也可从报告文末的参考资料读取来源。匹配优先使用报告中的来源锚点、编号参考资料，或项目记录明确提供的 `citation_number`、`report_number`、`source_number`；不会仅凭来源数组顺序推测编号。无法确认时标为“待核对”。省略 `--out` 时，Markdown 清单直接显示在终端。
+`--project` 指定已保存的研究项目。省略时，命令会在报告旁自动查找 `<报告文件名>.sources.json`（如 `report.md.sources.json`）。省略 `--out` 时，Markdown 清单直接显示在终端。
+
+命令可直接读取正文中的来源链接、锚点和文末的编号参考资料，也能使用项目记录明确提供的 `citation_number`、`report_number` 或 `source_number`，不会按来源数组顺序猜测编号。同一来源使用多个编号时，清单会保留所有原编号。若同一个编号指向多个来源，只有编号、没有链接或锚点的引用会单独标为“待核对”。
 
 ## 检查研究报告引用
 

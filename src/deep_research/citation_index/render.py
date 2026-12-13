@@ -3,12 +3,12 @@
 import re
 from html import escape
 
-from ..citation_check.core import _valid_url
+from ..citation_check.core import _MARKDOWN_LINK, _valid_url
 from .core import CitationEntry
 
 
 def _text(value: str) -> str:
-    label = re.sub(r"!?(\[[^\]]*\])\((?:<[^>]*>|[^)]*)\)", r"\1", value)
+    label = _MARKDOWN_LINK.sub(r"\1", value)
     return escape(" ".join(label.splitlines()), quote=False)
 
 
@@ -24,7 +24,8 @@ def render_markdown(entries: tuple[CitationEntry, ...], report_name: str) -> str
         lines.extend(("报告正文中未找到编号引用。", ""))
     for entry in entries:
         title = _text(entry.title) or "待核对"
-        lines.extend((f"## [{entry.number}] {title}", ""))
+        numbers = " ".join(dict.fromkeys(f"[{item.number}]" for item in entry.occurrences))
+        lines.extend((f"## {numbers} {title}", ""))
         if _valid_url(entry.url) and not re.search(r"[\s<>]", entry.url):
             lines.append(f"[打开来源](<{entry.url}>)")
         elif entry.title:

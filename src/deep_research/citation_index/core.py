@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from collections import defaultdict
+from dataclasses import dataclass
 from typing import Any
 
-from ..brief_export.core import _anchor
+from ..brief_export.core import _anchor_slug
 from ..citation_check.core import _report_references_and_uses, _Source, _valid_url
-from ..citation_export.core import _first_text, _source_id
+from ..citation_export.core import _first_text
 from ..report_export.core import _source_records
 
 
@@ -17,6 +18,7 @@ class CitationOccurrence:
     line: int
     column: int
     context: str
+    number: str
 
 
 @dataclass(frozen=True)
@@ -24,88 +26,89 @@ class CitationEntry:
     number: str
     title: str
     url: str
-    occurrences: tuple[CitationOccurrence, ...] = field(default_factory=tuple)
+    occurrences: tuple[CitationOccurrence, ...]
+
+
+def _project_sources(project: dict[str, Any]) -> list[_Source]:
+    return [
+        _Source(
+            _first_text(record, "citation_number", "report_number", "source_number"),
+            _first_text(record, "title", "name"),
+            _first_text(record, "url", "link", "source_url"),
+            _anchor_slug(_first_text(record, "id", "source_id")),
+        )
+        for record in _source_records(project)
+    ]
+
+
+def _unique(matches: list[_Source]) -> _Source | None:
+    """Keep the most complete compatible record, never blend conflicting sources."""
+    urls = {item.url for item in matches if _valid_url(item.url)}
+    anchors = {item.anchor.casefold() for item in matches if item.anchor}
+    titles = {item.title for item in matches if item.title}
+    if len(urls) > 1 or len(anchors) > 1 or len(titles) > 1:
+        return None
+    return max(matches, key=lambda item: (bool(item.url), bool(item.title), bool(item.anchor)))
+
+
+def _index(sources: list[_Source]) -> dict[str, _Source | None]:
+    matches: dict[str, list[_Source]] = defaultdict(list)
+    for source in sources:
+        if source.key.isdigit():
+            matches[source.key].append(source)
+        if source.anchor:
+            matches["#" + source.anchor.casefold()].append(source)
+        if _valid_url(source.url):
+            matches[source.url].append(source)
+    return {key: _unique(items) for key, items in matches.items()}
+
+
+def _target(source: _Source) -> str:
+    if source.anchor:
+        return "#" + source.anchor.casefold()
+    return source.url if _valid_url(source.url) else source.key
+
+
+def _resolve(source: _Source, lookup: dict[str, _Source | None]) -> _Source:
+    match = lookup.get(_target(source))
+    if not match or (source.title and match.title and source.title != match.title):
+        return source
+    if source.url and match.url and source.url != match.url:
+        return source
+    return _Source(
+        source.key, source.title or match.title, source.url or match.url, source.anchor or match.anchor
+    )
 
 
 def build_citation_index(
     markdown: str, project: dict[str, Any] | None = None
 ) -> tuple[CitationEntry, ...]:
-    """Collect cited numbers in first-use order and retain each source location."""
+    """Resolve explicit links first, then group in first-use order without renumbering."""
     references, uses = _report_references_and_uses(markdown)
+    saved = _index(_project_sources(project)) if project is not None else {}
+    references = [_resolve(reference, saved) for reference in references]
+    lookup = saved | _index(references)
 
-    source_by_number: dict[str, _Source] = {}
-    numbered_sources: dict[str, list[_Source]] = {}
-    source_by_anchor: dict[str, _Source] = {}
-    number_by_anchor: dict[str, str] = {}
-    used_anchors: set[str] = set()
-    if project is not None:
-        for index, source in enumerate(_source_records(project), 1):
-            anchor = _anchor(_source_id(source, index), index, used_anchors).removeprefix("source-")
-            info = _Source(
-                "",
-                _first_text(source, "title", "name"),
-                _first_text(source, "url", "link", "source_url"),
-                anchor,
-            )
-            source_by_anchor[anchor] = info
-            explicit_number = next(
-                (
-                    source[key]
-                    for key in ("citation_number", "report_number", "source_number")
-                    if isinstance(source.get(key), (str, int))
-                    and not isinstance(source.get(key), bool)
-                    and str(source[key]).strip()
-                ),
-                None,
-            )
-            if explicit_number is not None:
-                number = str(explicit_number).strip()
-                numbered_sources.setdefault(number, []).append(info)
-
-    source_by_number = {
-        number: matches[0]
-        for number, matches in numbered_sources.items()
-        if len(matches) == 1
+    linked = {
+        use: _resolve(_Source(use.key, "", use.url, use.anchor), lookup)
+        for use in uses
+        if use.key.isdigit() and (use.anchor or _valid_url(use.url))
     }
-
-    report_by_number: dict[str, _Source] = {}
-    for reference in references:
-        if not reference.key.isdigit():
-            continue
-        entry = report_by_number.setdefault(reference.key, _Source(reference.key, "", ""))
-        entry.title = entry.title or reference.title
-        if not entry.url and _valid_url(reference.url):
-            entry.url = reference.url
-        if reference.anchor:
-            entry.anchor = reference.anchor.casefold()
-            number_by_anchor[entry.anchor] = reference.key
-
+    numbers = saved | _index([*references, *linked.values()])
+    grouped: dict[str, list[CitationOccurrence]] = defaultdict(list)
+    sources: dict[str, _Source] = {}
     for use in uses:
-        if use.key.isdigit() and use.anchor:
-            number_by_anchor[use.anchor] = use.key
-
-    grouped: dict[str, list[CitationOccurrence]] = {}
-    linked_anchors: dict[str, str] = {}
-    linked_urls: dict[str, str] = {}
-    for use in uses:
-        number = use.key if use.key.isdigit() else number_by_anchor.get(use.anchor, "")
-        if not number.isdigit():
+        if not use.key.isdigit():
             continue
-        if use.anchor:
-            linked_anchors.setdefault(number, use.anchor)
-        if _valid_url(use.url):
-            linked_urls.setdefault(number, use.url)
-        grouped.setdefault(number, []).append(
-            CitationOccurrence(use.chapter, use.line, use.column, use.context)
+        source = linked.get(use) or numbers.get(use.key) or _Source(use.key, "", "")
+        identity = source.url if _valid_url(source.url) else _target(source)
+        grouped[identity].append(
+            CitationOccurrence(use.chapter, use.line, use.column, use.context, use.key)
         )
+        if identity not in sources or not sources[identity].title:
+            sources[identity] = source
 
-    entries = []
-    for number, occurrences in grouped.items():
-        reference = report_by_number.get(number, _Source(number, "", ""))
-        anchor = linked_anchors.get(number, reference.anchor)
-        source = source_by_anchor.get(anchor) if anchor else source_by_number.get(number)
-        title = reference.title or (source.title if source else "")
-        url = reference.url or linked_urls.get(number, "") or (source.url if source else "")
-        entries.append(CitationEntry(number, title, url, tuple(occurrences)))
-
-    return tuple(entries)
+    return tuple(
+        CitationEntry(items[0].number, sources[key].title, sources[key].url, tuple(items))
+        for key, items in grouped.items()
+    )
