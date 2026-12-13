@@ -3,18 +3,15 @@
 import json
 import re
 import subprocess
-import sys
 import tempfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
 EXAMPLE = Path(__file__).resolve().parent
 
 
-def cli(*args: str | Path) -> str:
+def cli(*args: str | Path) -> subprocess.CompletedProcess[str]:
     result = subprocess.run(
-        [sys.executable, "-m", "deep_research", *args],
-        cwd=ROOT / "src",
+        ["deep-research", *args],
         check=False,
         capture_output=True,
         encoding="utf-8",
@@ -22,17 +19,16 @@ def cli(*args: str | Path) -> str:
     )
     if result.returncode:
         raise SystemExit(result.stderr or result.stdout)
-    return result.stdout
+    return result
 
 
 def check_example(directory: Path) -> None:
     report, project = EXAMPLE / "report.md", EXAMPLE / "run.json"
     original = report.read_bytes(), project.read_bytes()
     args = ("citations", report, "--project", project)
-    index = cli(*args)
+    index = cli(*args).stdout
     output = directory / "清单.md"
     cli(*args, "--out", output)
-    assert (report.read_bytes(), project.read_bytes()) == original
     assert output.read_text(encoding="utf-8") == index
     assert (EXAMPLE / "reading-list.md").read_text(encoding="utf-8") == index
 
@@ -53,6 +49,30 @@ def check_example(directory: Path) -> None:
     assert "**晚间使用情况**" in entries[0] and "少儿阅览室" in entries[0]
     assert "核对会议记录" in entries[3]
 
+    titles = [heading.partition(" ")[2] for heading, _ in expected[:3]]
+    for form, suffix in (("bibtex", "bib"), ("ris", "ris")):
+        output = directory / f"citations.{suffix}"
+        result = cli(*args, "--format", form, "--out", output)
+        text = output.read_text(encoding="utf-8")
+        notices = result.stderr.splitlines()
+        assert any("[9]" in line and "跳过" in line for line in notices), notices
+        assert any(
+            "[3]" in line and "未提供链接、作者、年份" in line for line in notices
+        ), notices
+        if form == "bibtex":
+            assert text.count("@misc{") == 3, text
+            assert re.findall(r"title = \{(.*?)\}", text) == titles, text
+            assert re.findall(r"author = \{(.*?)\}", text) == ["社区图书馆", "资料组 and 服务组"]
+            assert text.count("year = {2025}") == 2, text
+            assert "url =" not in text.split("\n\n")[2], text
+        else:
+            assert text.count("ER  -") == 3, text
+            assert re.findall(r"(?m)^TI  - (.*)$", text) == titles, text
+            assert re.findall(r"(?m)^AU  - (.*)$", text) == ["社区图书馆", "资料组", "服务组"]
+            assert text.count("PY  - 2025") == 2, text
+            assert "UR  -" not in text.split("\n\n")[2], text
+    assert (report.read_bytes(), project.read_bytes()) == original
+
 
 def check_export(directory: Path) -> None:
     project = directory / "renewables-run.json"
@@ -60,8 +80,8 @@ def check_export(directory: Path) -> None:
     report = directory / "能源报告.md"
     cli("report-export", project, "--out", report)
     markdown, saved = report.read_bytes(), project.read_bytes()
-    index = cli("citations", report)
-    with_project = cli("citations", report, "--project", project)
+    index = cli("citations", report).stdout
+    with_project = cli("citations", report, "--project", project).stdout
     assert with_project == index
     output = directory / "能源清单.md"
     cli("citations", report, "--out", output)
@@ -96,6 +116,7 @@ def main() -> None:
         check_export(Path(directory))
     print(
         "引用阅读清单验证通过：6 处引用合并为 4 条，终端、导出文件与示例一致。"
+        "BibTeX 和 RIS 各导出 3 条，均提示跳过 [9]。"
         "能源报告的 20 处引用位置和 3 个来源链接均已核对。"
     )
 

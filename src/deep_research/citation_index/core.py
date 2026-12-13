@@ -2,13 +2,19 @@
 
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 from dataclasses import dataclass
+from datetime import date, datetime
 from typing import Any
 
 from ..brief_export.core import _anchor_slug
-from ..citation_check.core import _report_references_and_uses, _Source, _valid_url
-from ..citation_export.core import _first_text
+from ..citation_check.core import (
+    _MARKDOWN_LINK,
+    _report_references_and_uses,
+    _valid_url,
+)
+from ..citation_export.core import _author_name, _authors, _first_text
 from ..report_export.core import _source_records
 
 
@@ -27,32 +33,196 @@ class CitationEntry:
     title: str
     url: str
     occurrences: tuple[CitationOccurrence, ...]
+    authors: tuple[str, ...] = ()
+    year: str = ""
 
 
-def _project_sources(project: dict[str, Any]) -> list[_Source]:
-    return [
-        _Source(
-            _first_text(record, "citation_number", "report_number", "source_number"),
-            _first_text(record, "title", "name"),
-            _first_text(record, "url", "link", "source_url"),
-            _anchor_slug(_first_text(record, "id", "source_id")),
+@dataclass(frozen=True)
+class _SourceMetadata:
+    authors: tuple[str, ...] = ()
+    year: str = ""
+
+
+@dataclass(frozen=True)
+class _IndexedSource:
+    key: str
+    title: str
+    url: str
+    anchor: str = ""
+    authors: tuple[str, ...] = ()
+    year: str = ""
+
+
+_REPORT_ANCHOR = re.compile(r'<a\s+[^>]*id=["\']source-([^"\']+)["\'][^>]*>', re.IGNORECASE)
+_REPORT_REFERENCE = re.compile(r"^\[(\d+)\]\.\s+(.+)$")
+_REPORT_DATE = re.compile(r"^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$")
+_ISO_DATE_TIME = re.compile(
+    r"^(\d{4}-\d{2}-\d{2})(?:[Tt ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:[Zz]|[+-]\d{2}:\d{2})?)?$"
+)
+
+
+def _project_source(record: dict[str, Any]) -> _IndexedSource:
+    metadata = _record_metadata(record)
+    return _IndexedSource(
+        _first_text(record, "citation_number", "report_number", "source_number"),
+        _first_text(record, "title", "name"),
+        _first_text(record, "url", "link", "source_url"),
+        _anchor_slug(_first_text(record, "id", "source_id")),
+        metadata.authors,
+        metadata.year,
+    )
+
+
+def _project_sources(project: dict[str, Any]) -> list[_IndexedSource]:
+    return [_project_source(record) for record in _source_records(project)]
+
+
+def _record_metadata(record: dict[str, Any]) -> _SourceMetadata:
+    author_values = []
+    for field in ("authors", "author"):
+        authors = tuple(
+            name
+            for name in (_author_name(author) for author in _authors(record.get(field)))
+            if name
         )
-        for record in _source_records(project)
+        if authors and authors not in author_values:
+            author_values.append(authors)
+    authors = author_values[0] if len(author_values) == 1 else ()
+
+    years = {
+        year
+        for field in (
+            "year",
+            "publication_year",
+            "publication_date",
+            "published_at",
+            "published",
+            "date",
+            "source_date",
+        )
+        if (value := record.get(field)) is not None
+        if (year := _year_from_value(value))
+    }
+    year = next(iter(years)) if len(years) == 1 else ""
+    return _SourceMetadata(authors, year)
+
+
+def _year_from_value(value: Any) -> str:
+    if isinstance(value, bool) or not isinstance(value, (str, int, date, datetime)):
+        return ""
+    text = value.isoformat() if isinstance(value, (date, datetime)) else str(value).strip()
+    if re.fullmatch(r"\d{4}", text):
+        return text
+    match = _ISO_DATE_TIME.fullmatch(text)
+    if not match:
+        return ""
+    date_text = match.group(1)
+    try:
+        date.fromisoformat(date_text)
+        if "T" in text.upper() or " " in text:
+            datetime.fromisoformat(text.replace("Z", "+00:00").replace("z", "+00:00"))
+    except ValueError:
+        return ""
+    return date_text[:4]
+
+
+def _report_year(value: str) -> str:
+    match = _REPORT_DATE.fullmatch(value)
+    if not match:
+        return ""
+    year, month, day = match.groups()
+    if month is None:
+        return year
+    try:
+        if day is None:
+            date(int(year), int(month), 1)
+        else:
+            date(int(year), int(month), int(day))
+    except ValueError:
+        return ""
+    return year
+
+
+def _report_metadata(text: str) -> dict[str, _SourceMetadata]:
+    candidates: dict[str, list[_SourceMetadata]] = defaultdict(list)
+    lines = text.splitlines()
+    for index, line in enumerate(lines[:-1]):
+        anchor = _REPORT_ANCHOR.search(line)
+        if not anchor:
+            continue
+        reference = _REPORT_REFERENCE.fullmatch(lines[index + 1].strip())
+        if not reference:
+            continue
+        body = reference.group(2)
+        link = _MARKDOWN_LINK.match(body)
+        if not link or not _valid_url(link.group(2) or link.group(3) or ""):
+            continue
+        suffix = body[link.end() :]
+        if suffix and not suffix.startswith(". "):
+            continue
+        suffix = suffix[2:] if suffix else ""
+        authors = suffix
+        year = ""
+        if suffix:
+            last_separator = suffix.rfind(". ")
+            date_text = suffix[last_separator + 2 :] if last_separator >= 0 else suffix
+            parsed_year = _report_year(date_text)
+            if parsed_year:
+                year = parsed_year
+                authors = suffix[:last_separator] if last_separator >= 0 else ""
+        candidates[anchor.group(1).casefold()].append(
+            _SourceMetadata((authors,) if authors else (), year)
+        )
+
+    result = {}
+    for anchor, items in candidates.items():
+        authors = {item.authors for item in items if item.authors}
+        years = {item.year for item in items if item.year}
+        result[anchor] = _SourceMetadata(
+            next(iter(authors)) if len(authors) == 1 else (),
+            next(iter(years)) if len(years) == 1 else "",
+        )
+    return result
+
+
+def _report_sources(markdown: str) -> list[_IndexedSource]:
+    references, _ = _report_references_and_uses(markdown)
+    metadata = _report_metadata(markdown)
+    return [
+        _IndexedSource(
+            reference.key,
+            reference.title,
+            reference.url,
+            reference.anchor,
+            metadata.get(reference.anchor.casefold(), _SourceMetadata()).authors,
+            metadata.get(reference.anchor.casefold(), _SourceMetadata()).year,
+        )
+        for reference in references
     ]
 
 
-def _unique(matches: list[_Source]) -> _Source | None:
+def _unique(matches: list[_IndexedSource]) -> _IndexedSource | None:
     """Keep the most complete compatible record, never blend conflicting sources."""
     urls = {item.url for item in matches if _valid_url(item.url)}
     anchors = {item.anchor.casefold() for item in matches if item.anchor}
     titles = {item.title for item in matches if item.title}
     if len(urls) > 1 or len(anchors) > 1 or len(titles) > 1:
         return None
-    return max(matches, key=lambda item: (bool(item.url), bool(item.title), bool(item.anchor)))
+    chosen = max(matches, key=lambda item: (bool(item.url), bool(item.title), bool(item.anchor)))
+    author_values = {item.authors for item in matches if item.authors}
+    year_values = {item.year for item in matches if item.year}
+    return _IndexedSource(
+        chosen.key,
+        chosen.title,
+        chosen.url,
+        chosen.anchor,
+        next(iter(author_values)) if len(author_values) == 1 else (),
+        next(iter(year_values)) if len(year_values) == 1 else "",
+    )
 
 
-def _index(sources: list[_Source]) -> dict[str, _Source | None]:
-    matches: dict[str, list[_Source]] = defaultdict(list)
+def _index(sources: list[_IndexedSource]) -> dict[str, _IndexedSource | None]:
+    matches: dict[str, list[_IndexedSource]] = defaultdict(list)
     for source in sources:
         if source.key.isdigit():
             matches[source.key].append(source)
@@ -60,23 +230,50 @@ def _index(sources: list[_Source]) -> dict[str, _Source | None]:
             matches["#" + source.anchor.casefold()].append(source)
         if _valid_url(source.url):
             matches[source.url].append(source)
-    return {key: _unique(items) for key, items in matches.items()}
+    result = {}
+    for key, items in matches.items():
+        if key.isdigit() and len(items) > 1:
+            shared_anchor = len({item.anchor.casefold() for item in items if item.anchor}) == 1 and all(
+                item.anchor for item in items
+            )
+            shared_url = len({item.url for item in items if _valid_url(item.url)}) == 1 and all(
+                _valid_url(item.url) for item in items
+            )
+            shared_title = len({item.title for item in items if item.title}) == 1 and all(
+                item.title for item in items
+            )
+            if not (shared_anchor or shared_url or shared_title):
+                result[key] = None
+                continue
+        result[key] = _unique(items)
+    return result
 
 
-def _target(source: _Source) -> str:
+def _target(source: _IndexedSource) -> str:
     if source.anchor:
         return "#" + source.anchor.casefold()
     return source.url if _valid_url(source.url) else source.key
 
 
-def _resolve(source: _Source, lookup: dict[str, _Source | None]) -> _Source:
+def _resolve(source: _IndexedSource, lookup: dict[str, _IndexedSource | None]) -> _IndexedSource:
     match = lookup.get(_target(source))
     if not match or (source.title and match.title and source.title != match.title):
         return source
     if source.url and match.url and source.url != match.url:
         return source
-    return _Source(
-        source.key, source.title or match.title, source.url or match.url, source.anchor or match.anchor
+    authors = source.authors or match.authors
+    if source.authors and match.authors and source.authors != match.authors:
+        authors = ()
+    year = source.year or match.year
+    if source.year and match.year and source.year != match.year:
+        year = ""
+    return _IndexedSource(
+        source.key,
+        source.title or match.title,
+        source.url or match.url,
+        source.anchor or match.anchor,
+        authors,
+        year,
     )
 
 
@@ -84,23 +281,27 @@ def build_citation_index(
     markdown: str, project: dict[str, Any] | None = None
 ) -> tuple[CitationEntry, ...]:
     """Resolve explicit links first, then group in first-use order without renumbering."""
-    references, uses = _report_references_and_uses(markdown)
+    references = _report_sources(markdown)
+    _, uses = _report_references_and_uses(markdown)
     saved = _index(_project_sources(project)) if project is not None else {}
-    references = [_resolve(reference, saved) for reference in references]
+    references = [
+        _resolve(reference, saved)
+        for reference in references
+    ]
     lookup = saved | _index(references)
 
     linked = {
-        use: _resolve(_Source(use.key, "", use.url, use.anchor), lookup)
+        use: _resolve(_IndexedSource(use.key, "", use.url, use.anchor), lookup)
         for use in uses
         if use.key.isdigit() and (use.anchor or _valid_url(use.url))
     }
     numbers = saved | _index([*references, *linked.values()])
     grouped: dict[str, list[CitationOccurrence]] = defaultdict(list)
-    sources: dict[str, _Source] = {}
+    sources: dict[str, _IndexedSource] = {}
     for use in uses:
         if not use.key.isdigit():
             continue
-        source = linked.get(use) or numbers.get(use.key) or _Source(use.key, "", "")
+        source = linked.get(use) or numbers.get(use.key) or _IndexedSource(use.key, "", "")
         identity = source.url if _valid_url(source.url) else _target(source)
         grouped[identity].append(
             CitationOccurrence(use.chapter, use.line, use.column, use.context, use.key)
@@ -108,7 +309,17 @@ def build_citation_index(
         if identity not in sources or not sources[identity].title:
             sources[identity] = source
 
-    return tuple(
-        CitationEntry(items[0].number, sources[key].title, sources[key].url, tuple(items))
-        for key, items in grouped.items()
-    )
+    entries = []
+    for key, items in grouped.items():
+        source = sources[key]
+        entries.append(
+            CitationEntry(
+                items[0].number,
+                source.title,
+                source.url,
+                tuple(items),
+                source.authors,
+                source.year,
+            )
+        )
+    return tuple(entries)

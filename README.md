@@ -10,7 +10,7 @@
 - 生成带来源链接和引用的 Markdown/HTML 研究简报。
 - 将研究项目和报告正文导出为适合打印、分享的中文 PDF，保留章节目录、页码和可点击来源链接。
 - 将现有研究报告和已保存来源打包为单文件离线阅读网页，支持中文搜索、章节导航和引用回跳。
-- 从已有报告离线生成 Markdown 引用阅读清单，按首次引用顺序列出来源，保留每次引用的位置和正文上下文。
+- 按报告中的首次引用顺序离线生成 Markdown 阅读清单，或导出 BibTeX、RIS 文献记录。
 - 将研究项目中选定的来源及其标题、网址、备注和引用信息打包为 ZIP，可在其他设备离线查看来源目录和引用清单。
 - 保存主题的问题、检索时间范围、来源和上次检查时间；手动执行更新时比较来源并突出新增来源。
 - 为研究项目订阅 RSS 和 Atom，按标题或摘要筛选新文章，并可抓取所选链接正文加入原有来源列表。
@@ -715,27 +715,42 @@ deep-research report-site examples/renewables-run.json \
 
 ## 从已有报告离线生成引用阅读清单
 
-`deep-research citations` 按来源在 Markdown 报告正文中首次出现的顺序生成阅读清单。同一来源只列一次，条目保留来源标题、已有链接，以及每处引用所在的章节、行列和正文片段。找不到来源或标题时会标注“待核对”；有标题但没有链接的来源仍会列出，不会补造网址或原文摘录。
+`deep-research citations` 按来源在 Markdown 报告正文中首次出现的顺序列出条目，同一来源只列一次。默认的 Markdown 阅读清单（`--format markdown`）保留来源标题、链接，以及每处引用所在的章节、行列和正文片段。找不到来源或标题时，清单会标为“待核对”。
 
-在仓库根目录运行以下命令。安装完成后，生成清单和运行示例检查都无需联网或配置 API 密钥。
+若要导入文献管理器，可用 `--format bibtex` 导出 BibTeX（`.bib`），或用 `--format ris` 导出 RIS（`.ris`）。标题和 URL 来自报告或匹配的项目来源，作者和年份取自匹配的来源记录。命令会省略缺失或无法识别的字段，跳过无法匹配的来源，不猜测补全，也不生成空记录。相关提示写入标准错误输出（`stderr`），不会混入导出内容。
+
+在仓库根目录运行以下命令，三份文件都会写入临时目录。安装完成后，导出和运行示例检查都无需联网或配置 API 密钥：
 
 ```sh
-workdir=$(mktemp -d)
+workdir="$(mktemp -d)"
 python3 -m venv "$workdir/venv"
 . "$workdir/venv/bin/activate"
 python -m pip install -e .
 
 deep-research citations examples/citation_index/report.md \
   --project examples/citation_index/run.json --out "$workdir/reading-list.md"
+deep-research citations examples/citation_index/report.md \
+  --project examples/citation_index/run.json --format bibtex \
+  --out "$workdir/citations.bib"
+deep-research citations examples/citation_index/report.md \
+  --project examples/citation_index/run.json --format ris \
+  --out "$workdir/citations.ris"
+printf '导出文件目录：%s\n' "$workdir"
 cat "$workdir/reading-list.md"
 python examples/citation_index/smoke.py
 ```
 
-[示例报告](examples/citation_index/report.md)的 6 处引用依次为 `[2] [1] [3] [2] [1] [9]`。[导出的阅读清单](examples/citation_index/reading-list.md)按 `[2]`、`[1]`、`[3]` 的顺序列出 3 个来源，最后保留找不到对应来源的 `[9]`，标为“待核对”。一键验证脚本还会用项目副本导出可再生能源报告，逐一核对 20 处引用的位置和 3 个来源链接。
+[示例报告](examples/citation_index/report.md)的 6 处引用依次为 `[2] [1] [3] [2] [1] [9]`。可对照[示例项目](examples/citation_index/run.json)核对结果：
 
-`--project` 指定已保存的研究项目。省略时，命令会在报告旁自动查找 `<报告文件名>.sources.json`（如 `report.md.sources.json`）。省略 `--out` 时，Markdown 清单直接显示在终端。
+- [Markdown 阅读清单](examples/citation_index/reading-list.md)合并为 4 条，保留全部 6 处引用的位置，并将无法匹配的 `[9]` 标为“待核对”。
+- BibTeX 和 RIS 各导出 3 条，顺序为 `[2]`、`[1]`、`[3]`。`[2]` 的作者是社区图书馆，年份取自发布日期 `2025-03-01`；`[1]` 保留资料组和服务组的署名及年份 `2025`。
+- 导出 BibTeX 或 RIS 时，`[3]` 仅保留标题，终端会提示缺少 URL、作者和年份。`[9]` 只在 `stderr` 中提示跳过。
 
-命令可直接读取正文中的来源链接、锚点和文末的编号参考资料，也能使用项目记录明确提供的 `citation_number`、`report_number` 或 `source_number`，不会按来源数组顺序猜测编号。同一来源使用多个编号时，清单会保留所有原编号。若同一个编号指向多个来源，只有编号、没有链接或锚点的引用会单独标为“待核对”。
+最后的验证脚本还会用项目副本导出可再生能源报告，逐一核对 20 处引用的位置和 3 个来源链接。
+
+`--project` 指定已保存的研究项目。省略时，命令会在报告旁自动查找 `<报告文件名>.sources.json`（如 `report.md.sources.json`）。省略 `--out` 时，所选格式会直接输出到终端；指定 `--out` 后会写入该文件，并自动创建所需目录。
+
+命令可读取正文中的来源链接、锚点和文末编号参考资料，也可使用项目记录明确提供的 `citation_number`、`report_number` 或 `source_number`，不会按来源数组顺序猜测编号。同一来源使用多个编号时，清单会保留所有原编号。若同一个编号指向多个来源，只有编号、没有链接或锚点的引用会单独标为“待核对”。
 
 ## 检查研究报告引用
 
