@@ -6,6 +6,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from deep_research.literature_review import load_library
+
 EXAMPLE = Path(__file__).resolve().parent
 
 
@@ -110,14 +112,49 @@ def check_export(directory: Path) -> None:
         assert actual == positions[marker], entry
 
 
+def check_generated_report_bibtex(directory: Path) -> None:
+    project = directory / "图书馆项目.json"
+    project.write_bytes((EXAMPLE / "run.json").read_bytes())
+    report = directory / "图书馆报告.md"
+    cli("report-export", project, "--out", report)
+    markdown = report.read_text(encoding="utf-8")
+    index = cli("citations", report, "--project", project).stdout
+    assert "共 10 处引用，合并为 3 条" in index
+
+    output = directory / "图书馆引用.bib"
+    result = cli(
+        "citations", report, "--project", project, "--format", "bibtex", "--out", output
+    )
+    entries = load_library(output)
+    by_title = {entry["title"]: entry for entry in entries}
+    assert len(entries) == 3 and len(by_title) == 3, entries
+    expected = {
+        "首月入馆统计表": ("资料组 and 服务组", "2025", "https://example.org/library/visits"),
+        "夜间开放试点通知": ("社区图书馆", "2025", "https://example.org/library/hours"),
+        "馆员值班手记": ("", "", ""),
+    }
+    sources = json.loads(project.read_text(encoding="utf-8"))["sources"]
+    assert len(sources) == len(expected)
+    for title, (author, year, url) in expected.items():
+        entry = by_title[title]
+        assert entry["authors"] == (author.split(" and ") if author else []), entry
+        assert entry["year"] == year, entry
+        assert entry["fields"].get("url", "") == url, entry
+        assert title in markdown, title
+    assert "来源字段提示：[3] 未提供链接、作者、年份" in result.stderr
+
+
 def main() -> None:
     with tempfile.TemporaryDirectory() as directory:
-        check_example(Path(directory))
-        check_export(Path(directory))
+        temp_directory = Path(directory)
+        check_example(temp_directory)
+        check_export(temp_directory)
+        check_generated_report_bibtex(temp_directory)
     print(
         "引用阅读清单验证通过：6 处引用合并为 4 条，终端、导出文件与示例一致。"
         "BibTeX 和 RIS 各导出 3 条，均提示跳过 [9]。"
         "能源报告的 20 处引用位置和 3 个来源链接均已核对。"
+        "生成的图书馆报告已导出并解析 3 条 BibTeX，字段与引用对应。"
     )
 
 

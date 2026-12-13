@@ -39,6 +39,18 @@ def test_citations_resolves_report_export_anchors_from_bibliography_alone(tmp_pa
     assert _cli("citations", report, "--project", project).stdout == index
 
 
+def test_citations_preserves_structured_authors_from_report_export(tmp_path):
+    project = tmp_path / "project.json"
+    shutil.copyfile(ROOT / "examples" / "citation_index" / "run.json", project)
+    report = tmp_path / "报告.md"
+    _cli("report-export", project, "--out", report)
+
+    bibtex = _cli("citations", report, "--project", project, "--format", "bibtex")
+
+    assert "author = {资料组 and 服务组}" in bibtex.stdout
+    assert "year = {2025}" in bibtex.stdout
+
+
 def test_citations_groups_body_uses_in_reading_order_and_keeps_original_locations(tmp_path):
     report = tmp_path / "简报.md"
     report.write_text(
