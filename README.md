@@ -739,7 +739,7 @@ deep-research report-site examples/renewables-run.json \
 
 若要导入文献管理器，可用 `--format bibtex` 导出 BibTeX（`.bib`），或用 `--format ris` 导出 RIS（`.ris`）。标题和 URL 来自报告或匹配的项目来源，作者和年份取自匹配的来源记录。命令会省略缺失或无法识别的字段，跳过无法匹配的来源，不猜测补全，也不生成空记录。相关提示写入标准错误输出（`stderr`），不会混入导出内容。
 
-在仓库根目录运行以下命令，三份文件都会写入临时目录。安装完成后，导出和运行示例检查都无需联网或配置 API 密钥：
+在仓库根目录运行以下命令：它会将脱敏项目复制到临时目录，生成一份研究报告，再从报告导出阅读清单、BibTeX 和 RIS。首次安装依赖需要联网；安装完成后，报告生成与导出无需联网或配置 API 密钥。`literature preview` 会用内置 BibTeX 解析器检查导出条目，`cat` 可逐字段检查文件内容：
 
 ```sh
 workdir="$(mktemp -d)"
@@ -747,20 +747,23 @@ python3 -m venv "$workdir/venv"
 . "$workdir/venv/bin/activate"
 python -m pip install -e .
 
-deep-research citations examples/citation_index/report.md \
-  --project examples/citation_index/run.json --out "$workdir/reading-list.md"
-deep-research citations examples/citation_index/report.md \
-  --project examples/citation_index/run.json --format bibtex \
+cp examples/citation_index/run.json "$workdir/library.json"
+deep-research report-export "$workdir/library.json" --out "$workdir/report.md"
+deep-research citations "$workdir/report.md" --project "$workdir/library.json" \
+  --out "$workdir/reading-list.md"
+deep-research citations "$workdir/report.md" --project "$workdir/library.json" \
+  --format bibtex \
   --out "$workdir/citations.bib"
-deep-research citations examples/citation_index/report.md \
-  --project examples/citation_index/run.json --format ris \
+deep-research citations "$workdir/report.md" --project "$workdir/library.json" \
+  --format ris \
   --out "$workdir/citations.ris"
+deep-research literature preview "$workdir/citations.bib"
+cat "$workdir/citations.bib"
 printf '导出文件目录：%s\n' "$workdir"
-cat "$workdir/reading-list.md"
 python examples/citation_index/smoke.py
 ```
 
-[示例报告](examples/citation_index/report.md)的 6 处引用依次为 `[2] [1] [3] [2] [1] [9]`。可对照[示例项目](examples/citation_index/run.json)核对结果：
+[脱敏示例报告](examples/citation_index/report.md)有 6 处引用，依次为 `[2] [1] [3] [2] [1] [9]`；`report-export` 生成的报告则包含项目中的全部来源和引用。可对照[示例项目](examples/citation_index/run.json)核对静态示例结果：
 
 - [Markdown 阅读清单](examples/citation_index/reading-list.md)合并为 4 条，保留全部 6 处引用的位置，并将无法匹配的 `[9]` 标为“待核对”。
 - BibTeX 和 RIS 各导出 3 条，顺序为 `[2]`、`[1]`、`[3]`。`[2]` 的作者是社区图书馆，年份取自发布日期 `2025-03-01`；`[1]` 保留资料组和服务组的署名及年份 `2025`。

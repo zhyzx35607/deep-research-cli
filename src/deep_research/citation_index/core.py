@@ -263,7 +263,11 @@ def _resolve(source: _IndexedSource, lookup: dict[str, _IndexedSource | None]) -
         return source
     authors = source.authors or match.authors
     if source.authors and match.authors and source.authors != match.authors:
-        authors = ()
+        authors = (
+            match.authors
+            if source.authors == (", ".join(match.authors),)
+            else ()
+        )
     year = source.year or match.year
     if source.year and match.year and source.year != match.year:
         year = ""
