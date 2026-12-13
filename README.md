@@ -1,6 +1,6 @@
 # deep-research-cli：命令行深度研究工具
 
-一个面向命令行的资料研究工具，支持抓取公开来源、生成带引用的研究简报，以及搜索和复核已保存的研究材料。研究主题可以保存为追踪条目，之后手动检查新增来源并生成增量简报。
+面向研究人员、分析师和学生的命令行工具，可抓取公开来源、生成带引用的研究简报，以及搜索和复核已保存的研究材料。需要把报告发给同事或读者时，可以直接将 Markdown 转成一个离线网页，对方只需浏览器即可阅读。
 
 ## 功能亮点
 
@@ -8,6 +8,7 @@
 - 为研究来源保存带原链接和保存时间的本地网页快照，网页内容变化或暂时无法访问时仍可离线阅读和导出 Markdown。
 - 将本地 PDF 逐页加入研究项目并全文检索，引用保留文件名、物理页码和原文片段。扫描件会提示本轮不提供 OCR。
 - 生成带来源链接和引用的 Markdown/HTML 研究简报。
+- 将 Markdown 报告直接导出为带章节目录和引用跳转的单文件 HTML，无需研究项目文件。
 - 将研究项目和报告正文导出为适合打印、分享的中文 PDF，保留章节目录、页码和可点击来源链接。
 - 将现有研究报告和已保存来源打包为单文件离线阅读网页，支持中文搜索、章节导航和引用回跳。
 - 按报告中的首次引用顺序离线生成 Markdown 阅读清单，或导出 BibTeX、RIS 文献记录。
@@ -30,38 +31,55 @@
 
 ## 安装与一键运行
 
-需要 Python 3.10 或更高版本。
+**作者**需要 Python 3.10 或更高版本。首次安装可能需要联网下载依赖；安装后，导出已有的 Markdown 报告无需联网或配置模型。在仓库根目录运行以下命令，导出[社区图书馆脱敏示例](examples/html_export/report.md)：
 
 ```sh
 mkdir -p "${TMPDIR:-/tmp}"
 python3 -m venv "${TMPDIR:-/tmp}/venv"
 . "${TMPDIR:-/tmp}/venv/bin/activate"
 python -m pip install -e .
-mkdir -p .offline-report-site-demo
-deep-research report-site examples/renewables-run.json \
-  --report examples/offline_report_site/report.md \
-  --out .offline-report-site-demo/可再生能源报告.html
+deep-research report-html-export examples/html_export/report.md --out reports/研究报告.html
 ```
 
-双击生成的 `.offline-report-site-demo/可再生能源报告.html` 即可体验中文搜索、章节目录和来源跳转；这一步只使用仓库已有资料，不需要联网或配置模型。
+**收件人**只需要一个 HTML 文件和浏览器，不用安装工具或启动服务器。发送前，可将 `reports/研究报告.html` 单独复制到空文件夹，断网后双击打开，按以下步骤检查：
 
-要创建新的研究简报，可运行以下命令，默认从 Wikipedia 检索：
+1. 从目录进入“证据与发现”，点击正文中的 `[1]`，跳到“夜间开放试点通知”。
+2. 点击“↩ 返回证据与发现”，回到刚才的引用处。
+3. 在“全文搜索”中输入 `186`，点击“研究结论”查看高亮的人次。搜索需要启用 JavaScript，目录和引用跳转不需要。
+
+导出不会下载来源网页，点击“查看联网原文”仍需联网。示例中的 `example.org` 链接仅用于演示。
+
+`导出网页报告`（英文别名：`report-html-export`）可直接读取 UTF-8 编码的 `.md` 或 `.markdown` 文件，无需项目 JSON。省略 `--out` 时，网页保存在报告旁，扩展名改为 `.html`；可用 `--title` 自定义网页标题。
+
+手写报告时，可在正文中用 `[1]` 标注引用，或用 `[@liu2024report](#ref-liu2024report)` 这种键名锚点引用；文末在 `## 参考文献` 或 `## 引用文献` 下写上 `[1] [来源标题](https://example.org/report)`，或用 `<a id="ref-liu2024report"></a>` 后接键名来源条目。导出会把引用跳转到对应来源并提供返回正文的链接；找不到对应来源的编号会保留为文本，不生成跳转链接。
+
+也可以离线导出仓库中的[文献综述](examples/literature_review/review.md)：
 
 ```sh
-deep-research research "海上风电技术进展" --out 海上风电简报.md
+deep-research report-html-export examples/literature_review/review.md --out reports/文献综述.html
 ```
 
-已有研究项目时，无需重新抓取资料即可导出离线阅读网页；下面的命令使用仓库附带的项目：
+一键验证图书馆示例导出：
 
 ```sh
-deep-research report-site examples/renewables-run.json --out reports/可再生能源.html
-deep-research report-pdf-export examples/renewables-run.json \
-  --out examples/report_pdf_export/.output/可再生能源报告.pdf
+python scripts/smoke_html_export.py
 ```
 
-双击生成的 HTML 即可阅读、搜索和跳转来源。PDF 可用常见阅读器打开或打印。分享时只需发送生成的文件，接收方无需安装本工具。使用中文编辑稿的完整 HTML 示例见[离线报告网页示例](examples/offline_report_site/README.md)。
+### 从研究简报到离线网页
 
-`research` 命令默认从 Wikipedia 检索，也可以指定一个或多个网页：
+`research` 默认联网检索英文维基百科，保存 Markdown 简报和同目录下的来源文件。之后可直接转换简报，或用 `report-export` 从来源文件生成完整报告，编辑后再导出：
+
+```sh
+deep-research research "Offshore wind power" --out runs/研究.md
+deep-research report-html-export runs/研究.md
+
+deep-research report-export runs/研究.md.sources.json --out runs/完整报告.md
+deep-research 导出网页报告 runs/完整报告.md --title "海上风电研究报告"
+```
+
+两次导出分别生成 `runs/研究.html` 和 `runs/完整报告.html`。如果已有研究项目，也可以[直接从 JSON 导出网页](#导出完整研究报告)。
+
+`research` 也可以指定一个或多个网页：
 
 ```sh
 deep-research research "热泵市场动态" \
@@ -664,7 +682,7 @@ deep-research report-export examples/renewables-run.json \
 
 `--format` 可选 `markdown` 或 `html`，默认 Markdown。省略 `--out` 时会按项目文件名生成 `.report.md` 或 `.report.html` 文件。`--evidence omit` 仅省略原始摘录块，整理出的发现、文内引用和参考文献仍会保留。示例项目与输出说明见[报告导出示例](examples/report_export/README.md)。
 
-如需直接从项目生成可离线打开的单文件 HTML，可使用中文命令 `导出网页报告`（英文别名：`report-html-export`）。报告包含章节目录、可点击跳转的正文引用和来源列表；来源缺少标题、作者、发布日期或网址时，命令会逐项提示。没有来源时会明确报错。
+`导出网页报告`（英文别名：`report-html-export`）也可直接读取项目 JSON，生成带章节目录、正文引用跳转和来源列表的单文件 HTML。项目来源缺少标题、作者、发布日期或网址时，命令会逐项提示；项目没有来源时会报错。
 
 ```sh
 mkdir -p reports
@@ -673,7 +691,7 @@ deep-research 导出网页报告 examples/renewables-run.json \
   --out reports/可再生能源报告.html
 ```
 
-默认会包含项目中保存的来源证据摘录；`--evidence omit` 可省略摘录。省略 `--out` 时，文件会写入项目旁的 `<项目名>.report.html`。也可用 `python -m deep_research 导出网页报告 ...` 运行。
+仅 JSON 模式使用 `--evidence` 控制证据摘录：默认包含，传入 `--evidence omit` 可省略。此模式下省略 `--out` 会在项目旁生成 `<项目名>.report.html`。也可用 `python -m deep_research 导出网页报告 ...` 运行。
 
 ## 导出中文研究报告 PDF
 
@@ -703,6 +721,8 @@ deep-research report-site examples/renewables-run.json \
 如果已经有报告 Markdown，可显式指定报告并筛选章节。下面先用现有报告导出命令保存 Markdown，再只导出“证据与发现”一章：
 
 ```sh
+deep-research report-export examples/renewables-run.json \
+  --out .offline-report-site-demo/renewables-report.md
 deep-research report-site examples/renewables-run.json \
   --report .offline-report-site-demo/renewables-report.md \
   --section "证据与发现" \
