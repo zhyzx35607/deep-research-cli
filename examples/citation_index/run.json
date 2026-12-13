@@ -1,0 +1,27 @@
+{
+  "run_id": "library-evening-pilot",
+  "question": "社区图书馆延长开放后，晚间使用情况如何？",
+  "sources": [
+    {
+      "id": "visits",
+      "citation_number": 1,
+      "title": "首月入馆统计表",
+      "url": "https://example.org/library/visits",
+      "text": "馆员在入口逐小时登记。首月四个周五，19 时后入馆人次分别为 42、48、45、51。"
+    },
+    {
+      "id": "hours",
+      "citation_number": 2,
+      "title": "夜间开放试点通知",
+      "url": "https://example.org/library/hours",
+      "text": "每周五闭馆时间由 19 时延至 21 时。少儿阅览室除外，仍于 19 时关闭。"
+    },
+    {
+      "id": "notes",
+      "citation_number": 3,
+      "title": "馆员值班手记",
+      "url": "",
+      "text": "四次值班中有三次不到晚八点，自习区就没有空座了。"
+    }
+  ]
+}

@@ -10,6 +10,7 @@
 - 生成带来源链接和引用的 Markdown/HTML 研究简报。
 - 将研究项目和报告正文导出为适合打印、分享的中文 PDF，保留章节目录、页码和可点击来源链接。
 - 将现有研究报告和已保存来源打包为单文件离线阅读网页，支持中文搜索、章节导航和引用回跳。
+- 从已有报告离线生成 Markdown 引用阅读清单，按首次引用顺序列出来源，保留每次引用的位置和正文上下文。
 - 将研究项目中选定的来源及其标题、网址、备注和引用信息打包为 ZIP，可在其他设备离线查看来源目录和引用清单。
 - 保存主题的问题、检索时间范围、来源和上次检查时间；手动执行更新时比较来源并突出新增来源。
 - 为研究项目订阅 RSS 和 Atom，按标题或摘要筛选新文章，并可抓取所选链接正文加入原有来源列表。
@@ -711,6 +712,28 @@ deep-research report-site examples/renewables-run.json \
 `--section` 按章节标题或 ID 精确选择，可重复指定。来源区会根据研究项目单独生成，始终保留所有已保存来源及原编号；正文的 `[1]` 等编号应与项目来源顺序一致。来源条目仅为已导出的引用提供回跳入口。省略 `--out` 时，网页保存在项目旁的 `<项目名>.site.html`。
 
 双击生成的 HTML 后，即使断网也能搜索正文和本地摘录、点击搜索结果定位命中内容。点击“查看联网原文”才会访问原地址。可用仓库内的[离线报告网页示例](examples/offline_report_site/README.md)一键生成中文报告，并按[浏览器验收步骤](examples/offline_report_site/acceptance.md)复现断网验证。
+
+## 从已有报告离线生成引用阅读清单
+
+`deep-research citations` 按来源在 Markdown 报告正文中首次出现的顺序生成阅读清单。同一来源只列一次，条目保留来源标题、已有链接，以及每处引用所在的章节、行列和正文片段。找不到来源或标题时会标注“待核对”；有标题但没有链接的来源仍会列出，不会补造网址或原文摘录。
+
+在仓库根目录运行以下命令。安装完成后，生成清单和运行示例检查都无需联网或配置 API 密钥。
+
+```sh
+workdir=$(mktemp -d)
+python3 -m venv "$workdir/venv"
+. "$workdir/venv/bin/activate"
+python -m pip install -e .
+
+deep-research citations examples/citation_index/report.md \
+  --project examples/citation_index/run.json --out "$workdir/reading-list.md"
+cat "$workdir/reading-list.md"
+python examples/citation_index/smoke.py
+```
+
+[示例报告](examples/citation_index/report.md)的 6 处引用依次为 `[2] [1] [3] [2] [1] [9]`。[导出的阅读清单](examples/citation_index/reading-list.md)按 `[2]`、`[1]`、`[3]` 的顺序列出 3 个来源，最后保留找不到对应来源的 `[9]`，标为“待核对”。
+
+`--project` 指定已保存的研究项目。省略时，命令会在报告旁自动查找 `<报告文件名>.sources.json`（如 `report.md.sources.json`），也可从报告文末的参考资料读取来源。匹配优先使用报告中的来源锚点、编号参考资料，或项目记录明确提供的 `citation_number`、`report_number`、`source_number`；不会仅凭来源数组顺序推测编号。无法确认时标为“待核对”。省略 `--out` 时，Markdown 清单直接显示在终端。
 
 ## 检查研究报告引用
 

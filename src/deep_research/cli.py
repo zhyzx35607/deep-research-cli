@@ -1256,6 +1256,27 @@ def _parser() -> argparse.ArgumentParser:
         "--title", metavar="标题", help="网页标题（默认使用报告标题或研究问题）"
     )
 
+    citations = commands.add_parser(
+        "citations",
+        help="按报告正文中的引用顺序离线生成阅读清单",
+        description="离线读取 Markdown 报告和配套来源，按正文中的引用顺序生成阅读清单。",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "示例：deep-research citations 报告.md\n"
+            "导出：deep-research citations 报告.md --project 项目.json --out 清单.md"
+        ),
+    )
+    citations.add_argument("report", type=Path, metavar="报告", help="本地 Markdown 研究报告")
+    citations.add_argument(
+        "--project",
+        type=Path,
+        metavar="项目",
+        help="研究项目 JSON 文件（省略时自动读取已有的 <报告文件名>.sources.json）",
+    )
+    citations.add_argument(
+        "--out", type=Path, metavar="清单", help="Markdown 阅读清单输出路径（默认显示在终端）"
+    )
+
     citation_check = commands.add_parser(
         "citation-check",
         help="检查研究报告中的引用并生成待核对清单",
@@ -3190,6 +3211,43 @@ def _report_site(args: argparse.Namespace) -> int:
     return 0
 
 
+def _citations(args: argparse.Namespace) -> int:
+    from .citation_index import build_citation_index, render_markdown
+
+    try:
+        markdown = args.report.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as error:
+        raise ValueError(f"无法读取 Markdown 报告：{args.report}；请检查路径和 UTF-8 编码") from error
+
+    project_path = args.project or args.report.with_name(args.report.name + ".sources.json")
+    project = None
+    input_paths = [args.report]
+    if args.project or project_path.exists():
+        try:
+            project = json.loads(project_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError) as error:
+            raise ValueError(f"无法读取来源文件：{project_path}；请检查路径和 UTF-8 编码") from error
+        except json.JSONDecodeError as error:
+            raise ValueError(
+                f"来源文件 JSON 格式无效：{project_path}（第 {error.lineno} 行，第 {error.colno} 列）"
+            ) from error
+        if not isinstance(project, dict):
+            raise TypeError("研究项目必须是 JSON 对象")
+        input_paths.append(project_path)
+
+    rendered = render_markdown(build_citation_index(markdown, project), args.report.name)
+    if not args.out:
+        sys.stdout.write(rendered)
+        return 0
+
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    if args.out.exists() and any(args.out.samefile(path) for path in input_paths):
+        raise ValueError("引用阅读清单输出路径不能覆盖输入报告或来源文件")
+    args.out.write_text(rendered, encoding="utf-8")
+    print(f"已导出引用阅读清单：{args.out}")
+    return 0
+
+
 def _citation_check(args: argparse.Namespace) -> int:
     from .citation_check import check_report, render_markdown
 
@@ -3755,6 +3813,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _report_pdf_export(args)
         if args.command == "report-site":
             return _report_site(args)
+        if args.command == "citations":
+            return _citations(args)
         if args.command == "citation-check":
             return _citation_check(args)
         if args.command == "citation-export":
