@@ -56,16 +56,21 @@ def check_example(directory: Path) -> None:
         text = output.read_text(encoding="utf-8")
         notices = result.stderr.splitlines()
         assert any("[9]" in line and "跳过" in line for line in notices), notices
+        assert any(
+            "[3]" in line and "未提供链接、作者、年份" in line for line in notices
+        ), notices
         if form == "bibtex":
             assert text.count("@misc{") == 3, text
             assert re.findall(r"title = \{(.*?)\}", text) == titles, text
             assert re.findall(r"author = \{(.*?)\}", text) == ["社区图书馆", "资料组 and 服务组"]
             assert text.count("year = {2025}") == 2, text
+            assert "url =" not in text.split("\n\n")[2], text
         else:
             assert text.count("ER  -") == 3, text
             assert re.findall(r"(?m)^TI  - (.*)$", text) == titles, text
             assert re.findall(r"(?m)^AU  - (.*)$", text) == ["社区图书馆", "资料组", "服务组"]
             assert text.count("PY  - 2025") == 2, text
+            assert "UR  -" not in text.split("\n\n")[2], text
     assert (report.read_bytes(), project.read_bytes()) == original
 
 
