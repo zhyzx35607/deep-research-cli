@@ -77,12 +77,14 @@ def test_citations_refuses_to_overwrite_report_or_auto_detected_sources(tmp_path
     bundle = tmp_path / "report.md.sources.json"
     bundle.write_text('{"sources": []}', encoding="utf-8")
 
-    for path in (report, bundle):
-        original = path.read_bytes()
-        result = _cli("citations", report, "--out", path, check=False)
-        assert result.returncode != 0
-        assert "不能覆盖" in result.stderr
-        assert path.read_bytes() == original
+    for export_format in ("markdown", "bibtex", "ris"):
+        args = ("citations", report, "--format", export_format)
+        for path in (report, bundle):
+            original = path.read_bytes()
+            result = _cli(*args, "--out", path, check=False)
+            assert result.returncode != 0
+            assert "不能覆盖" in result.stderr
+            assert path.read_bytes() == original
 
 
 def test_citations_does_not_resolve_unknown_anchor_by_project_position(tmp_path):
@@ -257,6 +259,48 @@ def test_citations_does_not_borrow_metadata_from_a_different_bibliography_anchor
     assert "## [1] Body source" in index
     assert "Other source" not in index and "https://example.org/other" not in index
     assert "[打开来源]" not in index
+
+
+def test_citations_exports_distinct_sources_with_the_same_number_to_stdout(tmp_path):
+    report = tmp_path / "report.md"
+    report.write_text(
+        "研究 [5](#source-study)，笔记 [5](#source-notes)。再引 [8](https://example.org/study)。\n"
+        "未知来源 [9]。\n",
+        encoding="utf-8",
+    )
+    sources = [
+        {"id": "notes", "citation_number": 5, "title": "笔记", "access_date": "2025-01-02"},
+        {
+            "source_id": "study",
+            "report_number": 5,
+            "name": "A & B: 50%",
+            "link": "https://example.org/study",
+            "author": [{"given": "Ada", "family": "Lovelace"}, "Grace Hopper"],
+            "source_date": "2024-06-11",
+        },
+    ]
+    bundle = tmp_path / "report.md.sources.json"
+    bundle.write_text(json.dumps({"sources": sources}), encoding="utf-8")
+
+    bibtex = _cli("citations", report, "--format", "bibtex")
+    ris = _cli("citations", report, "--format", "ris")
+    for result in (bibtex, ris):
+        assert "来源字段提示：[9] 未识别来源，已跳过" in result.stderr
+        assert "[9]" not in result.stdout and "2025" not in result.stdout
+
+    prefix, study, notes = bibtex.stdout.split("@misc{")
+    assert not prefix and study.partition(",")[0] != notes.partition(",")[0]
+    assert r"title = {A \& B: 50\%}" in study
+    assert "author = {Ada Lovelace and Grace Hopper}" in study
+    assert "year = {2024}" in study and "url = {https://example.org/study}" in study
+    assert "title = {笔记}" in notes and "author =" not in notes and "year =" not in notes
+
+    prefix, study, notes = ris.stdout.split("TY  - ")
+    assert not prefix and ris.stdout.count("ER  -") == 2
+    assert "TI  - A & B: 50%" in study
+    assert "AU  - Ada Lovelace\nAU  - Grace Hopper" in study
+    assert "PY  - 2024" in study and "UR  - https://example.org/study" in study
+    assert "TI  - 笔记" in notes and "AU  -" not in notes and "PY  -" not in notes
 
 
 def test_citations_indexes_only_digest_headings_from_rendered_briefing(tmp_path):

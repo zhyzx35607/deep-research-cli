@@ -1258,18 +1258,19 @@ def _parser() -> argparse.ArgumentParser:
 
     citations = commands.add_parser(
         "citations",
-        help="按报告正文中的引用顺序离线生成阅读清单",
+        help="按报告正文中的引用顺序生成阅读清单或文献文件",
         description=(
-            "按来源在 Markdown 正文中首次出现的顺序生成阅读清单，无需联网或模型密钥。\n"
+            "按来源在 Markdown 正文中首次出现的顺序生成阅读清单、BibTeX 或 RIS，无需联网或模型密钥。\n"
             "根据正文链接、来源锚点、参考资料或项目中的明确编号匹配来源，不按列表顺序推测。\n"
-            "同一来源合并展示，保留各处编号和位置。无法确认来源或标题时标为“待核对”。"
+            "同一来源合并展示，保留各处编号和位置。文献导出仅使用已知字段；无法识别的来源会提示并跳过。"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "示例（在仓库根目录运行）：\n"
             "  deep-research citations examples/citation_index/report.md "
             "--project examples/citation_index/run.json\n"
-            "导出：在命令末尾加上 --out 清单.md"
+            "导出 BibTeX：在命令末尾加上 --format bibtex --out 引用.bib\n"
+            "导出 RIS：在命令末尾加上 --format ris --out 引用.ris"
         ),
     )
     citations.add_argument("report", type=Path, metavar="报告", help="本地 Markdown 研究报告")
@@ -1280,7 +1281,13 @@ def _parser() -> argparse.ArgumentParser:
         help="研究项目 JSON 文件（省略时自动读取已有的 <报告文件名>.sources.json）",
     )
     citations.add_argument(
-        "--out", type=Path, metavar="清单", help="Markdown 阅读清单输出路径（默认显示在终端）"
+        "--format",
+        choices=("markdown", "bibtex", "ris"),
+        default="markdown",
+        help="输出格式（默认：markdown）",
+    )
+    citations.add_argument(
+        "--out", type=Path, metavar="文件", help="输出文件路径（默认显示在终端）"
     )
 
     citation_check = commands.add_parser(
@@ -3218,7 +3225,8 @@ def _report_site(args: argparse.Namespace) -> int:
 
 
 def _citations(args: argparse.Namespace) -> int:
-    from .citation_index import build_citation_index, render_markdown
+    from .citation_check.core import _valid_url
+    from .citation_index import build_citation_index, render_export, render_markdown
 
     try:
         markdown = args.report.read_text(encoding="utf-8")
@@ -3240,7 +3248,33 @@ def _citations(args: argparse.Namespace) -> int:
         if not isinstance(project, dict):
             raise TypeError("研究项目必须是 JSON 对象")
 
-    rendered = render_markdown(build_citation_index(markdown, project), args.report.name)
+    entries = build_citation_index(markdown, project)
+    if args.format == "markdown":
+        rendered = render_markdown(entries, args.report.name)
+    else:
+        rendered = render_export(entries, args.format)
+        for entry in entries:
+            number = entry.occurrences[0].number
+            missing = []
+            if not entry.title:
+                missing.append("标题")
+            if not _valid_url(entry.url):
+                missing.append("链接")
+            if not entry.authors:
+                missing.append("作者")
+            if not entry.year:
+                missing.append("年份")
+            if not entry.title and not _valid_url(entry.url):
+                print(
+                    f"来源字段提示：[{number}] 未识别来源，已跳过（缺少标题和有效链接）",
+                    file=sys.stderr,
+                )
+            elif missing:
+                print(
+                    f"来源字段提示：[{number}] 未提供{'、'.join(missing)}，仅导出已有字段",
+                    file=sys.stderr,
+                )
+
     if not args.out:
         sys.stdout.write(rendered)
         return 0
@@ -3250,10 +3284,11 @@ def _citations(args: argparse.Namespace) -> int:
         if output == path.resolve() or (
             output.exists() and path.exists() and output.samefile(path)
         ):
-            raise ValueError("引用阅读清单输出路径不能覆盖输入报告或来源文件")
+            raise ValueError("导出文件不能覆盖输入报告或来源文件")
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(rendered, encoding="utf-8")
-    print(f"已导出引用阅读清单：{args.out}")
+    label = {"markdown": "引用阅读清单", "bibtex": "BibTeX 引用", "ris": "RIS 引用"}[args.format]
+    print(f"已导出{label}：{args.out}")
     return 0
 
 

@@ -40,3 +40,81 @@ def render_markdown(entries: tuple[CitationEntry, ...], report_name: str) -> str
             )
         lines.append("")
     return "\n".join(lines)
+
+
+def _bibtex_escape(value: str) -> str:
+    escaped = []
+    for character in " ".join(value.split()):
+        if character == "\\":
+            escaped.append(r"\textbackslash{}")
+        elif character in "{}#$%&_":
+            escaped.append("\\" + character)
+        elif character == "~":
+            escaped.append(r"\textasciitilde{}")
+        elif character == "^":
+            escaped.append(r"\textasciicircum{}")
+        else:
+            escaped.append(character)
+    return "".join(escaped)
+
+
+def _bibtex(entries: tuple[CitationEntry, ...]) -> str:
+    records = []
+    used_keys: set[str] = set()
+    for entry in entries:
+        if not entry.title and not _valid_url(entry.url):
+            continue
+        base_key = f"source{entry.number}"
+        key = base_key
+        suffix = 2
+        while key in used_keys:
+            key = f"{base_key}-{suffix}"
+            suffix += 1
+        used_keys.add(key)
+
+        fields = {}
+        if entry.title:
+            fields["title"] = entry.title
+        if entry.authors:
+            fields["author"] = " and ".join(entry.authors)
+        if entry.year:
+            fields["year"] = entry.year
+        if _valid_url(entry.url):
+            fields["url"] = entry.url
+        lines = [f"@misc{{{key},"]
+        lines.extend(
+            f"  {name} = {{{value if name == 'url' else _bibtex_escape(value)}}},"
+            for name, value in sorted(fields.items())
+        )
+        lines[-1] = lines[-1].removesuffix(",")
+        lines.append("}")
+        records.append("\n".join(lines))
+    return "\n\n".join(records) + ("\n" if records else "")
+
+
+def _ris(entries: tuple[CitationEntry, ...]) -> str:
+    records = []
+    for entry in entries:
+        if not entry.title and not _valid_url(entry.url):
+            continue
+        lines = ["TY  - ELEC"]
+        if entry.title:
+            lines.append(f"TI  - {' '.join(entry.title.split())}")
+        lines.extend(f"AU  - {' '.join(author.split())}" for author in entry.authors)
+        if entry.year:
+            lines.append(f"PY  - {entry.year}")
+        if _valid_url(entry.url):
+            lines.append(f"UR  - {entry.url}")
+        lines.append("ER  -")
+        records.append("\n".join(lines))
+    return "\n\n".join(records) + ("\n" if records else "")
+
+
+def render_export(entries: tuple[CitationEntry, ...], export_format: str) -> str:
+    """Render cited sources as BibTeX or RIS, omitting unidentifiable entries."""
+    formatters = {"bibtex": _bibtex, "ris": _ris}
+    try:
+        formatter = formatters[export_format.casefold()]
+    except KeyError as error:
+        raise ValueError(f"unsupported citation format: {export_format}") from error
+    return formatter(entries)
