@@ -827,7 +827,7 @@ PYTHONPATH=src python3 -m deep_research citation-check \
 
 ### 离线检查引用编号
 
-`citation-audit` 不需要项目 JSON 或联网，可直接检查 Markdown 报告中的编号引用与文末来源条目是否对应。它会列出没有对应来源的正文引用、重复的来源编号，以及未被正文引用的来源条目，并标明报告行号、章节和相关段落。发现任一问题时命令以状态码 `1` 退出；没有发现问题时返回 `0`。默认将简体中文结果打印到终端，也可用 `--out` 保存为 Markdown。检查不会修改原报告，也不验证来源真实性或报告主张是否准确。
+`citation-audit` 不需要项目 JSON 或联网，可直接检查 Markdown 报告中的编号引用与文末来源条目是否对应。它会列出没有对应来源的正文引用、重复的来源编号、多个来源条目使用相同来源地址的情况，以及未被正文引用的来源条目；重复来源地址会标明当前条目行号、先前条目行号和重复地址，其他问题也会标明报告行号、章节和相关段落。发现任一问题时命令以状态码 `1` 退出；没有发现问题时返回 `0`。默认将简体中文结果打印到终端，也可用 `--out` 保存为 Markdown。检查不会修改原报告，也不验证来源真实性或报告主张是否准确。
 
 仓库提供了一份脱敏报告，既包含正常对应的引用，也保留了编辑后出现的缺陷：
 
@@ -836,7 +836,13 @@ deep-research citation-audit examples/citation_audit/report.md
 deep-research citation-audit examples/citation_audit/report.md --out 引用编号检查.md
 ```
 
-示例会指出第 9 行的 `[9]` 没有来源、第 15 行的 `[2]` 编号重复，以及第 16 行的 `[3]` 未在正文使用。修正报告后可重复检查；若需核对项目来源、重复链接或网页可达性，请使用上面的联网命令 `citation-check`。可运行 `deep-research citation-audit --help` 查看参数。
+示例会指出第 9 行的 `[9]` 没有来源、第 15 行的 `[2]` 编号重复、第 16 行的 `[3]` 未在正文使用，以及第 17 行的 `[4]` 与第 14 行的 `[2]` 指向同一地址。修正报告后可重复检查；若需核对项目来源、重复链接或网页可达性，请使用上面的联网命令 `citation-check`。可运行 `deep-research citation-audit --help` 查看参数。
+
+仓库使用以下命令实测引用审计检查：
+
+```sh
+uv run python scripts/smoke_citation_audit.py
+```
 
 ## 按主题对照研究来源
 

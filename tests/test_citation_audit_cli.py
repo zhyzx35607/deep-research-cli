@@ -40,6 +40,16 @@ def test_cli_reports_missing_duplicate_and_unused_citations_without_changing_rep
     assert "真实性或主张准确性" in output.read_text(encoding="utf-8")
     assert report.read_bytes() == original
 
+    duplicate_address_issue = next(
+        issue
+        for issue in output.read_text(encoding="utf-8").split("\n- ")
+        if issue.startswith("**重复来源地址**")
+    )
+    assert "`[4]`：第 17 行" in duplicate_address_issue
+    assert "[2]" in duplicate_address_issue
+    assert "第 14 行" in duplicate_address_issue
+    assert "https://example.org/street-shade" in duplicate_address_issue
+
 
 def test_cli_returns_zero_for_clean_report_and_writes_terminal_report(tmp_path):
     report = tmp_path / "clean-report.md"
