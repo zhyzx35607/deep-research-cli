@@ -1,0 +1,68 @@
+受测提交 SHA：0c8fb54f486353ee36c8dc91bb0151fd77b7b84e
+本地 Python：Python 3.12.3
+CI 命令虚拟环境：/data/factory-tmp/auto-20280315-research-current-ruff-citation-recovery/current-ruff-ci.7Qa3WM/venv
++ python3 -m venv /data/factory-tmp/auto-20280315-research-current-ruff-citation-recovery/current-ruff-ci.7Qa3WM/venv 
+命令退出码：0
++ python -m pip install -e .\[dev\] 
+Looking in indexes: https://mirrors.aliyun.com/pypi/simple/
+Obtaining file:///data/factory-workspaces/auto-20280315-research-current-ruff-citation-recovery
+  Installing build dependencies: started
+  Installing build dependencies: finished with status 'done'
+  Checking if build backend supports build_editable: started
+  Checking if build backend supports build_editable: finished with status 'done'
+  Getting requirements to build editable: started
+  Getting requirements to build editable: finished with status 'done'
+  Preparing editable metadata (pyproject.toml): started
+  Preparing editable metadata (pyproject.toml): finished with status 'done'
+Collecting pypdf>=5 (from deep-research-cli==0.1.0)
+  Using cached https://mirrors.aliyun.com/pypi/packages/0c/27/855f823c6d03844599493065fe6128070150f623bd009eb1cb6c5aa9f7b3/pypdf-7.3.1-py3-none-any.whl (437 kB)
+Collecting reportlab>=4 (from deep-research-cli==0.1.0)
+  Using cached https://mirrors.aliyun.com/pypi/packages/a7/83/2aad21e8b33e2a3e04e20cf2b3d59bbd5951fce9e35a7818618f0b0a65ae/reportlab-5.1.3-py3-none-any.whl (2.0 MB)
+Collecting pytest>=8 (from deep-research-cli==0.1.0)
+  Using cached https://mirrors.aliyun.com/pypi/packages/51/39/1f5d8c8877a0fa327db959c19341d4be61660de1ab6b7391f9eb805bcd67/pytest-9.2.0-py3-none-any.whl (411 kB)
+Collecting ruff>=0.6 (from deep-research-cli==0.1.0)
+  Using cached https://mirrors.aliyun.com/pypi/packages/7f/91/9dba1e7cc912be9b9936688a48a49856bf3d5122a1f8120484c91eb8920a/ruff-0.17.7-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (10.7 MB)
+Collecting iniconfig>=2 (from pytest>=8->deep-research-cli==0.1.0)
+  Using cached https://mirrors.aliyun.com/pypi/packages/56/43/4ca9e49d27a1fcf6bece6f6aec0ea46bb9112489b93d4b688fb415457bdb/iniconfig-2.3.1-py3-none-any.whl (7.6 kB)
+Collecting packaging>=24 (from pytest>=8->deep-research-cli==0.1.0)
+  Using cached https://mirrors.aliyun.com/pypi/packages/ba/7b/5504f91c9c2733f693d7759e50ede5d27119d4da7e5836c46d3b5ff81d56/packaging-26.4-py3-none-any.whl (140 kB)
+Collecting pluggy<2,>=1.6 (from pytest>=8->deep-research-cli==0.1.0)
+  Using cached https://mirrors.aliyun.com/pypi/packages/40/9e/2b38731e0fc536806f16490e1a12d7f0dc2a1235aa8cc07bcc75416a7daa/pluggy-1.7.0-py3-none-any.whl (27 kB)
+Collecting pygments>=2.15 (from pytest>=8->deep-research-cli==0.1.0)
+  Using cached https://mirrors.aliyun.com/pypi/packages/71/46/17f022dd3e953bf20a04a028a21ec746d942f8d2af30fa0f124fa0e6a684/pygments-2.21.0-py3-none-any.whl (1.3 MB)
+Collecting pillow>=13.0.0 (from reportlab>=4->deep-research-cli==0.1.0)
+  Using cached https://mirrors.aliyun.com/pypi/packages/e6/99/fdf65cc539e266ab93546c261bdf98411fe165c6e4e13f9dbf597097192b/pillow-13.0.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl (7.1 MB)
+Collecting charset-normalizer (from reportlab>=4->deep-research-cli==0.1.0)
+  Using cached https://mirrors.aliyun.com/pypi/packages/67/92/6db11254f4009dd980e17473a0ee4a4b54945df4d8346af4bef8999ab85a/charset_normalizer-3.5.3-cp312-cp312-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl (257 kB)
+Checking if build backend supports build_editable: started
+Checking if build backend supports build_editable: finished with status 'done'
+Building wheels for collected packages: deep-research-cli
+  Building editable for deep-research-cli (pyproject.toml): started
+  Building editable for deep-research-cli (pyproject.toml): finished with status 'done'
+  Created wheel for deep-research-cli: filename=deep_research_cli-0.1.0-0.editable-py3-none-any.whl size=26577 sha256=1da7ce9d13318df3db6de11d3fc6cd32657a5bc6057567844d2a214332629d6b
+  Stored in directory: /data/factory-tmp/auto-20280315-research-current-ruff-citation-recovery/pip-ephem-wheel-cache-glcd9ojf/wheels/c9/92/14/ae85abee2ebc20b35bb063181366cf42445caa671089048fbc
+Successfully built deep-research-cli
+Installing collected packages: ruff, pypdf, pygments, pluggy, pillow, packaging, iniconfig, charset-normalizer, reportlab, pytest, deep-research-cli
+Successfully installed charset-normalizer-3.5.3 deep-research-cli-0.1.0 iniconfig-2.3.1 packaging-26.4 pillow-13.0.0 pluggy-1.7.0 pygments-2.21.0 pypdf-7.3.1 pytest-9.2.0 reportlab-5.1.3 ruff-0.17.7
+命令退出码：0
++ ruff check . 
+All checks passed!
+命令退出码：0
++ python -m pytest -q 
+................................................................... [ 49%]
+....................................................................     [100%]
+135 passed, 5 subtests passed in 262.55s (0:04:22)
+命令退出码：0
++ python scripts/smoke_html_export.py 
+离线 HTML 冒烟验证通过：目录、正文、引用与回跳、来源标题和原文链接均匹配。
+命令退出码：0
++ python scripts/smoke_report_html.py 
+执行正式 CLI：/data/factory-tmp/auto-20280315-research-current-ruff-citation-recovery/current-ruff-ci.7Qa3WM/venv/bin/deep-research '导出网页报告' '/data/factory-tmp/auto-20280315-research-current-ruff-citation-recovery/report-html-smoke-d7tv5pf_/脱敏研究报告.md' --title '社区图书馆夜间开放试点（脱敏冒烟示例）' --out '/data/factory-tmp/auto-20280315-research-current-ruff-citation-recovery/report-html-smoke-d7tv5pf_/分享/报告.html'
+已导出离线 HTML 研究报告：/data/factory-tmp/auto-20280315-research-current-ruff-citation-recovery/report-html-smoke-d7tv5pf_/分享/报告.html
+正式 CLI 退出码：0
+执行正式 CLI：/data/factory-tmp/auto-20280315-research-current-ruff-citation-recovery/current-ruff-ci.7Qa3WM/venv/bin/deep-research report-html-export '/data/factory-tmp/auto-20280315-research-current-ruff-citation-recovery/report-html-smoke-d7tv5pf_/脱敏研究项目.json' --title '社区图书馆夜间开放试点（脱敏冒烟示例）' --out '/data/factory-tmp/auto-20280315-research-current-ruff-citation-recovery/report-html-smoke-d7tv5pf_/项目报告.html'
+已导出离线 HTML 研究报告：/data/factory-tmp/auto-20280315-research-current-ruff-citation-recovery/report-html-smoke-d7tv5pf_/项目报告.html
+正式 CLI 退出码：0
+离线 HTML 冒烟验证通过：已安装 CLI、目录、引用往返、中文来源、安全文本及输入字节均正确。
+命令退出码：0
+工作流命令最终退出码：0

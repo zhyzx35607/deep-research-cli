@@ -1,0 +1,86 @@
+{
+  "schema_version": 1,
+  "recorded_on": "2026-12-14",
+  "tested_commit_sha": "0c8fb54f486353ee36c8dc91bb0151fd77b7b84e",
+  "cold_start_smoke": {
+    "script": "scripts/smoke_current_ruff_recovery.sh",
+    "log": "reports/current-ruff-recovery.log",
+    "documented_command": "bash scripts/smoke_current_ruff_recovery.sh 2>&1 | tee reports/current-ruff-recovery.log",
+    "exit_code": 0,
+    "commands": [
+      {
+        "command": "python3 -m venv <temporary-venv>",
+        "exit_code": 0
+      },
+      {
+        "command": "<temporary-venv>/bin/python -m pip install --disable-pip-version-check -e \".[dev]\"",
+        "exit_code": 0
+      },
+      {
+        "command": "<temporary-venv>/bin/python scripts/smoke_report_comparison.py",
+        "exit_code": 0
+      },
+      {
+        "command": "deep-research compare-reports <old-sanitized-report> <new-sanitized-report>",
+        "runs": 2,
+        "exit_code_each": 0
+      }
+    ],
+    "assertions": [
+      "CLI output reflects text and section changes",
+      "CLI output identifies added and removed sources",
+      "renumbering references alone does not report source changes",
+      "input report hashes remain unchanged"
+    ]
+  },
+  "ci_workflow": {
+    "workflow": ".github/workflows/ci.yml",
+    "log": "reports/current-ruff-recovery-ci.log",
+    "exit_code": 0,
+    "commands": [
+      {
+        "command": "python -m pip install -e \".[dev]\"",
+        "exit_code": 0
+      },
+      {
+        "command": "ruff check .",
+        "exit_code": 0,
+        "output": "All checks passed!",
+        "ruff_version": "0.17.7"
+      },
+      {
+        "command": "python -m pytest -q",
+        "exit_code": 0,
+        "result": "135 passed, 5 subtests passed"
+      },
+      {
+        "command": "python scripts/smoke_html_export.py",
+        "exit_code": 0
+      },
+      {
+        "command": "python scripts/smoke_report_html.py",
+        "exit_code": 0
+      }
+    ]
+  },
+  "historical_comparison": {
+    "previous_repair_commit": "8eeb57e48177a5056feecee8d71f8a3dc72a68d5",
+    "latest_recorded_failed_run": {
+      "run_number": 147,
+      "run_id": "49251567432",
+      "commit_sha": "513fc6f7b01b8909d480ec6119f91b42bc997c95",
+      "file": "scripts/smoke_citation_audit.py",
+      "file_mode": "100644",
+      "ruff_rule": "EXE001"
+    },
+    "mode_fix_commit": "c9c1e908bca4e795f0962ad2201acc5d5c3af81e",
+    "file_mode_after_fix": "100755",
+    "current_check": {
+      "command": "ruff check .",
+      "tested_commit_sha": "0c8fb54f486353ee36c8dc91bb0151fd77b7b84e",
+      "exit_code": 0,
+      "violations": []
+    }
+  },
+  "purpose": "Structured verification summary for commit, command outcomes, smoke-test assertions, and the historical EXE001 regression. It contains no report body, credentials, or personal data."
+}
