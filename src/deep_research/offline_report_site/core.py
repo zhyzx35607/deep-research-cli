@@ -134,15 +134,25 @@ def _markdown_html(
     def cite(number: int, label: str | None = None) -> str:
         source = sources_by_number.get(number)
         if not source:
-            return f"<span class=\"missing-citation\">[{number}]</span>"
+            return missing_citation(label or f"[{number}]")
         citation_counts[number] = citation_counts.get(number, 0) + 1
         citation_id = f"cite-{number}-{citation_counts[number]}"
+        occupied_anchors = internal_anchors if internal_anchors is not None else set()
+        base_id = citation_id
+        suffix = 2
+        while citation_id in occupied_anchors:
+            citation_id = f"{base_id}-{suffix}"
+            suffix += 1
+        occupied_anchors.add(citation_id)
         if backlinks:
             source["backlinks"].append({"id": citation_id, "title": section_title or "报告正文"})
         return (
             f'<a class="citation" id="{citation_id}" href="#{source["anchor"]}" '
             f'aria-label="跳转到来源 {number}">{escape(label) if label else f"[{number}]"}</a>'
         )
+
+    def missing_citation(label: str) -> str:
+        return f'<span class="missing-citation">{escape(label)}（缺失来源：报告未提供对应条目）</span>'
 
     def inline(value: str) -> str:
         token = re.compile(
@@ -171,7 +181,7 @@ def _markdown_html(
                 number = source_aliases.get(source_id) or source_aliases.get(
                     source_id.removeprefix("source-")
                 )
-                pieces.append(cite(number) if number else literal(match.group()))
+                pieces.append(cite(number) if number else missing_citation(match.group()))
             else:
                 label = match[1][1:-1]
                 url = (match[2] or match[3] or "").strip()
@@ -181,8 +191,8 @@ def _markdown_html(
                     matched_number = source_aliases.get(fragment.removeprefix("source-"))
                 if matched_number is not None:
                     pieces.append(cite(matched_number, None if label.isdigit() else label))
-                elif fragment.startswith(("source-", "ref-")) and label.isdecimal():
-                    pieces.append(cite(int(label)))
+                elif fragment.startswith(("source-", "ref-")):
+                    pieces.append(missing_citation(label))
                 elif url.lower().startswith(("https://", "http://")):
                     pieces.append(
                         f'<a href="{escape(url, quote=True)}" rel="noopener noreferrer">'
@@ -462,11 +472,15 @@ def _markdown_references(
             remaining.append(line)
             continue
         link = _MARKDOWN_LINK.search(line)
-        metadata = line[link.end() :].strip().lstrip(". ") if link else ""
+        metadata = ""
+        if link:
+            prefix = _ANCHOR.sub("", line[:link.start()]).replace("</a>", "")
+            prefix = re.sub(r"^\s*(?:[-*]\s*)?(?:\[\d+\]|\d+[.)、:：])\s*[.。]?\s*", "", prefix)
+            metadata = (prefix + " " + line[link.end():]).strip().strip(". ")
         sources[number] = {
             "number": number,
             "anchor": f"source-{number}",
-            "title": reference.title,
+            "title": link[1][1:-1] if link else reference.title,
             "url": reference.url,
             "authors": metadata,
             "date": "",

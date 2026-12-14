@@ -30,3 +30,4 @@ jobs:
       - run: ruff check .
       - run: python -m pytest -q
       - run: python scripts/smoke_html_export.py
+      - run: python scripts/smoke_report_html.py

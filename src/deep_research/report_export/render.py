@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from html import escape
 
 from .core import ReportEvidence, ReportFinding, ReportSource, ResearchReport
@@ -26,9 +27,9 @@ def _citation_markdown(source: ReportSource) -> str:
     return f"[{source.number}](#{source.anchor})"
 
 
-def _citation_html(source: ReportSource) -> str:
+def _citation_html(source: ReportSource, citation_id: str) -> str:
     return (
-        f'<a class="citation" href="#{escape(source.anchor, quote=True)}" '
+        f'<a class="citation" id="{citation_id}" href="#{escape(source.anchor, quote=True)}" '
         f'aria-label="来源 {source.number}">[{source.number}]</a>'
     )
 
@@ -113,7 +114,7 @@ def render_markdown(report: ResearchReport) -> str:
     return "\n".join(lines)
 
 
-def _html_source(source: ReportSource) -> str:
+def _html_source(source: ReportSource, backlinks: list[str]) -> str:
     title = escape(source.title)
     url = _safe_url(source.url)
     if url:
@@ -124,13 +125,26 @@ def _html_source(source: ReportSource) -> str:
     metadata = " · ".join(value for value in (source.authors, source.date) if value)
     if metadata:
         metadata = f" <span class=\"metadata\">{escape(metadata)}</span>"
+    url_html = (
+        f'<p class="metadata">原始网址：{escape(source.url)}（外部链接需要联网）</p>'
+        if url else f'<p class="metadata">原始地址：{escape(source.url) or "未提供"}</p>'
+    )
+    return_links = " ".join(
+        f'<a class="backlink" href="#{anchor}">↩ 返回正文（第 {index} 处）</a>'
+        for index, anchor in enumerate(backlinks, 1)
+    )
     return (
         f'<li id="{escape(source.anchor, quote=True)}"><span class="number">'
-        f'[{source.number}]</span> {title}{metadata}</li>'
+        f'[{source.number}]</span> {title}{metadata}{url_html}'
+        f'<p class="backlinks">{return_links}</p></li>'
     )
 
 
-def _html_evidence(evidence: ReportEvidence, sources: dict[str, ReportSource]) -> str:
+def _html_evidence(
+    evidence: ReportEvidence,
+    sources: dict[str, ReportSource],
+    cite: Callable[[ReportSource], str],
+) -> str:
     source = sources[evidence.source_id]
     location = ""
     if evidence.filename and evidence.physical_page is not None:
@@ -140,13 +154,21 @@ def _html_evidence(evidence: ReportEvidence, sources: dict[str, ReportSource]) -
         )
     return (
         f"<blockquote>{location}<p>{escape(evidence.text)} "
-        f"{_citation_html(source)}</p></blockquote>"
+        f"{cite(source)}</p></blockquote>"
     )
 
 
 def render_html(report: ResearchReport) -> str:
     """Render a standalone HTML report with a linked contents list."""
     sources = _source_map(report)
+    backlinks: dict[str, list[str]] = {source.id: [] for source in report.sources}
+
+    def cite(source: ReportSource) -> str:
+        targets = backlinks[source.id]
+        citation_id = f"cite-{source.number}-{len(targets) + 1}"
+        targets.append(citation_id)
+        return _citation_html(source, citation_id)
+
     toc = "".join(
         f'<li><a href="#{anchor}">{label}</a></li>'
         for anchor, label in _SECTIONS
@@ -164,12 +186,12 @@ def render_html(report: ResearchReport) -> str:
         finding_blocks = []
         for index, finding in enumerate(report.findings, 1):
             citations = " ".join(
-                _citation_html(sources[source_id])
+                cite(sources[source_id])
                 for source_id in finding.source_ids
                 if source_id in sources
             )
             evidence = "".join(
-                _html_evidence(item, sources)
+                _html_evidence(item, sources, cite)
                 for item in finding.evidence
                 if report.include_evidence
             )
@@ -185,7 +207,7 @@ def render_html(report: ResearchReport) -> str:
         )
         findings = f"<p>{message}</p>"
 
-    reference_items = "".join(_html_source(source) for source in report.sources)
+    reference_items = "".join(_html_source(source, backlinks[source.id]) for source in report.sources)
     references = f"<ol>{reference_items}</ol>" if reference_items else "<p>尚无参考文献。</p>"
     project_id = (
         f'<p class="project-id">项目 ID：<code>{escape(report.project_id)}</code></p>'
@@ -209,6 +231,8 @@ h3 {{ margin-bottom: .25rem; }}
 nav {{ padding: .5rem 1rem; background: #f2f6f3; }}
 blockquote {{ margin: .8rem 0 1.25rem; padding: .3rem 1rem; border-left: 3px solid #6b8c76; background: #f6f8f6; }}
 .citation {{ font-size: .82em; vertical-align: super; }}
+.citation:target, li:target {{ outline: 2px solid #a36b12; outline-offset: .25rem; }}
+.backlink {{ display: inline-block; margin-right: .75rem; }}
 ol {{ padding-left: 1.75rem; }}
 ol li {{ padding: .3rem 0; scroll-margin-top: 1rem; }}
 .number, .metadata, .project-id {{ color: #5f6f65; }}
@@ -219,6 +243,7 @@ a {{ color: #1c6544; }}
 <main>
 <h1>{title}</h1>
 {project_id}
+<p>本页正文、目录与引用跳转均可离线使用，外部原文链接需要联网。引用跳转仅对应已保存条目，不代表来源真实性或报告结论已获认证。</p>
 <nav aria-label="目录"><strong>目录</strong><ol>{toc}</ol></nav>
 <section id="{_SECTIONS[0][0]}"><h2>{_SECTIONS[0][1]}</h2><p>{escape(report.question)}</p></section>
 <section id="{_SECTIONS[1][0]}"><h2>{_SECTIONS[1][1]}</h2>{f'<ul>{conclusions}</ul>' if report.conclusions else conclusions}</section>

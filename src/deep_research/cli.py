@@ -1170,7 +1170,10 @@ def _parser() -> argparse.ArgumentParser:
         "导出网页报告",
         aliases=["report-html-export"],
         help="将 Markdown 报告或研究项目导出为单文件离线 HTML",
-        description="生成可离线阅读的单文件 HTML。已有 Markdown 报告无需另提供项目 JSON。",
+        description=(
+            "生成带目录、引用往返链接的单文件离线 HTML，不修改输入文件。"
+            "已有 Markdown 报告无需另提供项目 JSON；外部原文链接仍需联网。"
+        ),
     )
     report_html_export.add_argument(
         "project",
@@ -3219,8 +3222,6 @@ def _report_html_export(args: argparse.Namespace) -> int:
         output.write_text(rendered, encoding="utf-8")
     except OSError as error:
         raise ValueError(f"无法写入 HTML 报告：{output}；请检查路径和写入权限") from error
-    if not is_markdown:
-        _record_report_generation(source, output, "HTML")
     print(f"已导出离线 HTML 研究报告：{output}")
     return 0
 
