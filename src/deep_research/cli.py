@@ -1168,9 +1168,13 @@ def _parser() -> argparse.ArgumentParser:
     )
 
     report_comparison = commands.add_parser(
-        "compare-reports",
-        help="并列比较两份 Markdown 研究报告",
-        description="对照两份报告中可见的内容与变化，供人工复核；不判断报告结论是否正确。",
+        "report-compare",
+        aliases=["compare-reports"],
+        help="离线比较两份 Markdown 研究报告",
+        description=(
+            "离线对照两份报告中可见的内容与来源变化，供人工复核；"
+            "不调用模型，也不判断报告结论是否正确。"
+        ),
     )
     report_comparison.add_argument(
         "before_report", type=Path, metavar="比较前报告", help="较早版本的 Markdown 报告路径"
@@ -1179,12 +1183,12 @@ def _parser() -> argparse.ArgumentParser:
         "after_report", type=Path, metavar="比较后报告", help="较新版本的 Markdown 报告路径"
     )
     report_comparison.add_argument(
-        "--out",
         "--output",
+        "--out",
         dest="out",
         type=Path,
         metavar="Markdown路径",
-        help="Markdown 比较结果输出路径（默认显示在终端）",
+        help="Markdown 比较结果输出路径（默认显示在终端；--out 为兼容写法）",
     )
 
     report_html_export = commands.add_parser(
@@ -2686,11 +2690,21 @@ def _compare_reports(args: argparse.Namespace) -> int:
     }:
         raise ValueError("Markdown 输出路径不能覆盖任一输入报告")
 
-    comparison = compare_reports(args.before_report, args.after_report)
+    try:
+        comparison = compare_reports(args.before_report, args.after_report)
+    except FileNotFoundError as error:
+        raise ValueError(f"未找到报告文件：{error.filename}") from error
+    except UnicodeDecodeError as error:
+        raise ValueError("报告文件必须是有效的 UTF-8 文本") from error
+    except OSError as error:
+        raise ValueError("无法读取报告文件，请检查文件路径和权限") from error
     rendered = format_comparison_markdown(comparison)
     if args.out:
-        args.out.parent.mkdir(parents=True, exist_ok=True)
-        args.out.write_text(rendered, encoding="utf-8")
+        try:
+            args.out.parent.mkdir(parents=True, exist_ok=True)
+            args.out.write_text(rendered, encoding="utf-8")
+        except OSError as error:
+            raise ValueError(f"无法写入比较结果：{args.out}") from error
         print(f"已导出双报告比较 Markdown：{args.out}")
     else:
         sys.stdout.write(rendered)
@@ -3912,7 +3926,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _research_timeline(args)
         if args.command == "compare":
             return _compare(args)
-        if args.command == "compare-reports":
+        if args.command in {"report-compare", "compare-reports"}:
             return _compare_reports(args)
         if args.command in {"来源对照", "source-compare"}:
             return _source_comparison(args)
