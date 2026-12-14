@@ -68,6 +68,12 @@ deep-research report-html-export examples/literature_review/review.md --out repo
 python scripts/smoke_report_html.py
 ```
 
+在临时虚拟环境安装项目，并通过正式 CLI 导出脱敏报告、检查正文与引用往返链接及 HTML 离线依赖：
+
+```sh
+bash scripts/smoke_ruff_report_recovery.sh
+```
+
 ### 从研究简报到离线网页
 
 `research` 默认联网检索英文维基百科，保存 Markdown 简报和同目录下的来源文件。之后可直接转换简报，或用 `report-export` 从来源文件生成完整报告，编辑后再导出：

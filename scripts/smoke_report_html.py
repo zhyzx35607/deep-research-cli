@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -193,8 +194,10 @@ def export_report(executable: str, command: str, source: Path, output: Path) -> 
     environment = os.environ.copy()
     environment.pop("PYTHONPATH", None)
     environment["PYTHONDONTWRITEBYTECODE"] = "1"
+    arguments = [executable, command, str(source), "--title", TITLE, "--out", str(output)]
+    print(f"执行正式 CLI：{shlex.join(arguments)}")
     result = subprocess.run(
-        [executable, command, str(source), "--title", TITLE, "--out", str(output)],
+        arguments,
         cwd=source.parent,
         env=environment,
         capture_output=True,
@@ -203,6 +206,11 @@ def export_report(executable: str, command: str, source: Path, output: Path) -> 
         timeout=30,
         check=False,
     )
+    if result.stdout:
+        print(result.stdout, end="")
+    if result.stderr:
+        print(result.stderr, end="", file=sys.stderr)
+    print(f"正式 CLI 退出码：{result.returncode}")
     if source.read_bytes() != original:
         raise ValueError(f"CLI 修改了输入文件的原始字节：{source.name}")
     if result.returncode:
