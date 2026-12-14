@@ -84,6 +84,8 @@ bash scripts/smoke_current_ruff_recovery.sh 2>&1 | tee reports/current-ruff-reco
 
 `reports/current-ruff-recovery.json` 是该冷启动核验的结构化摘要，用于记录实际受测提交、命令退出码、CLI 断言覆盖面，以及历史 Ruff 失败与当前检查结果的对照；它不存放报告正文、密钥或个人数据。临时虚拟环境和脱敏输入报告均在 `$TMPDIR` 下创建并自动清理，日志保留实际命令、正式 CLI 输出和各命令退出码。
 
+同一受测提交的 `.github/workflows/ci.yml` 命令本地重放记录在 `reports/current-ruff-recovery-ci.log`，包括安装、Ruff、pytest 和两项 HTML 冒烟命令的输出与退出码。
+
 历史对照记录：前次离线导出修复提交为 `8eeb57e48177a5056feecee8d71f8a3dc72a68d5`；CI 运行 #147（`49251567432`，提交 `513fc6f7b01b8909d480ec6119f91b42bc997c95`）在 `scripts/smoke_citation_audit.py` 复发 Ruff `EXE001`，原因是带 shebang 的脚本被记录为非可执行模式 `100644`。后续提交 `c9c1e908bca4e795f0962ad2201acc5d5c3af81e` 已改为 `100755`；本次记录当前 `ruff check .` 是否仍有违规及结果，不重复制造源码修复。
 
 ### 从研究简报到离线网页

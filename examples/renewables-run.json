@@ -884,6 +884,76 @@
         "irena-statistics-2024",
         "cop28-tripling-pledge"
       ]
+    },
+    {
+      "occurred_at": "2026-12-14T12:03:45.124210Z",
+      "event_type": "报告生成",
+      "summary": "生成离线网页研究报告：renewables.html",
+      "source_ids": [
+        "iea-renewables-2024",
+        "irena-statistics-2024",
+        "cop28-tripling-pledge"
+      ]
+    },
+    {
+      "occurred_at": "2026-12-14T12:03:47.639687Z",
+      "event_type": "报告生成",
+      "summary": "生成离线网页研究报告：研究报告.html",
+      "source_ids": [
+        "iea-renewables-2024",
+        "irena-statistics-2024",
+        "cop28-tripling-pledge"
+      ]
+    },
+    {
+      "occurred_at": "2026-12-14T12:04:47.524782Z",
+      "event_type": "报告生成",
+      "summary": "生成Markdown研究报告：report-include.md",
+      "source_ids": [
+        "iea-renewables-2024",
+        "irena-statistics-2024",
+        "cop28-tripling-pledge"
+      ]
+    },
+    {
+      "occurred_at": "2026-12-14T12:04:48.522949Z",
+      "event_type": "报告生成",
+      "summary": "生成Markdown研究报告：report-omit.md",
+      "source_ids": [
+        "iea-renewables-2024",
+        "irena-statistics-2024",
+        "cop28-tripling-pledge"
+      ]
+    },
+    {
+      "occurred_at": "2026-12-14T12:04:50.514823Z",
+      "event_type": "报告生成",
+      "summary": "生成HTML研究报告：report-include.html",
+      "source_ids": [
+        "iea-renewables-2024",
+        "irena-statistics-2024",
+        "cop28-tripling-pledge"
+      ]
+    },
+    {
+      "occurred_at": "2026-12-14T12:04:52.304283Z",
+      "event_type": "报告生成",
+      "summary": "生成HTML研究报告：report-omit.html",
+      "source_ids": [
+        "iea-renewables-2024",
+        "irena-statistics-2024",
+        "cop28-tripling-pledge"
+      ]
+    },
+    {
+      "occurred_at": "2026-12-14T12:05:21.417038Z",
+      "event_type": "报告生成",
+      "summary": "生成PDF研究报告：renewables-report.pdf",
+      "source_ids": [
+        "iea-renewables-2024",
+        "irena-statistics-2024",
+        "cop28-tripling-pledge"
+      ]
     }
   ]
 }
