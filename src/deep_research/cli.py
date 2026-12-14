@@ -1316,6 +1316,16 @@ def _parser() -> argparse.ArgumentParser:
         "--timeout", type=float, default=5.0, metavar="秒", help="网页检查超时秒数（默认：5）"
     )
 
+    citation_audit = commands.add_parser(
+        "citation-audit",
+        help="离线检查报告中的引用编号与来源条目",
+        description="列出无对应来源的引用、重复编号和正文未使用的来源，并定位报告行号。",
+    )
+    citation_audit.add_argument("report", type=Path, metavar="报告", help="待检查的 Markdown 报告")
+    citation_audit.add_argument(
+        "--out", type=Path, metavar="结果", help="将简体中文检查结果保存到此路径（默认显示在终端）"
+    )
+
     citation_export = commands.add_parser(
         "citation-export",
         help="将研究项目来源导出为 BibTeX 或 CSL JSON",
@@ -3348,6 +3358,27 @@ def _citation_check(args: argparse.Namespace) -> int:
     return 0
 
 
+def _citation_audit(args: argparse.Namespace) -> int:
+    from .citation_check import audit_report
+    from .citation_check.audit import render_markdown
+
+    if args.out:
+        output = args.out.resolve()
+        if output == args.report.resolve() or (
+            output.exists() and args.report.exists() and output.samefile(args.report)
+        ):
+            raise ValueError("检查结果不能覆盖待检查报告")
+    result = audit_report(args.report)
+    rendered = render_markdown(result)
+    if args.out:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(rendered, encoding="utf-8")
+        print(f"已保存引用编号检查结果：{args.out}")
+    else:
+        sys.stdout.write(rendered)
+    return 1 if result.issues else 0
+
+
 def _citation_export_report_sections(markdown: str) -> list[dict[str, Any]]:
     lines = markdown.splitlines()
     visible_lines: list[str] = []
@@ -3896,6 +3927,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _citations(args)
         if args.command == "citation-check":
             return _citation_check(args)
+        if args.command == "citation-audit":
+            return _citation_audit(args)
         if args.command == "citation-export":
             return _citation_export(args)
         return 2

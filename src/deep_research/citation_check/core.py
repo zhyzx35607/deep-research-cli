@@ -42,6 +42,7 @@ class _Source:
     title: str
     url: str
     anchor: str = ""
+    line: int = 0
 
 
 @dataclass(frozen=True)
@@ -133,14 +134,14 @@ def _report_references_and_uses(text: str) -> tuple[list[_Source], list[_Use]]:
             if section == "contents":
                 continue
             if section == "references":
-                if reference := _parse_reference_line(title, pending_anchor):
+                if reference := _parse_reference_line(title, pending_anchor, line_number):
                     references.append(reference)
                 pending_anchor = ""
                 continue
             if (
                 section == "digest"
                 and title.startswith("[")
-                and (reference := _parse_reference_line(title, ""))
+                and (reference := _parse_reference_line(title, "", line_number))
             ):
                 references.append(reference)
                 following = line_number
@@ -175,7 +176,7 @@ def _report_references_and_uses(text: str) -> tuple[list[_Source], list[_Use]]:
             anchor_match = _ANCHOR.search(line)
             if anchor_match:
                 pending_anchor = anchor_match.group(1).strip()
-            reference = _parse_reference_line(line, pending_anchor)
+            reference = _parse_reference_line(line, pending_anchor, line_number)
             if reference is not None:
                 references.append(reference)
                 pending_anchor = ""
@@ -185,7 +186,7 @@ def _report_references_and_uses(text: str) -> tuple[list[_Source], list[_Use]]:
             continue
 
         if _MARKDOWN_REFERENCE_DEFINITION.match(line):
-            if reference := _parse_reference_line(line, ""):
+            if reference := _parse_reference_line(line, "", line_number):
                 references.append(reference)
             continue
 
@@ -236,10 +237,16 @@ def _report_references_and_uses(text: str) -> tuple[list[_Source], list[_Use]]:
     return references, uses
 
 
-def _parse_reference_line(line: str, anchor: str) -> _Source | None:
+def _parse_reference_line(line: str, anchor: str, line_number: int = 0) -> _Source | None:
     line = _ANCHOR.sub("", line).replace("</a>", "").strip()
     if definition := _MARKDOWN_REFERENCE_DEFINITION.match(line):
-        return _Source(definition[1], (definition[3] or "")[1:-1], definition[2].strip("<>"), anchor)
+        return _Source(
+            definition[1],
+            (definition[3] or "")[1:-1],
+            definition[2].strip("<>"),
+            anchor,
+            line_number,
+        )
 
     numbered = _NUMBERED_REFERENCE.match(line)
     key = (numbered.group(1) or numbered.group(2)) if numbered else anchor
@@ -258,7 +265,7 @@ def _parse_reference_line(line: str, anchor: str) -> _Source | None:
     content = re.sub(r"https?://[^\s<>]+", "", content).strip()
     content = re.sub(r"<\s*>", "", content).strip()
     content = re.sub(r"`@?[^`]+`", "", content).strip(" \t.。—–-:：；;")
-    return _Source(key=key, title=content, url=url, anchor=anchor)
+    return _Source(key=key, title=content, url=url, anchor=anchor, line=line_number)
 
 
 def _load_run_sources(path: str | Path | None) -> list[_Source]:
