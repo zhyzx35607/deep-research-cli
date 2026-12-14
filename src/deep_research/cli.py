@@ -1319,7 +1319,10 @@ def _parser() -> argparse.ArgumentParser:
     citation_audit = commands.add_parser(
         "citation-audit",
         help="离线检查报告中的引用编号与来源条目",
-        description="列出无对应来源的引用、重复编号和正文未使用的来源，并定位报告行号。",
+        description=(
+            "列出无对应来源的引用、重复编号和正文未使用的来源，并定位报告行号。"
+            "本检查不认证来源真实性，也不判断报告主张是否准确。"
+        ),
     )
     citation_audit.add_argument("report", type=Path, metavar="报告", help="待检查的 Markdown 报告")
     citation_audit.add_argument(

@@ -78,3 +78,10 @@ def test_cli_refuses_to_overwrite_report(tmp_path):
     assert result.returncode == 1
     assert "不能覆盖待检查报告" in result.stderr
     assert report.read_bytes() == original
+
+
+def test_cli_help_limits_authenticity_and_claim_accuracy_scope():
+    result = _run_cli("--help")
+
+    assert result.returncode == 0
+    assert "不认证来源真实性，也不判断报告主张是否准确" in result.stdout
