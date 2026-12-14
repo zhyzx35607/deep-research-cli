@@ -32,5 +32,5 @@ run() {
 
 cd "$repo_root"
 run python3 -m venv "$venv"
-run "$venv/bin/python" -m pip install --disable-pip-version-check -e .
+run "$venv/bin/python" -m pip install --disable-pip-version-check -e ".[dev]"
 run env "PATH=$venv/bin:$PATH" "$venv/bin/python" scripts/smoke_report_html.py
