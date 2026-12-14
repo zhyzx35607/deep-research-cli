@@ -74,6 +74,14 @@ python scripts/smoke_report_html.py
 bash scripts/smoke_ruff_report_recovery.sh
 ```
 
+在临时虚拟环境中重新安装项目，并通过正式 CLI 比较两份脱敏研究报告，核对中文比较结果、段落与来源变化以及输入文件未被修改：
+
+```sh
+bash scripts/smoke_current_ruff_recovery.sh
+```
+
+该冷启动冒烟脚本会打印当前提交号、每条命令的退出码和比较结果摘要；临时虚拟环境及输出文件均在 `$TMPDIR` 中创建并在成功后清理。
+
 ### 从研究简报到离线网页
 
 `research` 默认联网检索英文维基百科，保存 Markdown 简报和同目录下的来源文件。之后可直接转换简报，或用 `report-export` 从来源文件生成完整报告，编辑后再导出：
