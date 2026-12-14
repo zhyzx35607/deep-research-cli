@@ -13,8 +13,8 @@ from .citation_check.core import (
     _HEADING,
     _MARKDOWN_REFERENCE_DEFINITION,
     _REFERENCE_HEADINGS,
-    _normalize_url,
     _heading_name,
+    _normalize_url,
     _report_references_and_uses,
 )
 
