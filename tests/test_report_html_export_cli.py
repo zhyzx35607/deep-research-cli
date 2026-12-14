@@ -8,7 +8,6 @@ import subprocess
 import sys
 from html.parser import HTMLParser
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
 from deep_research.briefing import render_briefing
 
@@ -21,6 +20,7 @@ class _ReportLinks(HTMLParser):
     def __init__(self) -> None:
         super().__init__()
         self.ids: set[str] = set()
+        self.all_ids: list[str] = []
         self.fragments: set[str] = set()
         self.toc_fragments: set[str] = set()
         self.citation_fragments: set[str] = set()
@@ -30,18 +30,25 @@ class _ReportLinks(HTMLParser):
         self.backlinks: list[tuple[str, str]] = []
         self.external_links: set[str] = set()
         self.resources: list[tuple[str, str]] = []
+        self.executable_scripts: list[str] = []
         self.text: list[str] = []
         self._in_toc = False
+        self._in_executable_script = False
         self._source = ""
+        self._source_tag = ""
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         values = dict(attrs)
         if values.get("id"):
             self.ids.add(values["id"] or "")
+            self.all_ids.append(values["id"] or "")
         if tag == "nav" and values.get("aria-label") in {"目录", "章节目录"}:
             self._in_toc = True
-        if tag == "article":
-            self._source = values.get("id") or ""
+        if tag in {"article", "li"} and (values.get("id") or "").startswith("source-"):
+            self._source = values["id"] or ""
+            self._source_tag = tag
+        if tag == "script":
+            self._in_executable_script = values.get("type") != "application/json"
         if tag == "a":
             self._link = values
             self._start = len(self.text)
@@ -61,8 +68,11 @@ class _ReportLinks(HTMLParser):
     def handle_endtag(self, tag: str) -> None:
         if tag == "nav":
             self._in_toc = False
-        if tag == "article":
+        if tag == self._source_tag:
             self._source = ""
+            self._source_tag = ""
+        if tag == "script":
+            self._in_executable_script = False
         if tag == "a":
             label = "".join(self.text[self._start :])
             href = self._link.get("href") or ""
@@ -82,6 +92,8 @@ class _ReportLinks(HTMLParser):
         self.text.append(data)
         if self._source:
             self.sources[self._source] = self.sources.get(self._source, "") + data
+        if self._in_executable_script:
+            self.executable_scripts.append(data)
 
 
 def _run_cli(*args: str | Path, check: bool = True) -> subprocess.CompletedProcess[str]:
@@ -101,14 +113,14 @@ def _run_cli(*args: str | Path, check: bool = True) -> subprocess.CompletedProce
     )
 
 
-def test_chinese_cli_exports_real_project_with_linked_contents_and_sources():
-    project = json.loads(PROJECT.read_text(encoding="utf-8"))
-    with TemporaryDirectory(prefix=".report-html-export-test-", dir=ROOT) as directory:
-        project_path = Path(directory) / "renewables-run.json"
-        project_path.write_text(json.dumps(project, ensure_ascii=False), encoding="utf-8")
-        output = Path(directory) / "renewables.html"
-        result = _run_cli("导出网页报告", project_path, "--out", output)
-        html = output.read_text(encoding="utf-8")
+def test_chinese_cli_exports_real_project_with_linked_contents_and_sources(tmp_path: Path):
+    original = PROJECT.read_bytes()
+    project = json.loads(original)
+    project_path = tmp_path / "renewables-run.json"
+    project_path.write_bytes(original)
+    output = tmp_path / "renewables.html"
+    result = _run_cli("导出网页报告", project_path, "--out", output)
+    html = output.read_text(encoding="utf-8")
 
     document = _ReportLinks()
     document.feed(html)
@@ -119,6 +131,7 @@ def test_chinese_cli_exports_real_project_with_linked_contents_and_sources():
 
     assert "已导出离线 HTML 研究报告" in result.stdout
     assert "缺少作者、发布日期" in result.stderr
+    assert project_path.read_bytes() == original
     assert not document.resources  # The file needs no scripts, stylesheets, or other downloads.
     assert SECTIONS <= document.ids & document.toc_fragments
     assert document.fragments <= document.ids
@@ -128,16 +141,26 @@ def test_chinese_cli_exports_real_project_with_linked_contents_and_sources():
     assert document.external_links == source_urls
     assert project["topic"] in visible_text
     assert all(title in visible_text for title in source_titles)
+    assert len(document.citations) > len(source_ids)
+    assert all(anchor for _, _, anchor in document.citations)
+    assert len({anchor for _, _, anchor in document.citations}) == len(document.citations)
+    assert len(document.backlinks) == len(document.citations)
+    for _, target, anchor in document.citations:
+        assert (target, anchor) in document.backlinks
+    for source in project["sources"]:
+        source_text = document.sources[f"source-{source['id']}"]
+        assert source["title"] in source_text
+        assert source["url"] in source_text
+        assert "原始网址" in source_text
 
 
-def test_chinese_cli_explains_when_project_has_no_sources():
+def test_chinese_cli_explains_when_project_has_no_sources(tmp_path: Path):
     project = json.loads(PROJECT.read_text(encoding="utf-8"))
     project["sources"] = []
-    with TemporaryDirectory(prefix=".report-html-export-test-", dir=ROOT) as directory:
-        project_path = Path(directory) / "无来源研究项目.json"
-        output = Path(directory) / "报告.html"
-        project_path.write_text(json.dumps(project, ensure_ascii=False), encoding="utf-8")
-        result = _run_cli("导出网页报告", project_path, "--out", output, check=False)
+    project_path = tmp_path / "无来源研究项目.json"
+    output = tmp_path / "报告.html"
+    project_path.write_text(json.dumps(project, ensure_ascii=False), encoding="utf-8")
+    result = _run_cli("导出网页报告", project_path, "--out", output, check=False)
 
     assert result.returncode != 0
     assert "尚未保存来源" in result.stderr
@@ -208,9 +231,67 @@ def test_markdown_source_anchors_take_priority_over_aliases(tmp_path: Path):
     assert "按引用顺序排列。" in document.text
 
 
+def test_markdown_retains_reference_metadata_and_marks_missing_sources(tmp_path: Path):
+    url = "https://example.org/archive/(night)?year=2025&part=2"
+    report = tmp_path / "夜间开放.md"
+    report.write_text(
+        "# 夜间开放研究\n\n## 调研说明\n\n### 现场记录\n\n"
+        "首次记录[1](#source-night-log)，再次核对[1]；未保存[9]、[1](#source-missing)、"
+        "[1](#ref-unknown)、[#missing]、[@unknown](#ref-absent)与[未知来源](#source-unknown)。\n\n"
+        "## 参考文献\n\n"
+        '<a id="source-night-log"></a>\n'
+        f"[1]. 林青（2025）。[夜间入馆记录](<{url}>)。城市档案馆，2025-02-18。\n\n"
+        "## 后续工作\n\n仍需核验。\n",
+        encoding="utf-8",
+    )
+    original = report.read_bytes()
+
+    document = _export_markdown(report, tmp_path)
+    html = (tmp_path / "报告.html").read_text(encoding="utf-8")
+    visible_text = "".join(document.text)
+
+    assert report.read_bytes() == original
+    assert document.toc_titles == ["调研说明", "参考文献", "后续工作"]
+    assert "<h3>现场记录</h3>" in html
+    assert "仍需核验。" in visible_text
+    assert [label for label, _, _ in document.citations] == ["[1]", "[1]"]
+    assert len({anchor for _, _, anchor in document.citations}) == 2
+    assert len(document.backlinks) == 2
+    for _, target, anchor in document.citations:
+        assert (target, anchor) in document.backlinks
+        assert "夜间入馆记录" in document.sources[target]
+        assert "林青（2025）" in document.sources[target]
+        assert "城市档案馆，2025-02-18" in document.sources[target]
+        assert url in document.sources[target]
+    assert document.external_links == {url}
+    for label in ("[9]", "1", "[#missing]", "@unknown", "未知来源"):
+        assert f"{label}（缺失来源：报告未提供对应条目）" in visible_text
+        assert f'<span class="missing-citation">{label}' in html
+    assert "不代表来源真实性或报告结论已获认证" in visible_text
+
+
+def test_explicit_heading_id_does_not_collide_with_citation_anchor(tmp_path: Path):
+    report = tmp_path / "显式章节锚点.md"
+    report.write_text(
+        "# 研究报告\n\n<a id=\"cite-1-1\"></a>\n## 正文\n\n证据[1]。\n\n"
+        "## 参考文献\n\n[1]. [中文来源](<https://example.org/source>)。\n",
+        encoding="utf-8",
+    )
+
+    document = _export_markdown(report, tmp_path)
+
+    assert len(document.all_ids) == len(document.ids)
+    assert "cite-1-1" in document.ids
+    assert len(document.citations) == 1
+    _, target, citation_id = document.citations[0]
+    assert citation_id != "cite-1-1"
+    assert target == "source-1"
+    assert (target, citation_id) in document.backlinks
+
+
 def test_research_digest_retains_quotation_and_link_without_executing_markup(tmp_path: Path):
     url = "https://example.org/library/(evening)?year=2025&part=2"
-    quote = "试点记录：<script>未核实</script>"
+    quote = "试点记录：<script>window.offlineReportProbe = true</script>"
     report = tmp_path / "简报.markdown"
     report.write_text(
         render_briefing("夜间开放", [{"title": "入馆记录", "url": url, "quote": quote}]),
@@ -224,6 +305,7 @@ def test_research_digest_retains_quotation_and_link_without_executing_markup(tmp
 
     assert "<title>开放 &lt;试点&gt;</title>" in html
     assert quote not in html and quote in "".join(document.text)
+    assert "window.offlineReportProbe" not in "".join(document.executable_scripts)
     assert len(document.citation_fragments) == 1
     assert document.fragments <= document.ids
     assert document.external_links == {url}

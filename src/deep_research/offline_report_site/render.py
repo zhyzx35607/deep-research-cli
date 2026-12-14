@@ -67,6 +67,7 @@ table { border-collapse: collapse; display: block; max-width: 100%; overflow-x: 
 th, td { border: 1px solid var(--line); padding: .45rem .7rem; text-align: left; }
 th { background: #f1f6f3; }
 .citation { white-space: nowrap; font-size: .82em; vertical-align: super; font-weight: 700; }
+.missing-citation { color: #795315; background: #fff5df; padding: .1em .25em; }
 .citation:target, .report-section:target, .source-card:target { outline: 2px solid #c79b42;
   outline-offset: .4rem; }
 .source-card { margin: 1.5rem 0; padding: 1.15rem; border: 1px solid var(--line);
@@ -319,6 +320,7 @@ def render_html(data: dict[str, Any]) -> str:
     if show_excerpts:
         reading_note = "本页正文、搜索与来源摘录均可离线使用。来源编号沿用报告；“查看联网原文”保留来源原地址，需要网络。"
         source_note = "摘录来自研究项目保存的资料，不代表完整原文。" + source_note
+    reading_note += "引用跳转仅对应报告中保存的条目，不代表来源真实性或报告结论已获认证。"
     references = ""
     if references_title and not sources_in_sections:
         toc_items.append(f'<li><a href="#references">{references_title}</a></li>')

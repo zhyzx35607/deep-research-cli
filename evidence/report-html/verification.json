@@ -1,0 +1,360 @@
+{
+  "started_at_utc": "2026-12-14T02:52:17.238520+00:00",
+  "python_version": "3.12.3",
+  "playwright_version": "1.66.0",
+  "deep_research_cli_version": "0.1.0",
+  "browser_executable": "$PLAYWRIGHT_CHROMIUM_EXECUTABLE",
+  "viewport": {
+    "width": 1440,
+    "height": 1100
+  },
+  "exports": [
+    {
+      "label": "sample",
+      "command": "$DEEP_RESEARCH_CLI report-html-export $REPO/examples/html_export/report.md --out $RUN_DIR/generated/sample.html",
+      "stdout": "已导出离线 HTML 研究报告：$RUN_DIR/generated/sample.html",
+      "stderr": "",
+      "source_sha256": "1b2d7c12f6701e332964c28fcee87f5684677cd219d0bcd7a0554826c2e0ea3d",
+      "input_unchanged": true,
+      "html_sha256": "b4de1a183636f450128d537b53b41b23d38ef0403dc4ebba8ea8989512eaf27c",
+      "html_bytes": 18090,
+      "recipient_files": [
+        "report.html"
+      ],
+      "file": "$RUN_DIR/recipient-sample/report.html"
+    },
+    {
+      "label": "security-probe",
+      "command": "$DEEP_RESEARCH_CLI report-html-export $RUN_DIR/temporary-security-probe.md --out $RUN_DIR/generated/security-probe.html",
+      "stdout": "已导出离线 HTML 研究报告：$RUN_DIR/generated/security-probe.html",
+      "stderr": "",
+      "source_sha256": "2b1c0b3a85a3114c73b2d63f051cecf8ce44c7c588654a9bf55222b97f118c6d",
+      "input_unchanged": true,
+      "html_sha256": "575faf50fc1a503db13eb04033aab4b8602376943563ae194974219fd7e345f3",
+      "html_bytes": 19734,
+      "recipient_files": [
+        "report.html"
+      ],
+      "file": "$RUN_DIR/recipient-security-probe/report.html"
+    }
+  ],
+  "browser_version": "159.0.8154.6",
+  "browser_checks": [
+    {
+      "report": "sample",
+      "offline": true,
+      "navigator_onLine": false,
+      "javascript_enabled": true,
+      "requests": [
+        {
+          "url": "file://$RUN_DIR/recipient-sample/report.html",
+          "type": "document"
+        }
+      ],
+      "remote_request_count": 0,
+      "failed_requests": [],
+      "console_errors": [],
+      "page_errors": [],
+      "dialogs": [],
+      "toc": [
+        {
+          "text": "报告正文",
+          "href": "#section-1",
+          "passed": true
+        },
+        {
+          "text": "研究问题",
+          "href": "#section-2",
+          "passed": true
+        },
+        {
+          "text": "证据与发现",
+          "href": "#section-3",
+          "passed": true
+        },
+        {
+          "text": "研究结论",
+          "href": "#section-4",
+          "passed": true
+        },
+        {
+          "text": "参考文献",
+          "href": "#references",
+          "passed": true
+        }
+      ],
+      "citations": [
+        {
+          "id": "cite-1-1",
+          "href": "#source-1",
+          "text": "[1]",
+          "source_title": "[1] 夜间开放试点通知",
+          "exact_return": "#cite-1-1",
+          "dynamic_return_passed": true,
+          "static_return_passed": true
+        },
+        {
+          "id": "cite-2-1",
+          "href": "#source-2",
+          "text": "[2]",
+          "source_title": "[2] 首月入馆统计表",
+          "exact_return": "#cite-2-1",
+          "dynamic_return_passed": true,
+          "static_return_passed": true
+        },
+        {
+          "id": "cite-2-2",
+          "href": "#source-2",
+          "text": "[2]",
+          "source_title": "[2] 首月入馆统计表",
+          "exact_return": "#cite-2-2",
+          "dynamic_return_passed": true,
+          "static_return_passed": true
+        }
+      ],
+      "missing_references": [
+        "[9]（缺失来源：报告未提供对应条目）"
+      ],
+      "search": {
+        "query": "186",
+        "results": [
+          {
+            "text": "章节 · 研究结论",
+            "href": "#section-4"
+          }
+        ],
+        "conclusion_highlights": [
+          "186"
+        ],
+        "source_title_query": "首月入馆统计表",
+        "source_title_results": [
+          "来源 · [2] 首月入馆统计表"
+        ],
+        "keyboard_slash_enter_escape": true,
+        "clear_removed_highlights": true
+      },
+      "external_links_not_clicked": [
+        {
+          "text": "查看联网原文（需要网络）",
+          "href": "https://example.org/library/hours"
+        },
+        {
+          "text": "查看联网原文（需要网络）",
+          "href": "https://example.org/library/visits"
+        }
+      ],
+      "security": null
+    },
+    {
+      "report": "sample",
+      "offline": true,
+      "navigator_onLine": false,
+      "javascript_enabled": false,
+      "requests": [
+        {
+          "url": "file://$RUN_DIR/recipient-sample/report.html",
+          "type": "document"
+        }
+      ],
+      "remote_request_count": 0,
+      "failed_requests": [],
+      "console_errors": [],
+      "page_errors": [],
+      "dialogs": [],
+      "toc": [
+        {
+          "text": "报告正文",
+          "href": "#section-1",
+          "passed": true
+        },
+        {
+          "text": "研究问题",
+          "href": "#section-2",
+          "passed": true
+        },
+        {
+          "text": "证据与发现",
+          "href": "#section-3",
+          "passed": true
+        },
+        {
+          "text": "研究结论",
+          "href": "#section-4",
+          "passed": true
+        },
+        {
+          "text": "参考文献",
+          "href": "#references",
+          "passed": true
+        }
+      ],
+      "citations": [
+        {
+          "id": "cite-1-1",
+          "href": "#source-1",
+          "text": "[1]",
+          "source_title": "[1] 夜间开放试点通知",
+          "exact_return": "#cite-1-1",
+          "dynamic_return_passed": false,
+          "static_return_passed": true
+        },
+        {
+          "id": "cite-2-1",
+          "href": "#source-2",
+          "text": "[2]",
+          "source_title": "[2] 首月入馆统计表",
+          "exact_return": "#cite-2-1",
+          "dynamic_return_passed": false,
+          "static_return_passed": true
+        },
+        {
+          "id": "cite-2-2",
+          "href": "#source-2",
+          "text": "[2]",
+          "source_title": "[2] 首月入馆统计表",
+          "exact_return": "#cite-2-2",
+          "dynamic_return_passed": false,
+          "static_return_passed": true
+        }
+      ],
+      "missing_references": [
+        "[9]（缺失来源：报告未提供对应条目）"
+      ],
+      "search": null,
+      "external_links_not_clicked": [
+        {
+          "text": "查看联网原文（需要网络）",
+          "href": "https://example.org/library/hours"
+        },
+        {
+          "text": "查看联网原文（需要网络）",
+          "href": "https://example.org/library/visits"
+        }
+      ],
+      "security": null
+    },
+    {
+      "report": "security-probe",
+      "offline": true,
+      "navigator_onLine": false,
+      "javascript_enabled": true,
+      "requests": [
+        {
+          "url": "file://$RUN_DIR/recipient-security-probe/report.html",
+          "type": "document"
+        }
+      ],
+      "remote_request_count": 0,
+      "failed_requests": [],
+      "console_errors": [],
+      "page_errors": [],
+      "dialogs": [],
+      "toc": [
+        {
+          "text": "报告正文",
+          "href": "#section-1",
+          "passed": true
+        },
+        {
+          "text": "研究问题",
+          "href": "#section-2",
+          "passed": true
+        },
+        {
+          "text": "证据与发现",
+          "href": "#section-3",
+          "passed": true
+        },
+        {
+          "text": "研究结论",
+          "href": "#section-4",
+          "passed": true
+        },
+        {
+          "text": "离线安全探针（仅临时验证）",
+          "href": "#cite-1-1",
+          "passed": true
+        },
+        {
+          "text": "参考文献",
+          "href": "#references",
+          "passed": true
+        }
+      ],
+      "citations": [
+        {
+          "id": "cite-1-1-2",
+          "href": "#source-1",
+          "text": "[1]",
+          "source_title": "[1] 夜间开放试点通知",
+          "exact_return": "#cite-1-1-2",
+          "dynamic_return_passed": true,
+          "static_return_passed": true
+        },
+        {
+          "id": "cite-2-1",
+          "href": "#source-2",
+          "text": "[2]",
+          "source_title": "[2] 首月入馆统计表",
+          "exact_return": "#cite-2-1",
+          "dynamic_return_passed": true,
+          "static_return_passed": true
+        },
+        {
+          "id": "cite-2-2",
+          "href": "#source-2",
+          "text": "[2]",
+          "source_title": "[2] 首月入馆统计表",
+          "exact_return": "#cite-2-2",
+          "dynamic_return_passed": true,
+          "static_return_passed": true
+        }
+      ],
+      "missing_references": [
+        "[9]（缺失来源：报告未提供对应条目）",
+        "99（缺失来源：报告未提供对应条目）",
+        "1（缺失来源：报告未提供对应条目）",
+        "1（缺失来源：报告未提供对应条目）",
+        "未知来源（缺失来源：报告未提供对应条目）"
+      ],
+      "search": {
+        "query": "186",
+        "results": [
+          {
+            "text": "章节 · 研究结论",
+            "href": "#section-4"
+          }
+        ],
+        "conclusion_highlights": [
+          "186"
+        ],
+        "source_title_query": "首月入馆统计表",
+        "source_title_results": [
+          "来源 · [2] 首月入馆统计表"
+        ],
+        "keyboard_slash_enter_escape": true,
+        "clear_removed_highlights": true
+      },
+      "external_links_not_clicked": [
+        {
+          "text": "查看联网原文（需要网络）",
+          "href": "https://example.org/library/hours"
+        },
+        {
+          "text": "查看联网原文（需要网络）",
+          "href": "https://example.org/library/visits"
+        }
+      ],
+      "security": {
+        "literal_script_image_stylesheet_visible": true,
+        "injected_global": "undefined",
+        "remote_resource_nodes": 0,
+        "unknown_explicit_source_and_ref_anchors_non_clickable": true,
+        "citation_id_avoids_explicit_section_anchor": true,
+        "all_dom_ids_unique": true
+      }
+    }
+  ],
+  "completed_at_utc": "2026-12-14T02:52:26.736251+00:00",
+  "screenshot_sha256": "5575b24bbe0830f14893d2c007fc4637756cb9c21d65467f20fc7c7155b1e63e"
+}
