@@ -5,8 +5,10 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -110,8 +112,10 @@ def _run_comparison(executable: str, old_report: Path, new_report: Path) -> str:
     ):
         environment.pop(key, None)
 
+    arguments = [executable, "compare-reports", str(old_report), str(new_report)]
+    print(f"执行正式 CLI：{shlex.join(arguments)}")
     result = subprocess.run(
-        [executable, "compare-reports", str(old_report), str(new_report)],
+        arguments,
         cwd=old_report.parent,
         env=environment,
         capture_output=True,
@@ -124,6 +128,11 @@ def _run_comparison(executable: str, old_report: Path, new_report: Path) -> str:
     if current_hashes != original_hashes:
         changed = [path.name for path, digest in original_hashes.items() if current_hashes[path] != digest]
         raise AssertionError(f"CLI 修改了输入报告字节：{', '.join(changed)}")
+    if result.stdout:
+        print(result.stdout, end="")
+    if result.stderr:
+        print(result.stderr, end="", file=sys.stderr)
+    print(f"正式 CLI 退出码：{result.returncode}")
     if result.returncode:
         detail = result.stderr.strip() or result.stdout.strip() or "无错误输出"
         raise RuntimeError(f"deep-research compare-reports 失败（退出码 {result.returncode}）：{detail}")

@@ -74,13 +74,17 @@ python scripts/smoke_report_html.py
 bash scripts/smoke_ruff_report_recovery.sh
 ```
 
-在临时虚拟环境中重新安装项目，并通过正式 CLI 比较两份脱敏研究报告，核对中文比较结果、段落与来源变化以及输入文件未被修改：
+在临时虚拟环境中重新安装项目，并通过正式 CLI 比较两份脱敏研究报告，核对中文比较结果、段落与来源变化以及输入文件未被修改。命令会保存包含受测提交 SHA、CLI 实际输出和每条命令退出码的日志：
 
-```sh
-bash scripts/smoke_current_ruff_recovery.sh
+```bash
+mkdir -p reports
+set -o pipefail
+bash scripts/smoke_current_ruff_recovery.sh 2>&1 | tee reports/current-ruff-recovery.log
 ```
 
-该冷启动冒烟脚本会打印当前提交号、每条命令的退出码和比较结果摘要；临时虚拟环境及输出文件均在 `$TMPDIR` 中创建并在成功后清理。
+`reports/current-ruff-recovery.json` 是该冷启动核验的结构化摘要，用于记录实际受测提交、命令退出码、CLI 断言覆盖面，以及历史 Ruff 失败与当前检查结果的对照；它不存放报告正文、密钥或个人数据。临时虚拟环境和脱敏输入报告均在 `$TMPDIR` 下创建并自动清理，日志保留实际命令、正式 CLI 输出和各命令退出码。
+
+历史对照记录：前次离线导出修复提交为 `8eeb57e48177a5056feecee8d71f8a3dc72a68d5`；CI 运行 #147（`49251567432`，提交 `513fc6f7b01b8909d480ec6119f91b42bc997c95`）在 `scripts/smoke_citation_audit.py` 复发 Ruff `EXE001`，原因是带 shebang 的脚本被记录为非可执行模式 `100644`。后续提交 `c9c1e908bca4e795f0962ad2201acc5d5c3af81e` 已改为 `100755`；本次记录当前 `ruff check .` 是否仍有违规及结果，不重复制造源码修复。
 
 ### 从研究简报到离线网页
 
