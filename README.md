@@ -8,7 +8,7 @@
 - 为研究来源保存带原链接和保存时间的本地网页快照，网页内容变化或暂时无法访问时仍可离线阅读和导出 Markdown。
 - 将本地 PDF 逐页加入研究项目并全文检索，引用保留文件名、物理页码和原文片段。扫描件会提示本轮不提供 OCR。
 - 生成带来源链接和引用的 Markdown/HTML 研究简报。
-- 离线比较两份 Markdown 研究报告，查看章节正文新增、删除、修改、仅引用编号变化，以及引用来源新增和删除。
+- 离线比较两份 Markdown 研究报告，查看章节正文和引用来源文字的新增、删除或修改；引用编号重排不作为变化报告。
 - 将 Markdown 报告直接导出为带章节目录和引用跳转的单文件 HTML，无需研究项目文件。
 - 将研究项目和报告正文导出为适合打印、分享的中文 PDF，保留章节目录、页码和可点击来源链接。
 - 将现有研究报告和已保存来源打包为单文件离线阅读网页，支持中文搜索、章节导航和引用回跳。
@@ -68,25 +68,11 @@ deep-research report-html-export examples/literature_review/review.md --out repo
 python scripts/smoke_report_html.py
 ```
 
-在临时虚拟环境安装项目，并通过正式 CLI 导出脱敏报告、检查正文与引用往返链接及 HTML 离线依赖：
+可在临时虚拟环境中通过正式 CLI 验证报告比较示例；脚本会检查生成的 Markdown、引用编号重排行为，并确认输入报告未被修改：
 
 ```sh
-bash scripts/smoke_ruff_report_recovery.sh
+python scripts/smoke_report_compare.py
 ```
-
-在临时虚拟环境中重新安装项目，并通过正式 CLI 比较两份脱敏研究报告，核对中文比较结果、段落与来源变化以及输入文件未被修改。命令会保存包含受测提交 SHA、CLI 实际输出和每条命令退出码的日志：
-
-```bash
-mkdir -p reports
-set -o pipefail
-bash scripts/smoke_current_ruff_recovery.sh 2>&1 | tee reports/current-ruff-recovery.log
-```
-
-`reports/current-ruff-recovery.json` 是该冷启动核验的结构化摘要，用于记录实际受测提交、命令退出码、CLI 断言覆盖面，以及历史 Ruff 失败与当前检查结果的对照；它不存放报告正文、密钥或个人数据。临时虚拟环境和脱敏输入报告均在 `$TMPDIR` 下创建并自动清理，日志保留实际命令、正式 CLI 输出和各命令退出码。
-
-同一受测提交的 `.github/workflows/ci.yml` 命令本地重放记录在 `reports/current-ruff-recovery-ci.log`，包括安装、Ruff、pytest 和两项 HTML 冒烟命令的输出与退出码。
-
-历史对照记录：前次离线导出修复提交为 `8eeb57e48177a5056feecee8d71f8a3dc72a68d5`；CI 运行 #147（`49251567432`，提交 `513fc6f7b01b8909d480ec6119f91b42bc997c95`）在 `scripts/smoke_citation_audit.py` 复发 Ruff `EXE001`，原因是带 shebang 的脚本被记录为非可执行模式 `100644`。后续提交 `c9c1e908bca4e795f0962ad2201acc5d5c3af81e` 已改为 `100755`；本次记录当前 `ruff check .` 是否仍有违规及结果，不重复制造源码修复。
 
 ### 从研究简报到离线网页
 
@@ -881,20 +867,16 @@ deep-research 来源对照 examples/renewables-run.json \
 
 ## 比较两份研究报告
 
-`compare-reports` 比较两份 Markdown 报告，按章节呈现正文新增、删除或修改，并区分仅引用编号变化的情况；也会列出报告引用来源的新增和删除。比较以本地文件为输入，不会改写原报告。可用 `--out` 将比较结果保存为 Markdown。
+`report-compare` 离线比较两份 Markdown 报告，按章节呈现正文段落和引用来源条目的新增、删除或修改。引用编号按对应来源匹配，因此编号重排本身不会列为变化。比较只读取本地文件，不会访问来源网页或改写原报告，也不判断正文和来源信息的事实正确性。
 
-在仓库根目录安装 CLI 后，运行仓库中的脱敏样例并将结果写入 `reports/`：
+在仓库根目录安装 CLI 后，可复制以下命令运行脱敏示例。结果会写入当前目录的 `对照稿.md`：
 
 ```sh
 python3 -m pip install -e .
-mkdir -p reports
-deep-research compare-reports \
-  examples/report_comparison/old.md \
-  examples/report_comparison/new.md \
-  --out reports/夜间开放报告比较.md
+deep-research report-compare examples/report-compare/旧版.md examples/report-compare/新版.md --output 对照稿.md
 ```
 
-样例展示了正文改写、新增与删除的章节、来源新增与删除，以及同一来源在正文内容不变时因前文新增引用而改变编号。两份示例报告和逐项说明见[报告比较示例](examples/report_comparison/README.md)。
+示例包含正文修改、章节和来源的新增与删除，也展示了同一来源仅因引用编号重排时不会产生变化记录。报告内容和逐项说明见[报告比较示例](examples/report-compare/README.md)。
 
 ## 整理研究主张与证据方向
 
