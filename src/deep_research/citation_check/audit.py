@@ -7,7 +7,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .core import _report_references_and_uses, _Source
+from .core import _normalize_url, _report_references_and_uses, _Source, _valid_url
 
 _BLOCK_START = re.compile(r"^ {0,3}(?:#{1,6}\s|[-+*]\s+|\d+[.)]\s+|>|`{3,}|~{3,})")
 
@@ -86,6 +86,28 @@ def audit_report(report_path: str | Path) -> CitationAudit:
                     )
                 )
 
+    references_by_url: dict[str, list[_Source]] = defaultdict(list)
+    for reference in references:
+        if reference.url and _valid_url(reference.url):
+            references_by_url[_normalize_url(reference.url)].append(reference)
+
+    for url, entries in references_by_url.items():
+        for duplicate in entries[1:]:
+            first = entries[0]
+            issues.append(
+                CitationAuditIssue(
+                    "duplicate_url",
+                    duplicate.line,
+                    f"[{duplicate.key}]",
+                    "参考文献",
+                    f"来源 [{duplicate.key}]“{duplicate.title or duplicate.key}”与第 "
+                    f"{first.line} 行来源 [{first.key}]“{first.title or first.key}”"
+                    f"指向同一地址：{url}",
+                    source_line=first.line,
+                    source_title=duplicate.title,
+                )
+            )
+
     issues.sort(key=lambda issue: (issue.line, issue.kind, issue.citation))
     return CitationAudit(str(report_file), tuple(issues))
 
@@ -124,6 +146,7 @@ def render_markdown(result: CitationAudit) -> str:
     labels = {
         "missing_source": "无对应来源",
         "duplicate_number": "重复编号",
+        "duplicate_url": "重复来源地址",
         "unused_source": "正文未使用来源",
     }
     for issue in result.issues:
@@ -132,7 +155,8 @@ def render_markdown(result: CitationAudit) -> str:
             f"章节“{issue.chapter}”；{issue.detail}。"
         )
         if issue.source_title:
-            lines.append(f"  对应来源：{issue.source_title or '（未填写标题）'}")
+            label = "重复条目" if issue.kind == "duplicate_url" else "对应来源"
+            lines.append(f"  {label}：{issue.source_title or '（未填写标题）'}")
         if issue.context:
             lines.append(f"  段落：{issue.context}")
     lines.append("")

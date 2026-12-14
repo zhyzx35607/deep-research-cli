@@ -40,10 +40,13 @@ fi
 [[ ! -s "$saved_stderr" ]]
 [[ ! -s "$terminal_stderr" ]]
 cmp -s "$result_file" "$terminal_file"
-grep -Fq '发现 3 项影响交付的问题：' "$result_file"
+grep -Fq '发现 4 项影响交付的问题：' "$result_file"
 grep -Fq '无对应来源** `[9]`：第 9 行' "$result_file"
 grep -Fq '重复编号** `[2]`：第 15 行' "$result_file"
 grep -Fq '正文未使用来源** `[3]`：第 16 行' "$result_file"
+grep -Fq '重复来源地址** `[4]`：第 17 行' "$result_file"
+grep -Fq '第 14 行来源 [2]“街道遮阴现场记录”指向同一地址：https://example.org/street-shade' \
+  "$result_file"
 grep -Fq '对应来源：街道遮阴补充记录' "$result_file"
 grep -Fq '不认证来源真实性，也不判断报告主张是否准确' \
   <("$WORK_DIR/venv/bin/deep-research" citation-audit --help)
