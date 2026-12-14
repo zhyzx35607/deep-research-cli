@@ -8,6 +8,7 @@
 - 为研究来源保存带原链接和保存时间的本地网页快照，网页内容变化或暂时无法访问时仍可离线阅读和导出 Markdown。
 - 将本地 PDF 逐页加入研究项目并全文检索，引用保留文件名、物理页码和原文片段。扫描件会提示本轮不提供 OCR。
 - 生成带来源链接和引用的 Markdown/HTML 研究简报。
+- 离线比较两份 Markdown 研究报告，查看章节正文新增、删除、修改、仅引用编号变化，以及引用来源新增和删除。
 - 将 Markdown 报告直接导出为带章节目录和引用跳转的单文件 HTML，无需研究项目文件。
 - 将研究项目和报告正文导出为适合打印、分享的中文 PDF，保留章节目录、页码和可点击来源链接。
 - 将现有研究报告和已保存来源打包为单文件离线阅读网页，支持中文搜索、章节导航和引用回跳。
@@ -851,6 +852,23 @@ deep-research 来源对照 examples/renewables-run.json \
 ```
 
 省略 `--source` 可比较项目中的全部来源；省略 `--out` 可直接在终端查看对照表。运行 `deep-research 来源对照 --help` 查看参数说明。更多用法见[来源对照示例](examples/source_comparison/README.md)。
+
+## 比较两份研究报告
+
+`compare-reports` 比较两份 Markdown 报告，按章节呈现正文新增、删除或修改，并区分仅引用编号变化的情况；也会列出报告引用来源的新增和删除。比较以本地文件为输入，不会改写原报告。可用 `--out` 将比较结果保存为 Markdown。
+
+在仓库根目录安装 CLI 后，运行仓库中的脱敏样例并将结果写入 `reports/`：
+
+```sh
+python3 -m pip install -e .
+mkdir -p reports
+deep-research compare-reports \
+  examples/report_comparison/old.md \
+  examples/report_comparison/new.md \
+  --out reports/夜间开放报告比较.md
+```
+
+样例展示了正文改写、新增与删除的章节、来源新增与删除，以及同一来源在正文内容不变时因前文新增引用而改变编号。两份示例报告和逐项说明见[报告比较示例](examples/report_comparison/README.md)。
 
 ## 整理研究主张与证据方向
 
