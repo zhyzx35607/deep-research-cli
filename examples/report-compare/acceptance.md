@@ -28,5 +28,5 @@ python scripts/smoke_report_compare.py
 `smoke_report_compare.py` 对两份报告执行 UTF-8、常见 API/云凭据/私钥模式和 URL 主机校验。另对示例目录运行以下秘密模式扫描；无匹配结果表示未发现命中：
 
 ```sh
-rg -n -i --pcre2 '-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|\bsk-[A-Za-z0-9]{20,}\b|\bAIza[0-9A-Za-z_-]{20,}\b|\bAKIA[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9_]{20,}\b|\bgithub_pat_[A-Za-z0-9_]{20,}\b|\bxox[baprs]-[A-Za-z0-9-]{10,}\b|\b(?:api[_ -]?key|access[_ -]?token|secret|password)\s*[:=]\s*\S+' examples/report-compare
+rg -n -i --pcre2 -- '-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|\bsk-[A-Za-z0-9]{20,}\b|\bAIza[0-9A-Za-z_-]{20,}\b|\bAKIA[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9_]{20,}\b|\bgithub_pat_[A-Za-z0-9_]{20,}\b|\bxox[baprs]-[A-Za-z0-9-]{10,}\b|\b(?:api[_ -]?key|access[_ -]?token|secret|password)\s*[:=]\s*\S+' examples/report-compare
 ```
