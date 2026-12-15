@@ -5,6 +5,9 @@ import sys
 from html.parser import HTMLParser
 from pathlib import Path
 
+from deep_research.citation_index import build_citation_index
+from deep_research.report_export import compose_report, render_markdown
+
 ROOT = Path(__file__).resolve().parents[1]
 PROJECT = ROOT / "examples" / "renewables-run.json"
 QUESTION = "What do recent sources report about renewable energy growth and the 2030 tripling goal?"
@@ -46,6 +49,8 @@ class _ReportLinks(HTMLParser):
             self.external_links.add(href)
 
 def _export(format_name: str, evidence: str, output: Path) -> tuple[str, str]:
+    project = output.parent / PROJECT.name
+    project.write_bytes(PROJECT.read_bytes())
     env = os.environ.copy()
     source_path = str(ROOT / "src")
     env["PYTHONPATH"] = os.pathsep.join(
@@ -57,7 +62,7 @@ def _export(format_name: str, evidence: str, output: Path) -> tuple[str, str]:
             "-m",
             "deep_research",
             "report-export",
-            str(PROJECT),
+            str(project),
             "--format",
             format_name,
             "--out",
@@ -131,3 +136,79 @@ def test_cli_exports_linked_markdown_and_html_with_optional_evidence(tmp_path):
                 assert not re.search(r"(?m)^> ?", report)
             else:
                 assert links.blockquote_count == 0
+
+
+def test_markdown_reference_preserves_special_characters_in_title_and_url():
+    title = r"Report [draft]\sources <img src=x onerror=alert(1)> **bold** &copy; A ](https://evil.example) title"
+    url = "https://example.org/notes and data?filter=2>1&copy;tail&encoded=%E4%B8%AD&amp;"
+    project = {
+        "question": "城市资料有哪些？",
+        "sources": [
+            {
+                "id": "city-data",
+                "title": title,
+                "url": url,
+                "text": "该来源记录了城市资料。",
+            }
+        ],
+    }
+
+    report = render_markdown(compose_report(project))
+
+    assert (
+        r"[Report \[draft\]\\sources &lt;img src=x onerror=alert\(1\)&gt; \*\*bold\*\* &amp;copy; A \]\(https://evil.example\) title]"
+        "(<https://example.org/notes%20and%20data?filter=2%3E1&amp;copy;tail&amp;encoded=%E4%B8%AD&amp;amp;>)"
+    ) in report
+    assert "[1](#source-city-data)" in report
+
+    entries = build_citation_index(report)
+    assert len(entries) == 1
+    assert entries[0].title == title
+    assert entries[0].url == "https://example.org/notes%20and%20data?filter=2%3E1&copy;tail&encoded=%E4%B8%AD&amp;"
+
+
+def test_citation_index_preserves_literal_and_decodes_encoded_entities():
+    report = r"""## Findings
+
+[1](#source-plain) [2](#source-escaped)
+
+## References
+
+<a id="source-plain"></a>
+[1]. [Plain &notit;](<https://example.org/data?a=1&copy=2&not=3&reg=4&unknown=&notit;>)
+
+<a id="source-escaped"></a>
+[2]. [Literal \&copy; &amp; text](<https://example.org/encoded?a=1&amp;b=2>)
+"""
+
+    entries = build_citation_index(report)
+
+    assert [(entry.number, entry.title, entry.url) for entry in entries] == [
+        (
+            "1",
+            "Plain &notit;",
+            "https://example.org/data?a=1&copy=2&not=3&reg=4&unknown=&notit;",
+        ),
+        ("2", "Literal &copy; & text", "https://example.org/encoded?a=1&b=2"),
+    ]
+
+
+def test_markdown_reference_normalizes_multiline_source_title():
+    project = {
+        "question": "城市资料有哪些？",
+        "sources": [
+            {
+                "id": "city-data",
+                "title": "First line\r\nSecond\tline",
+                "url": "https://example.org/city-data",
+                "text": "城市数据记录显示公共交通使用量持续增长。",
+            }
+        ],
+    }
+
+    report = render_markdown(compose_report(project))
+
+    assert "[First line Second line](<https://example.org/city-data>)" in report
+    entries = build_citation_index(report)
+    assert len(entries) == 1
+    assert entries[0].title == "First line Second line"
