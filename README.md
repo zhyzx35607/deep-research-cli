@@ -678,7 +678,7 @@ deep-research outline export runs/library-outline.json \
 
 ## 导出完整研究报告
 
-`report-export` 将已保存研究项目中的问题、结论、证据摘录和参考文献整理为带目录的 Markdown 或独立 HTML。正文引用可跳转到参考文献，参考文献保留来源链接。导出前会提示来源中缺少的标题、作者、发布日期或网址。原始证据摘录默认包含，也可选择省略。
+`report-export` 可离线读取已保存的研究项目 JSON，将研究问题、结论、证据摘录和参考文献导出为带目录的 UTF-8 Markdown 或独立 HTML。正文引用可跳转到参考文献，参考文献保留来源链接。导出前会提示来源中缺少的标题、作者、发布日期或网址。原始证据摘录默认包含，也可选择省略。
 
 下面使用仓库中的可再生能源研究项目生成两种格式。项目来源包含 IEA、IRENA 和 COP28 的公开页面及保存的摘录。
 
@@ -690,6 +690,12 @@ deep-research report-export examples/renewables-run.json \
 ```
 
 `--format` 可选 `markdown` 或 `html`，默认 Markdown。省略 `--out` 时会按项目文件名生成 `.report.md` 或 `.report.html` 文件。`--evidence omit` 仅省略原始摘录块，整理出的发现、文内引用和参考文献仍会保留。示例项目与输出说明见[报告导出示例](examples/report_export/README.md)。
+
+安装依赖后，在仓库根目录运行以下命令验证 Markdown 导出。脚本在临时目录中用 CLI 导出示例项目，检查报告正文、引用编号与参考文献锚点的对应关系，以及原始来源链接。
+
+```sh
+python scripts/smoke_report_markdown_export.py
+```
 
 `导出网页报告`（英文别名：`report-html-export`）也可直接读取项目 JSON，生成带章节目录、正文引用跳转和来源列表的单文件 HTML。项目来源缺少标题、作者、发布日期或网址时，命令会逐项提示；项目没有来源时会报错。
 

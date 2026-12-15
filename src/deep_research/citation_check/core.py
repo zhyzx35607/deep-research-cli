@@ -6,6 +6,8 @@ import json
 import re
 from collections import defaultdict
 from dataclasses import dataclass, field
+from html import unescape
+from html.entities import html5
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit, urlunsplit
@@ -69,8 +71,9 @@ _LINK_TITLE = r'''(?:"[^"]*"|'[^']*'|\([^)]*\))'''
 _MARKDOWN_LINK_DESTINATION = re.compile(
     rf"\(\s*(?:<([^>]*)>|({_PLAIN_DESTINATION}))(?:\s+{_LINK_TITLE})?\s*\)"
 )
+_MARKDOWN_LINK_LABEL = r"\[(?:\\.|[^\[\]\\]|\[(?:\\.|[^\[\]\\])*\])*\]"
 _MARKDOWN_LINK = re.compile(
-    rf"!?(\[(?:[^\[\]]|\[[^\[\]]*\])*\]){_MARKDOWN_LINK_DESTINATION.pattern}"
+    rf"!?({_MARKDOWN_LINK_LABEL}){_MARKDOWN_LINK_DESTINATION.pattern}"
 )
 _MARKDOWN_REFERENCE_DEFINITION = re.compile(
     r"^\s{0,3}\[(\d+)\]:\s*(<https?://[^\s<>]+>|https?://[^\s<>]+)"
@@ -93,6 +96,19 @@ _REFERENCE_HEADINGS = {
     "资料来源",
 }
 _NUMBERED_REFERENCE = re.compile(r"^\s*(?:[-*]\s*)?(?:\[(\d+)\]\s*|(\d+)[.)、:：]\s+)(.*)$")
+_MARKDOWN_ESCAPE = re.compile(
+    r"\\([!-/:-@\[-`{-~])|&(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});"
+)
+
+
+def _unescape_markdown(value: str) -> str:
+    def replace(match: re.Match[str]) -> str:
+        if match[1] is not None:
+            return match[1]
+        entity = match[0]
+        return unescape(entity) if entity.startswith("&#") else html5.get(entity[1:], entity)
+
+    return _MARKDOWN_ESCAPE.sub(replace, value)
 
 
 def _heading_name(title: str) -> str:
@@ -257,15 +273,16 @@ def _parse_reference_line(line: str, anchor: str, line_number: int = 0) -> _Sour
     if anchor and not content:
         return None
     if link := _MARKDOWN_LINK.match(content.lstrip(".。:： \t")):
-        content, url = link[1][1:-1], link[2] or link[3] or ""
+        title = _unescape_markdown(link[1][1:-1]).strip()
+        url = _unescape_markdown(link[2] or link[3] or "")
     else:
         found = _URL.search(line)
         url = found[0].rstrip(".,;:，。；]}") if found else ""
-    content = re.sub(r"\s*(?:\(`[^`]+`\)|（ID：`[^`]+`）)\s*$", "", content)
-    content = re.sub(r"https?://[^\s<>]+", "", content).strip()
-    content = re.sub(r"<\s*>", "", content).strip()
-    content = re.sub(r"`@?[^`]+`", "", content).strip(" \t.。—–-:：；;")
-    return _Source(key=key, title=content, url=url, anchor=anchor, line=line_number)
+        title = re.sub(r"\s*(?:\(`[^`]+`\)|（ID：`[^`]+`）)\s*$", "", content)
+        title = re.sub(r"https?://[^\s<>]+", "", title).strip()
+        title = re.sub(r"<\s*>", "", title).strip()
+        title = re.sub(r"`@?[^`]+`", "", title).strip(" \t.。—–-:：；;")
+    return _Source(key=key, title=title, url=url, anchor=anchor, line=line_number)
 
 
 def _load_run_sources(path: str | Path | None) -> list[_Source]:

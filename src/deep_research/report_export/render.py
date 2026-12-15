@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from html import escape
+from urllib.parse import quote
 
 from .core import ReportEvidence, ReportFinding, ReportSource, ResearchReport
 
@@ -25,6 +27,12 @@ def _safe_url(url: str) -> str:
 
 def _citation_markdown(source: ReportSource) -> str:
     return f"[{source.number}](#{source.anchor})"
+
+
+def _markdown_link_label(value: str) -> str:
+    value = " ".join(value.split())
+    value = value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    return re.sub(r"([\\`*_{}\[\]()])", r"\\\1", value)
 
 
 def _citation_html(source: ReportSource, citation_id: str) -> str:
@@ -99,7 +107,8 @@ def render_markdown(report: ResearchReport) -> str:
             url = _safe_url(source.url)
             title = source.title
             if url:
-                title = f"[{title}](<{url}>)"
+                destination = quote(url, safe="/?:#@!$'()*+,;=%[]&").replace("&", "&amp;")
+                title = f"[{_markdown_link_label(title)}](<{destination}>)"
             parts.append(title)
             if source.authors:
                 parts.append(source.authors)
