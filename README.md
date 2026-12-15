@@ -30,6 +30,36 @@
 - 根据已收集来源生成分层报告大纲，逐项保留支持出处；可编辑要点并导出带来源链接的 Markdown。
 - 所有资料和简报保存在本地；主题更新由用户手动触发，不会建立后台定时任务。
 
+## 首次使用
+
+需要 Python 3.10 或更高版本。在仓库根目录创建虚拟环境并安装 CLI：
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -e .
+```
+
+安装后先查看命令列表：
+
+```sh
+deep-research --help
+deep-research research --help
+```
+
+下面的例子联网搜索英文维基百科，将简报和来源数据保存在 `runs/`。研究命令可使用指定网页代替默认检索；配置 OpenAI 兼容服务后会调用模型综合来源，具体环境变量见[从研究简报到离线网页](#从研究简报到离线网页)。
+
+```sh
+mkdir -p runs
+deep-research research "Offshore wind power" \
+  --out runs/海上风电简报.md \
+  --bundle runs/海上风电研究.json
+deep-research report-export runs/海上风电研究.json \
+  --out runs/海上风电报告.md
+```
+
+若已有两份 Markdown 报告，可直接用 `report-compare` 离线查看差异，不需要模型或 API 密钥；完整示例见[比较两份研究报告](#比较两份研究报告)。
+
 ## 安装与一键运行
 
 **作者**需要 Python 3.10 或更高版本。首次安装可能需要联网下载依赖；安装后，导出已有的 Markdown 报告无需联网、模型或 API 密钥，也不会修改原报告。在仓库根目录运行以下命令，在临时目录中安装，导出并打开[社区图书馆脱敏示例](examples/html_export/report.md)：
@@ -875,14 +905,43 @@ deep-research 来源对照 examples/renewables-run.json \
 
 `report-compare` 离线比较两份 Markdown 报告，按章节呈现正文段落和引用来源条目的新增、删除或修改。引用编号按对应来源匹配，因此编号重排本身不会列为变化。比较只读取本地文件，不会访问来源网页或改写原报告，也不判断正文和来源信息的事实正确性。
 
-在仓库根目录安装 CLI 后，可复制以下命令运行脱敏示例。结果会写入当前目录的 `对照稿.md`：
+在仓库根目录安装 CLI 后，可先将比较结果打印到终端：
 
 ```sh
-python3 -m pip install -e .
-deep-research report-compare examples/report-compare/旧版.md examples/report-compare/新版.md --output 对照稿.md
+deep-research report-compare examples/report-compare/旧版.md examples/report-compare/新版.md
 ```
 
-示例包含正文修改、章节和来源的新增与删除，也展示了同一来源仅因引用编号重排时不会产生变化记录。报告内容和逐项说明见[报告比较示例](examples/report-compare/README.md)。
+也可以用 `--output`（或 `--out`）保存为 Markdown 文件。输出目录不存在时会自动创建：
+
+```sh
+deep-research report-compare examples/report-compare/旧版.md examples/report-compare/新版.md \
+  --output reports/图书馆报告比较.md
+```
+
+命令的位置参数依次是较早版本和较新版本，输入须为 UTF-8 编码的 Markdown 文件。仓库示例包含正文修改、章节和来源的新增与删除，也展示了同一来源仅因引用编号重排时不会产生变化记录。比较报告内容和逐项说明见[报告比较示例](examples/report-compare/README.md)。
+
+## CLI 用法
+
+命令的基本形式为 `deep-research 子命令 [选项]`。根帮助列出所有子命令；为具体子命令添加 `--help` 可查看位置参数和选项：
+
+```sh
+deep-research --help
+deep-research research --help
+deep-research report-export --help
+deep-research report-compare --help
+```
+
+常用流程包括联网研究并保存来源、导出完整报告，以及离线比较报告版本：
+
+```sh
+deep-research research "热泵市场动态" --out runs/热泵简报.md \
+  --bundle runs/热泵研究.json
+deep-research report-export runs/热泵研究.json --out runs/热泵研究报告.md
+deep-research report-compare runs/热泵旧版.md runs/热泵新版.md \
+  --out runs/热泵报告比较.md
+```
+
+`research` 默认检索英文维基百科，也可重复传入 `--source URL` 指定网页。其联网检索和模型配置说明见[从研究简报到离线网页](#从研究简报到离线网页)；其他功能可从根帮助和各子命令帮助查询。
 
 ## 整理研究主张与证据方向
 

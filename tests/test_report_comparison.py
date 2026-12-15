@@ -55,7 +55,42 @@ A newly added paragraph.
     assert comparison.paragraph_changes[0].after == "A revised conclusion."
     assert comparison.paragraph_changes[1].before == "A paragraph to remove."
     assert comparison.paragraph_changes[2].after == "A newly added paragraph."
+    assert [(change.kind, change.before, change.after) for change in comparison.section_changes] == [
+        ("removed", "Obsolete", ""),
+        ("added", "", "New section"),
+        ("modified", "Findings", "Findings"),
+    ]
     assert comparison.has_changes
+
+
+def test_dissimilar_section_titles_are_reported_as_added_and_removed(tmp_path):
+    before = _write_report(
+        tmp_path,
+        "before.md",
+        """# Report
+
+## Budget
+
+The yearly cost was 12 million.
+""",
+    )
+    after = _write_report(
+        tmp_path,
+        "after.md",
+        """# Report
+
+## Staffing
+
+The yearly cost was 12 million.
+""",
+    )
+
+    comparison = compare_reports(before, after)
+
+    assert [(change.kind, change.before, change.after) for change in comparison.section_changes] == [
+        ("removed", "Budget", ""),
+        ("added", "", "Staffing"),
+    ]
 
 
 def test_citation_renumbering_does_not_report_paragraph_or_source_changes(tmp_path):
@@ -132,8 +167,8 @@ The result is described in [2].
     source_change = comparison.source_changes[0]
     assert source_change.kind == "modified"
     assert source_change.identity == "url:https://example.org/trial"
-    assert "Trial results" in source_change.before
-    assert "Updated trial results" in source_change.after
+    assert "[1] [Trial results](https://example.org/trial)" in source_change.before
+    assert "[2] [Updated trial results](https://EXAMPLE.org/trial/)" in source_change.after
 
 
 def test_format_comparison_markdown_quotes_changes_and_handles_no_changes(tmp_path):
@@ -144,6 +179,8 @@ def test_format_comparison_markdown_quotes_changes_and_handles_no_changes(tmp_pa
 
     assert f"- 对比前：`{before}`" in markdown
     assert f"- 对比后：`{after}`" in markdown
+    assert "比较方向：对比前（较早版本） → 对比后（较新版本）" in markdown
+    assert "文本变化不自动代表事实已被修正" in markdown
     assert "## 段落变化" in markdown
     assert "### 修改 · Report" in markdown
     assert "> Old wording." in markdown
@@ -153,4 +190,6 @@ def test_format_comparison_markdown_quotes_changes_and_handles_no_changes(tmp_pa
     no_changes = format_comparison_markdown(compare_reports(before, unchanged))
     assert f"- 对比前：`{before}`" in no_changes
     assert f"- 对比后：`{unchanged}`" in no_changes
-    assert no_changes.endswith("未发现文本变化。\n")
+    assert "比较方向：对比前（较早版本） → 对比后（较新版本）" in no_changes
+    assert "文本变化不自动代表事实已被修正" in no_changes
+    assert no_changes.endswith("未发现文本或来源变化。\n")

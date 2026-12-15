@@ -56,6 +56,15 @@ class SourceChange:
 
 
 @dataclass(frozen=True)
+class SectionChange:
+    """A report section added, removed, or modified in content."""
+
+    kind: ChangeKind
+    before: str = ""
+    after: str = ""
+
+
+@dataclass(frozen=True)
 class ReportComparison:
     """Text-only comparison result for two Markdown reports."""
 
@@ -63,10 +72,11 @@ class ReportComparison:
     after: Path
     paragraph_changes: tuple[ParagraphChange, ...]
     source_changes: tuple[SourceChange, ...]
+    section_changes: tuple[SectionChange, ...] = ()
 
     @property
     def has_changes(self) -> bool:
-        return bool(self.paragraph_changes or self.source_changes)
+        return bool(self.paragraph_changes or self.source_changes or self.section_changes)
 
 
 @dataclass(frozen=True)
@@ -153,8 +163,11 @@ def _report_paragraphs(text: str) -> dict[str, list[str]]:
                 continue
             if primary_level is not None and level <= primary_level:
                 current_section = title if level == primary_level else "未分节"
+                if level == primary_level:
+                    sections.setdefault(current_section, [])
             elif primary_level is None:
                 current_section = title
+                sections.setdefault(current_section, [])
             continue
 
         if skip_level:
@@ -215,17 +228,20 @@ def _report_sources(text: str) -> list[_SourceEntry]:
     return entries
 
 
-def _source_groups(text: str) -> tuple[dict[str, tuple[str, ...]], dict[str, str], dict[str, str]]:
-    grouped: dict[str, set[str]] = {}
+def _source_groups(
+    text: str,
+) -> tuple[dict[str, dict[str, set[str]]], dict[str, str], dict[str, str]]:
+    grouped: dict[str, dict[str, set[str]]] = {}
     key_to_identity: dict[str, str] = {}
     anchor_to_identity: dict[str, str] = {}
     for source in _report_sources(text):
-        grouped.setdefault(source.identity, set()).add(source.display)
+        reference = f"[{source.key}] {source.display}" if source.key else source.display
+        grouped.setdefault(source.identity, {}).setdefault(source.display, set()).add(reference)
         key_to_identity[source.key] = source.identity
         if source.anchor:
             anchor_to_identity[source.anchor.casefold()] = source.identity
     return (
-        {identity: tuple(sorted(displays)) for identity, displays in grouped.items()},
+        grouped,
         key_to_identity,
         anchor_to_identity,
     )
@@ -270,15 +286,16 @@ def _paragraph_key(
 def _paragraph_changes(
     before_sections: dict[str, list[str]],
     after_sections: dict[str, list[str]],
+    section_pairs: list[tuple[str | None, str | None, str]],
     before_keys: dict[str, str],
     after_keys: dict[str, str],
     before_anchors: dict[str, str],
     after_anchors: dict[str, str],
 ) -> tuple[ParagraphChange, ...]:
     changes: list[ParagraphChange] = []
-    for section in dict.fromkeys((*before_sections, *after_sections)):
-        before = before_sections.get(section, [])
-        after = after_sections.get(section, [])
+    for before_section, after_section, display_section in section_pairs:
+        before = before_sections.get(before_section, []) if before_section else []
+        after = after_sections.get(after_section, []) if after_section else []
         before_keys_normalized = [
             _paragraph_key(item, before_keys, before_anchors) for item in before
         ]
@@ -298,32 +315,84 @@ def _paragraph_changes(
             after_block = after[after_start:after_end]
             paired = min(len(before_block), len(after_block))
             changes.extend(
-                ParagraphChange("modified", section, before_block[index], after_block[index])
+                ParagraphChange(
+                    "modified", display_section, before_block[index], after_block[index]
+                )
                 for index in range(paired)
             )
             changes.extend(
-                ParagraphChange("removed", section, before=value)
+                ParagraphChange("removed", display_section, before=value)
                 for value in before_block[paired:]
             )
             changes.extend(
-                ParagraphChange("added", section, after=value)
+                ParagraphChange("added", display_section, after=value)
                 for value in after_block[paired:]
             )
     return tuple(changes)
 
 
+def _section_name_key(title: str) -> str:
+    normalized = " ".join(title.casefold().split())
+    return re.sub(r"^\d+[.)、:：]\s*", "", normalized)
+
+
+def _match_sections(
+    before_sections: dict[str, list[str]],
+    after_sections: dict[str, list[str]],
+) -> tuple[list[tuple[str | None, str | None, str]], tuple[SectionChange, ...]]:
+    before_names = list(before_sections)
+    after_names = list(after_sections)
+    after_by_key: dict[str, list[str]] = {}
+    for name in after_names:
+        after_by_key.setdefault(_section_name_key(name), []).append(name)
+
+    matches: list[tuple[str, str]] = []
+    matched_before: set[str] = set()
+    matched_after: set[str] = set()
+    for before_name in before_names:
+        candidates = after_by_key.get(_section_name_key(before_name), [])
+        after_name = next((name for name in candidates if name not in matched_after), None)
+        if after_name is not None:
+            matches.append((before_name, after_name))
+            matched_before.add(before_name)
+            matched_after.add(after_name)
+
+    section_pairs: list[tuple[str | None, str | None, str]] = []
+    changes: list[SectionChange] = []
+    for before_name, after_name in matches:
+        section_pairs.append((before_name, after_name, before_name))
+
+    for before_name in before_names:
+        if before_name not in matched_before:
+            section_pairs.append((before_name, None, before_name))
+            changes.append(SectionChange("removed", before=before_name))
+    for after_name in after_names:
+        if after_name not in matched_after:
+            section_pairs.append((None, after_name, after_name))
+            changes.append(SectionChange("added", after=after_name))
+
+    return section_pairs, tuple(changes)
+
+
 def _source_changes(
-    before_sources: dict[str, tuple[str, ...]], after_sources: dict[str, tuple[str, ...]]
+    before_sources: dict[str, dict[str, set[str]]],
+    after_sources: dict[str, dict[str, set[str]]],
 ) -> tuple[SourceChange, ...]:
     changes = []
     for identity in sorted(before_sources.keys() | after_sources.keys()):
-        before = "\n".join(before_sources.get(identity, ()))
-        after = "\n".join(after_sources.get(identity, ()))
-        if not before:
+        before_entries = before_sources.get(identity, {})
+        after_entries = after_sources.get(identity, {})
+        before = "\n".join(
+            sorted(reference for references in before_entries.values() for reference in references)
+        )
+        after = "\n".join(
+            sorted(reference for references in after_entries.values() for reference in references)
+        )
+        if not before_entries:
             changes.append(SourceChange("added", identity, after=after))
-        elif not after:
+        elif not after_entries:
             changes.append(SourceChange("removed", identity, before=before))
-        elif before != after:
+        elif before_entries.keys() != after_entries.keys():
             changes.append(SourceChange("modified", identity, before=before, after=after))
     return tuple(changes)
 
@@ -341,18 +410,32 @@ def compare_reports(before: Path, after: Path) -> ReportComparison:
     after_text = after_path.read_text(encoding="utf-8")
     before_sources, before_keys, before_anchors = _source_groups(before_text)
     after_sources, after_keys, after_anchors = _source_groups(after_text)
+    before_sections = _report_paragraphs(before_text)
+    after_sections = _report_paragraphs(after_text)
+    section_pairs, section_changes = _match_sections(before_sections, after_sections)
+    paragraph_changes = _paragraph_changes(
+        before_sections,
+        after_sections,
+        section_pairs,
+        before_keys,
+        after_keys,
+        before_anchors,
+        after_anchors,
+    )
+    changed_section_names = {change.section for change in paragraph_changes}
+    section_changes = section_changes + tuple(
+        SectionChange("modified", before=section, after=section)
+        for before_section, after_section, section in section_pairs
+        if before_section is not None
+        and after_section is not None
+        and section in changed_section_names
+    )
     return ReportComparison(
         before=before_path,
         after=after_path,
-        paragraph_changes=_paragraph_changes(
-            _report_paragraphs(before_text),
-            _report_paragraphs(after_text),
-            before_keys,
-            after_keys,
-            before_anchors,
-            after_anchors,
-        ),
+        paragraph_changes=paragraph_changes,
         source_changes=_source_changes(before_sources, after_sources),
+        section_changes=section_changes,
     )
 
 
@@ -367,17 +450,26 @@ def format_comparison_markdown(comparison: ReportComparison) -> str:
         "",
         f"- 对比前：`{comparison.before}`",
         f"- 对比后：`{comparison.after}`",
+        "- 比较方向：对比前（较早版本） → 对比后（较新版本）",
+        "",
+        "文本变化不自动代表事实已被修正，请结合来源和上下文人工核对。",
     ]
     if not comparison.has_changes:
-        return "\n".join((*metadata, "", "未发现文本变化。", ""))
+        return "\n".join((*metadata, "", "未发现文本或来源变化。", ""))
 
     labels = {"added": "新增", "removed": "删除", "modified": "修改"}
     lines = [
         *metadata,
         "",
-        "仅列出文本变化；不判断内容的事实正确性。",
-        "",
     ]
+    if comparison.section_changes:
+        lines.extend(("## 章节变化", ""))
+        for change in comparison.section_changes:
+            if change.before and change.after and change.before != change.after:
+                detail = f"{change.before} → {change.after}"
+            else:
+                detail = change.after or change.before
+            lines.extend((f"### {labels[change.kind]} · {detail}", ""))
     if comparison.paragraph_changes:
         lines.extend(("## 段落变化", ""))
         for change in comparison.paragraph_changes:
@@ -400,6 +492,7 @@ def format_comparison_markdown(comparison: ReportComparison) -> str:
 __all__ = [
     "ParagraphChange",
     "ReportComparison",
+    "SectionChange",
     "SourceChange",
     "compare_reports",
     "format_comparison_markdown",
