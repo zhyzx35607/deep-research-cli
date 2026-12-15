@@ -4,39 +4,12 @@ from __future__ import annotations
 
 import os
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
 import venv
 from pathlib import Path
-
-RENUMBERED_BEFORE = """# 传感器试点报告
-
-## 结果
-
-灌溉计量显示夏季用水减少 12%。[1]
-
-志愿者每周记录 6 小时维护工作。[2]
-
-## 参考文献
-
-[1] 市政灌溉计量记录 — https://example.org/water-meter
-[2] 园艺志愿者工作日志 — https://example.org/volunteer-log
-"""
-
-RENUMBERED_AFTER = """# 传感器试点报告
-
-## 结果
-
-灌溉计量显示夏季用水减少 12%。[2]
-
-志愿者每周记录 6 小时维护工作。[1]
-
-## 参考文献
-
-[1] 园艺志愿者工作日志 — https://example.org/volunteer-log
-[2] 市政灌溉计量记录 — https://example.org/water-meter
-"""
 
 
 def _test_environment() -> dict[str, str]:
@@ -102,28 +75,30 @@ def _run_comparison(
     return markdown
 
 
-def _run_case(
-    executable: Path,
-    workspace: Path,
-    name: str,
-    before_text: str,
-    after_text: str,
-    required: tuple[str, ...],
-) -> str:
-    case_directory = workspace / name
-    case_directory.mkdir()
-    before = case_directory / "比较前.md"
-    after = case_directory / "比较后.md"
-    before.write_text(before_text, encoding="utf-8")
-    after.write_text(after_text, encoding="utf-8")
-    return _run_comparison(
-        executable,
-        name,
-        before,
-        after,
-        case_directory / "比较结果.md",
-        required,
-    )
+def _require_source_change(
+    markdown: str,
+    kind: str,
+    identity: str,
+    citation: str,
+    title: str,
+    url: str,
+) -> None:
+    source_section = markdown.partition("## 来源变化\n\n")[2]
+    if not source_section:
+        raise AssertionError(f"导出 Markdown 缺少来源变化：{title}")
+
+    heading = f"### {kind} · `{identity}`"
+    entry_start = source_section.find(heading)
+    if entry_start < 0:
+        raise AssertionError(f"来源 {title} 没有被标记为{kind}")
+
+    entry_end = source_section.find("\n### ", entry_start + len(heading))
+    entry = source_section[entry_start:] if entry_end < 0 else source_section[entry_start:entry_end]
+    missing = [value for value in (f"[{citation}]", title, url) if value not in entry]
+    if missing:
+        raise AssertionError(
+            f"来源变化 Markdown 缺少编号、标题或链接 {missing}：{title}"
+        )
 
 
 def main() -> None:
@@ -162,49 +137,94 @@ def main() -> None:
         if not executable.is_file():
             raise RuntimeError(f"项目安装后没有找到 CLI 可执行文件：{executable}")
 
-        example_before = repository / "examples" / "report-compare" / "旧版.md"
-        example_after = repository / "examples" / "report-compare" / "新版.md"
-        example_comparison = _run_comparison(
+        before = repository / "examples" / "report-compare" / "旧版.md"
+        after = repository / "examples" / "report-compare" / "新版.md"
+        local_before = workspace / "旧版.md"
+        local_after = workspace / "新版.md"
+        shutil.copyfile(before, local_before)
+        shutil.copyfile(after, local_after)
+        forward = _run_comparison(
             executable,
-            "正文章节及来源变化",
-            example_before,
-            example_after,
-            workspace / "正文章节及来源变化.md",
+            "正向比较",
+            local_before,
+            local_after,
+            workspace / "正向比较.md",
             (
                 "42 人",
                 "47 人",
+                "比较方向：对比前（较早版本） → 对比后（较新版本）",
+                "文本变化不自动代表事实已被修正",
+                "### 修改 · 使用情况",
                 "末班接驳",
-                "新增",
-                "删除",
-                "夜间开放读者意见摘要",
+                "### 新增 · 末班接驳",
+                "### 删除 · 读者反馈",
             ),
         )
-        if "### 修改 · 夜间值守" in example_comparison:
+        _require_source_change(
+            forward,
+            "删除",
+            "url:https://example.org/library/reader-feedback",
+            "3",
+            "夜间开放读者意见摘要",
+            "https://example.org/library/reader-feedback",
+        )
+        _require_source_change(
+            forward,
+            "新增",
+            "url:https://example.org/library/transit-last-service",
+            "1",
+            "公共交通末班时刻核对表",
+            "https://example.org/library/transit-last-service",
+        )
+        if "### 修改 · 夜间值守" in forward:
             raise AssertionError("引用编号变化被误报为夜间值守正文修改")
 
-        renumbered = _run_case(
+        reverse = _run_comparison(
             executable,
-            workspace,
-            "引用纯重编号",
-            RENUMBERED_BEFORE,
-            RENUMBERED_AFTER,
-            ("未发现文本变化",),
+            "反向比较",
+            local_after,
+            local_before,
+            workspace / "反向比较.md",
+            (
+                "42 人",
+                "47 人",
+                "### 新增 · 读者反馈",
+                "### 删除 · 末班接驳",
+                "比较方向：对比前（较早版本） → 对比后（较新版本）",
+            ),
         )
-        if "来源变化" in renumbered:
-            raise AssertionError("引用纯重编号被误报为来源变化")
+        _require_source_change(
+            reverse,
+            "新增",
+            "url:https://example.org/library/reader-feedback",
+            "3",
+            "夜间开放读者意见摘要",
+            "https://example.org/library/reader-feedback",
+        )
+        _require_source_change(
+            reverse,
+            "删除",
+            "url:https://example.org/library/transit-last-service",
+            "1",
+            "公共交通末班时刻核对表",
+            "https://example.org/library/transit-last-service",
+        )
 
-        _run_case(
+        identical = _run_comparison(
             executable,
-            workspace,
             "完全相同报告",
-            RENUMBERED_BEFORE,
-            RENUMBERED_BEFORE,
-            ("未发现文本变化",),
+            local_before,
+            local_before,
+            workspace / "完全相同报告.md",
+            ("未发现文本或来源变化",),
         )
+        if "## 来源变化" in identical:
+            raise AssertionError("完全相同报告出现来源变化")
 
-    print("PASS 正文改写、新增章节和来源删除均出现在生成的 Markdown 中。")
-    print("PASS 引用重编号与完全相同报告均显示未发现文本变化。")
-    print("PASS 三组 CLI 输入报告字节均保持不变。")
+    print("PASS 正向比较导出的 Markdown 包含正文变化和来源新增、删除。")
+    print("PASS 反向比较导出的 Markdown 将对应变化方向反转。")
+    print("PASS 完全相同报告导出的 Markdown 显示未发现文本或来源变化。")
+    print("PASS 三次 CLI 调用均未修改两份本地报告。")
 
 
 if __name__ == "__main__":

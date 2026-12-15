@@ -73,10 +73,12 @@ The estimate was 25 percent.
     assert "### 修改 · Findings" in markdown
     assert "> The estimate was 20 percent." in markdown
     assert "> The estimate was 25 percent." in markdown
+    assert "比较方向：对比前（较早版本） → 对比后（较新版本）" in markdown
+    assert "文本变化不自动代表事实已被修正" in markdown
     assert "## 来源变化" in markdown
     assert "url:https://example.org/report" in markdown
-    assert "> [Annual report](https://example.org/report)" in markdown
-    assert "> [Revised annual report](https://example.org/report)" in markdown
+    assert "> [1] [Annual report](https://example.org/report)" in markdown
+    assert "> [1] [Revised annual report](https://example.org/report)" in markdown
 
 
 def test_report_compare_help_is_simplified_chinese(capsys):
