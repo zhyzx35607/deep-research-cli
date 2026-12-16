@@ -190,6 +190,82 @@ def test_saved_markdown_round_trip_needs_no_project(tmp_path: Path):
     assert not document.resources
 
 
+def test_markdown_sources_option_preserves_report_citations_and_saved_excerpts(tmp_path: Path):
+    project = {
+        "topic": "社区夜间开放",
+        "sources": [
+            {
+                "id": "library-record",
+                "title": "夜间入馆记录",
+                "url": "https://example.org/library-record",
+                "text": "闭馆时间延长后，晚间入馆人数增加。",
+            },
+            {
+                "id": "city-notice",
+                "title": "社区开放通知",
+                "url": "https://example.org/city-notice",
+                "text": "开放时段调整为每周五晚间。",
+            },
+        ],
+    }
+    project_path = tmp_path / "来源项目.json"
+    project_path.write_text(json.dumps(project, ensure_ascii=False), encoding="utf-8")
+    report = tmp_path / "研究报告.md"
+    report.write_text(
+        "# 夜间开放研究\n\n## 研究发现\n\n晚间入馆增加[1]，开放时段见[2]；未登记来源[99]。\n\n"
+        "## 参考文献\n\n项目来源编号沿用原报告。\n",
+        encoding="utf-8",
+    )
+    output = tmp_path / "研究报告.html"
+
+    result = _run_cli(
+        "report-html-export", report, "--sources", project_path, "--out", output
+    )
+    document = _ReportLinks()
+    document.feed(output.read_text(encoding="utf-8"))
+    visible_text = "".join(document.text)
+
+    assert "晚间入馆增加" in visible_text
+    assert [target for _, target, _ in document.citations] == [
+        "source-1",
+        "source-2",
+    ]
+    assert set(document.sources) == {"source-1", "source-2"}
+    assert "夜间入馆记录" in document.sources["source-1"]
+    assert "闭馆时间延长后，晚间入馆人数增加。" in document.sources["source-1"]
+    assert "社区开放通知" in document.sources["source-2"]
+    assert "开放时段调整为每周五晚间。" in document.sources["source-2"]
+    assert document.external_links == {source["url"] for source in project["sources"]}
+    assert len(document.backlinks) == len(document.citations)
+    assert "[99]（缺失来源：报告未提供对应条目）" in visible_text
+    assert "已导出离线 HTML 研究报告" in result.stdout
+    assert document.fragments <= document.ids
+
+
+def test_markdown_sources_option_warns_when_source_has_no_saved_excerpt(tmp_path: Path):
+    project = {
+        "sources": [
+            {
+                "id": "no-excerpt",
+                "title": "尚无摘录的来源",
+                "url": "https://example.org/no-excerpt",
+            }
+        ]
+    }
+    project_path = tmp_path / "来源.json"
+    project_path.write_text(json.dumps(project, ensure_ascii=False), encoding="utf-8")
+    report = tmp_path / "报告.md"
+    report.write_text("# 报告\n\n## 正文\n\n引文[1]。\n", encoding="utf-8")
+    output = tmp_path / "报告.html"
+
+    result = _run_cli(
+        "report-html-export", report, "--sources", project_path, "--out", output
+    )
+
+    assert "尚无摘录的来源 未保存本地摘录" in result.stderr
+    assert "此来源未保存正文摘录。" in output.read_text(encoding="utf-8")
+
+
 def _export_markdown(report: Path, tmp_path: Path) -> _ReportLinks:
     output = tmp_path / "报告.html"
     _run_cli("report-html-export", report, "--out", output)

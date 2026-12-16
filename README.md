@@ -106,6 +106,14 @@ python -c 'import os, webbrowser; from pathlib import Path; webbrowser.open((Pat
 
 `report-html-export`（中文命令：`导出网页报告`）可直接读取 UTF-8 编码的 `.md` 或 `.markdown` 文件，无需项目 JSON。省略 `--out` 时，网页保存在报告旁，扩展名改为 `.html`；可用 `--title` 自定义网页标题。
 
+若要让正文引用跳转到研究项目中保存的来源卡片，并保留来源摘录和原文链接，可用 `--sources` 指定来源项目 JSON。引用编号按该 JSON 的 `sources` 列表顺序对应；`research` 默认生成的 `<报告路径>.sources.json` 可直接使用。编号找不到对应来源时，HTML 会明确标出“缺失来源”；来源未保存摘录时，HTML 会显示提示，CLI 也会给出警告。
+
+```sh
+deep-research report-html-export runs/研究.md \
+  --sources runs/研究.md.sources.json \
+  --out runs/研究.html
+```
+
 手写报告时，可在正文中用 `[1]` 标注引用，或用 `[@liu2024report](#ref-liu2024report)` 这种键名锚点引用；文末在 `## 参考文献` 或 `## 引用文献` 下写上 `[1] [来源标题](https://example.org/report)`，或用 `<a id="ref-liu2024report"></a>` 后接键名来源条目。导出会把引用跳转到对应来源，重复引用逐次生成独立回链；找不到对应来源的编号会保留为文本并标注“缺失来源”，不生成跳转链接。
 
 也可以离线导出仓库中的[文献综述](examples/literature_review/review.md)：
@@ -132,13 +140,13 @@ python scripts/smoke_report_compare.py
 
 ```sh
 deep-research research "Offshore wind power" --out runs/研究.md
-deep-research report-html-export runs/研究.md
+deep-research report-html-export runs/研究.md --sources runs/研究.md.sources.json
 
 deep-research report-export runs/研究.md.sources.json --out runs/完整报告.md
 deep-research report-html-export runs/完整报告.md --title "海上风电研究报告"
 ```
 
-两次导出分别生成 `runs/研究.html` 和 `runs/完整报告.html`。如果已有研究项目，也可以[直接从 JSON 导出网页](#导出完整研究报告)。
+两次导出分别生成 `runs/研究.html` 和 `runs/完整报告.html`。第一条命令将简报编号与 `.sources.json` 中的来源顺序关联，HTML 保留已保存摘录和原文链接。如果已有研究项目，也可以[直接从 JSON 导出网页](#导出完整研究报告)。
 
 `research` 也可以指定一个或多个网页：
 

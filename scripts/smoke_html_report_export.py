@@ -1,4 +1,4 @@
-"""Exercise report-site with the repository's saved report and research run."""
+"""Exercise Markdown HTML export with a local report and saved source data."""
 
 from __future__ import annotations
 
@@ -76,10 +76,10 @@ def _run_cli(project: Path, report: Path, output: Path) -> str:
         sys.executable,
         "-m",
         "deep_research",
-        "report-site",
-        str(project),
-        "--report",
+        "report-html-export",
         str(report),
+        "--sources",
+        str(project),
         "--out",
         str(output),
     ]
@@ -150,7 +150,6 @@ def _check_real_report(page: _ReportPage, sources: list[dict[str, object]]) -> N
 def main() -> None:
     run = json.loads(PROJECT.read_text(encoding="utf-8"))
     sources = run["sources"]
-    report_markdown = REPORT.read_text(encoding="utf-8")
 
     with TemporaryDirectory(
         prefix="html-report-export-", dir=os.environ.get("TMPDIR")
@@ -158,15 +157,18 @@ def main() -> None:
         workspace = Path(directory)
         project = workspace / PROJECT.name
         shutil.copyfile(PROJECT, project)
+        report = workspace / REPORT.name
+        shutil.copyfile(REPORT, report)
         output = workspace / "report.html"
-        stdout = _run_cli(project, REPORT, output)
-        assert "已导出离线阅读网页" in stdout
+        stdout = _run_cli(project, report, output)
+        assert "已导出离线 HTML 研究报告" in stdout
         _, page = _open_local_html(output)
         _check_real_report(page, sources)
 
         missing_report = workspace / "report-with-missing-source.md"
         missing_report.write_text(
-            report_markdown + "\n\n此结论引用了报告中不存在的来源 [99]。\n",
+            report.read_text(encoding="utf-8")
+            + "\n\n此结论引用了报告中不存在的来源 [99]。\n",
             encoding="utf-8",
         )
         missing_output = workspace / "report-with-missing-source.html"
@@ -174,7 +176,45 @@ def main() -> None:
         _, missing_page = _open_local_html(missing_output)
         assert MISSING_SOURCE_NOTICE in "".join(missing_page.text)
 
-    print("HTML report export smoke test passed: real inputs, file:// reading, citation links, and missing-source notice.")
+        excerptless_project = json.loads(project.read_text(encoding="utf-8"))
+        excerptless_project["sources"][0]["text"] = ""
+        excerptless_path = workspace / "sources-without-excerpt.json"
+        excerptless_path.write_text(
+            json.dumps(excerptless_project, ensure_ascii=False), encoding="utf-8"
+        )
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "deep_research",
+                "report-html-export",
+                str(report),
+                "--sources",
+                str(excerptless_path),
+                "--out",
+                str(workspace / "report-without-excerpt.html"),
+            ],
+            cwd=ROOT,
+            env={
+                **os.environ,
+                "PYTHONPATH": os.pathsep.join(
+                    item
+                    for item in (str(ROOT / "src"), os.environ.get("PYTHONPATH", ""))
+                    if item
+                ),
+            },
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=True,
+            timeout=30,
+        )
+        assert "未保存本地摘录" in result.stderr
+
+    print(
+        "HTML report export smoke test passed: real CLI, local inputs, file:// reading, "
+        "citation links, excerpts, and missing-source notices."
+    )
 
 
 if __name__ == "__main__":
