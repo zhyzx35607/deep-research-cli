@@ -1266,7 +1266,8 @@ def _parser() -> argparse.ArgumentParser:
         help="将 Markdown 报告或研究项目导出为单文件离线 HTML",
         description=(
             "生成带目录、引用往返链接的单文件离线 HTML，不修改输入文件。"
-            "已有 Markdown 报告无需另提供项目 JSON；外部原文链接仍需联网。"
+            "Markdown 可用 --sources 关联来源项目 JSON；不提供时按报告自身参考文献导出。"
+            "外部原文链接仍需联网。"
         ),
     )
     report_html_export.add_argument(
@@ -1283,6 +1284,12 @@ def _parser() -> argparse.ArgumentParser:
     )
     report_html_export.add_argument(
         "--title", metavar="标题", help="自定义标题（默认使用报告标题或研究问题）"
+    )
+    report_html_export.add_argument(
+        "--sources",
+        type=Path,
+        metavar="来源项目JSON",
+        help="仅用于 Markdown 报告：关联已保存的研究项目 JSON，保留来源摘录和原文链接",
     )
     report_html_export.add_argument(
         "--evidence",
@@ -3597,11 +3604,14 @@ def _report_html_export(args: argparse.Namespace) -> int:
     source = args.project
     is_markdown = source.suffix.lower() in {".md", ".markdown"}
     output = args.out or source.with_suffix(".html" if is_markdown else ".report.html")
-    if output.resolve() == source.resolve() or (
-        output.exists() and source.exists() and output.samefile(source)
-    ):
-        label = "原始 Markdown 报告" if is_markdown else "研究项目文件"
-        raise ValueError(f"HTML 报告输出路径不能覆盖{label}")
+    protected_inputs = [(source, "原始 Markdown 报告" if is_markdown else "研究项目文件")]
+    if args.sources is not None:
+        protected_inputs.append((args.sources, "来源项目文件"))
+    for input_path, label in protected_inputs:
+        if output.resolve() == input_path.resolve() or (
+            output.exists() and input_path.exists() and output.samefile(input_path)
+        ):
+            raise ValueError(f"HTML 报告输出路径不能覆盖{label}")
 
     if is_markdown:
         from .offline_report_site import render_markdown_html
@@ -3614,8 +3624,25 @@ def _report_html_export(args: argparse.Namespace) -> int:
             raise ValueError(
                 f"无法读取 Markdown 报告：{source}；请检查路径和 UTF-8 编码"
             ) from error
-        rendered = render_markdown_html(markdown, title=args.title)
+        if args.sources is None:
+            rendered = render_markdown_html(markdown, title=args.title)
+        else:
+            from .report_html_export import render_markdown_with_sources
+
+            rendered, missing, warnings = render_markdown_with_sources(
+                source,
+                args.sources,
+                title=args.title,
+            )
+            for source_metadata in missing:
+                fields = "、".join(source_metadata["missing"])
+                label = source_metadata.get("title") or source_metadata.get("id") or "未命名来源"
+                print(f"来源字段提示：{label} 缺少{fields}", file=sys.stderr)
+            for warning in warnings:
+                print(f"来源摘录提示：{warning}", file=sys.stderr)
     else:
+        if args.sources is not None:
+            raise ValueError("--sources 仅适用于 Markdown 报告")
         rendered = _render_project_html(args)
 
     try:

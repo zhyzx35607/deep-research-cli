@@ -699,12 +699,13 @@ def build_report_site(
                 "text": "\n".join(findings_text),
             }
         )
-        for source in sources:
-            if not source["text"]:
-                note = f"来源 [{source['number']}] {source['title']} 未保存本地摘录。"
-                if source["url"]:
-                    note += "离线页面将保留原始链接。"
-                warnings.append(note)
+
+    for source in sources:
+        if not source["text"]:
+            note = f"来源 [{source['number']}] {source['title']} 未保存本地摘录。"
+            if source["url"]:
+                note += "离线页面将保留原始链接。"
+            warnings.append(note)
 
     report_sections = _filter_sections(report_sections, sections)
     available_ids = {
