@@ -1190,6 +1190,20 @@ def _parser() -> argparse.ArgumentParser:
         "--finding", type=int, metavar="编号", help="查看指定发现及关联引用"
     )
 
+    report_search = commands.add_parser(
+        "report-search",
+        help="离线搜索指定目录中的已保存报告",
+        description="在 --dir 指定的本地报告目录中搜索关键词，不联网或调用模型。",
+    )
+    report_search.add_argument("keyword", metavar="关键词", help="要搜索的关键词")
+    report_search.add_argument(
+        "--dir",
+        type=Path,
+        required=True,
+        metavar="报告目录",
+        help="要搜索的本地报告目录",
+    )
+
     report_comparison = commands.add_parser(
         "report-compare",
         aliases=["compare-reports"],
@@ -3320,6 +3334,39 @@ def _report_evidence(args: argparse.Namespace) -> int:
     return 0
 
 
+def _report_search(args: argparse.Namespace) -> int:
+    from .saved_report_search import search_saved_reports
+
+    matches = search_saved_reports(args.dir, args.keyword)
+    if not matches:
+        print("未找到匹配内容。")
+        return 0
+
+    evidence_options = {
+        "结论": "--conclusion",
+        "发现": "--finding",
+        "引用": "--citation",
+    }
+    for match in matches:
+        report_path = Path(match.path).resolve()
+        section = str(match.section).strip()
+        evidence_option = evidence_options.get(section)
+        if evidence_option is None:
+            raise ValueError(f"无法为报告章节 {section!r} 生成 report-evidence 命令")
+        evidence_command = (
+            f"deep-research report-evidence {shlex.quote(str(report_path))} "
+            f"{evidence_option} {match.number}"
+        )
+        if match.title:
+            print(f"标题：{match.title}")
+        print(f"路径：{report_path}")
+        print(f"位置：{section} [编号 {match.number}]")
+        print(f"上下文：{match.context}")
+        print(f"查看证据：{evidence_command}")
+        print()
+    return 0
+
+
 def _render_project_html(args: argparse.Namespace) -> str:
     from .report_html_export import render_project_html
 
@@ -4079,6 +4126,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _report_export(args)
         if args.command == "report-evidence":
             return _report_evidence(args)
+        if args.command == "report-search":
+            return _report_search(args)
         if args.command in {"导出网页报告", "report-html-export"}:
             return _report_html_export(args)
         if args.command == "report-pdf-export":

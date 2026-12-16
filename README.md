@@ -20,6 +20,7 @@
 - 从研究结论创建行动项，记录负责人、截止日期、优先级和来源引用；支持编辑、按状态筛选、标记完成及导出 Markdown。
 - 将已有研究来源按主题整理成阅读简报，显示标题、摘要和原始链接，并可按主题筛选后导出 Markdown。
 - 跨项目离线搜索研究报告和来源原文，按项目和内容类型筛选，按编号查看上下文并导出 Markdown 清单。
+- 在指定目录中离线搜索已保存的研究报告 JSON，显示命中路径和上下文，并可继续查看对应结论、发现或引用。
 - 对已保存研究进行引用核对和后续问答；还可将来源整理为逐项带链接与原文摘录的事件时间线，并导出文献、决策矩阵等成果。
 - 从研究项目、报告章节或指定来源导出 BibTeX 与 CSL JSON，保留来源编号、原始链接和可用的书目信息。
 - 可按主题并排对照同一研究项目中的多个来源，快速查看一致结论、观点分歧及其来源标记。
@@ -73,6 +74,7 @@ deep-research report-export runs/海上风电研究.json \
 | 打包项目、报告和来源为可搜索网页 | `deep-research report-site runs/研究.json --out runs/研究.site.html` |
 | 比较两份 Markdown 报告 | `deep-research report-compare 旧版.md 新版.md --out 变化.md` |
 | 离线搜索报告和来源原文 | `deep-research search "关键词" --runs-dir runs` |
+| 在指定目录搜索已保存报告 | `deep-research report-search "关键词" --dir reports` |
 | 导入本地 PDF 并逐页检索 | `deep-research local-pdf import 论文.pdf --run runs/研究.json` |
 | 离线检查引用编号和来源条目 | `deep-research citation-audit runs/报告.md --out runs/引用检查.md` |
 
@@ -796,6 +798,19 @@ deep-research report-site examples/renewables-run.json \
 双击生成的 HTML 后，即使断网也能搜索正文和本地摘录、点击搜索结果定位命中内容。点击“查看联网原文”才会访问原地址。可用仓库内的[离线报告网页示例](examples/offline_report_site/README.md)一键生成中文报告，并按[浏览器验收步骤](examples/offline_report_site/acceptance.md)复现断网验证。
 
 ## 从研究结论查看已保存的引用原文
+
+`report-search` 在 `--dir` 指定目录中搜索已保存的研究报告 JSON，结果显示报告文件路径、命中上下文及对应的结论、发现或引用编号。搜索完全离线，不调用模型或发送外部请求，也只搜索指定目录中的报告。
+
+```sh
+# 搜索 reports/ 中已保存的报告
+deep-research report-search "无障碍入口" --dir reports
+
+# 根据搜索结果中的报告路径和编号，查看完整结论或引用
+deep-research report-evidence reports/图书馆.json --conclusion 1
+deep-research report-evidence reports/图书馆.json --citation 1
+```
+
+将示例路径和编号替换为搜索结果中显示的值。`report-evidence` 也可使用 `--finding` 查看发现。
 
 `report-evidence` 从单个本地研究项目读取结论、发现、引用和已保存的来源摘录。使用 `--conclusion` 或 `--finding` 按编号查看内容及其关联来源，使用 `--citation` 直接查看该项目中的引用。引用编号只在当前项目内解析；同为 `[1]` 的其他报告不会参与查找。命令不会联网、调用模型或修改项目文件。若项目未保存来源原文，命令会明确提示“未保存原文，仅可查看来源链接”，并保留来源 URL。
 
