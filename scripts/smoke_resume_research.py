@@ -12,6 +12,8 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from deep_research.report_evidence_reader import load_report_evidence
+
 ROOT = Path(__file__).resolve().parents[1]
 PAGES = {
     "/first": (
@@ -35,7 +37,7 @@ class _ResearchPage(BaseHTTPRequestHandler):
         body = (
             "<!doctype html><html lang=\"zh-CN\"><head>"
             f"<title>{title}</title></head><body><h1>{title}</h1><p>{text}</p></body></html>"
-        ).encode("utf-8")
+        ).encode()
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
@@ -133,10 +135,29 @@ def main() -> None:
                 raise AssertionError("续跑报告没有清楚标出新增章节")
             _assert_citations(markdown, saved)
 
-            finding_readback = _run_cli("report-evidence", project, "--finding", "2")
+            resumed_findings = [
+                finding
+                for finding in load_report_evidence(project).findings
+                if second_finding in finding.text and "本次新增：" in finding.text
+            ]
+            if len(resumed_findings) != 1:
+                raise AssertionError("保存项目中应有且仅有一条关联续跑来源的新增发现")
+
+            finding_readback = _run_cli(
+                "report-evidence", project, "--finding", resumed_findings[0].number
+            )
             citation_readback = _run_cli("report-evidence", project, "--citation", "2")
-            if second_finding not in finding_readback or "续跑研究来源" not in citation_readback:
-                raise AssertionError("续跑结论或引用无法从保存项目中回读")
+            if (
+                second_finding not in finding_readback
+                or "续跑研究来源" not in finding_readback
+                or "续跑研究来源" not in citation_readback
+            ):
+                raise AssertionError(
+                    "续跑结论或引用无法从保存项目中回读："
+                    f"发现匹配={second_finding in finding_readback}，"
+                    f"发现来源匹配={'续跑研究来源' in finding_readback}，"
+                    f"引用匹配={'续跑研究来源' in citation_readback}"
+                )
 
             print("续跑研究冒烟验证通过：初始发现保留、新增笔记已标记、两条来源引用均可回跳。")
     finally:

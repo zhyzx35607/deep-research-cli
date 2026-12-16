@@ -2491,12 +2491,12 @@ def _append_resume_report(
             fragment = generated_main.group(1)
             fragment = re.sub(
                 r'\bid="([^"]+)"',
-                lambda match: f'id="{prefix}-{match.group(1)}"',
+                lambda match, prefix=prefix: f'id="{prefix}-{match.group(1)}"',
                 fragment,
             )
             fragment = re.sub(
                 r'\bhref="#([^"]+)"',
-                lambda match: f'href="#{prefix}-{match.group(1)}"',
+                lambda match, prefix=prefix: f'href="#{prefix}-{match.group(1)}"',
                 fragment,
             )
             addition = (
