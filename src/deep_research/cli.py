@@ -1395,6 +1395,30 @@ def _parser() -> argparse.ArgumentParser:
         "--out", type=Path, metavar="文件", help="输出文件路径（默认显示在终端）"
     )
 
+    citation_read = commands.add_parser(
+        "citation-read",
+        help="离线查看报告引用、正文段落和已保存原文上下文",
+        description=(
+            "只读取本地报告及已保存来源，按引用编号查看报告段落、来源标题、链接和原文上下文。"
+            "多个编号用空格分隔；省略编号或使用 --list 列出可用引用。"
+            "不会联网、调用模型、打开浏览器或修改文件。"
+        ),
+    )
+    citation_read.add_argument("report", type=Path, metavar="报告", help="本地报告文件路径")
+    citation_read.add_argument(
+        "number",
+        type=int,
+        nargs="*",
+        metavar="编号",
+        help="要阅读的引用编号，可用空格分隔多个编号（省略时列出引用）",
+    )
+    citation_read.add_argument(
+        "--list", action="store_true", dest="list_citations", help="列出报告中可查询的引用编号"
+    )
+    citation_read.add_argument(
+        "--run", type=Path, metavar="项目", help="显式关联已保存的研究项目 JSON 文件"
+    )
+
     citation_check = commands.add_parser(
         "citation-check",
         help="检查研究报告中的引用并生成待核对清单",
@@ -3718,6 +3742,70 @@ def _citations(args: argparse.Namespace) -> int:
     return 0
 
 
+def _render_citation_reading(citation) -> str:
+    lines = [f"[{citation.number}] {citation.title}"]
+    if citation.url:
+        lines.append(f"来源链接：{citation.url}")
+    else:
+        lines.append("来源链接：未提供")
+
+    if citation.status == "unresolved":
+        lines.append("来源状态：未能唯一匹配报告引用与已保存来源；未显示其他来源原文。")
+    elif citation.status == "missing":
+        lines.append("原文状态：未保存原文。")
+    elif citation.status == "summary_only":
+        lines.append("原文状态：未保存原文；仅有摘要（非原文）。")
+    elif citation.evidence and all(
+        evidence.origin.startswith("保存摘录") for evidence in citation.evidence
+    ):
+        lines.append("原文状态：仅保存摘录，未保存可定位的原文。")
+    else:
+        lines.append("原文状态：已保存证据。")
+
+    for passage in citation.passages:
+        location = (
+            f"第 {passage.line} 行"
+            if passage.line == passage.end_line
+            else f"第 {passage.line}–{passage.end_line} 行"
+        )
+        chapter = f"（{passage.chapter}，{location}）" if passage.chapter else f"（{location}）"
+        lines.append(f"报告段落{chapter}：\n{passage.text}")
+
+    for evidence in citation.evidence:
+        if not evidence.matched and evidence.origin in {
+            "保存原文",
+            "本地快照原文",
+            "保存的分页原文",
+        }:
+            lines.append("原文定位：未能定位到报告对应片段；以下仅显示该来源原文开头。")
+        lines.append(f"{evidence.origin}：")
+        if evidence.before:
+            lines.append(f"……{evidence.before}")
+        lines.append(evidence.text)
+        if evidence.after:
+            lines.append(f"{evidence.after}……")
+
+    return "\n".join(lines)
+
+
+def _citation_read(args: argparse.Namespace) -> int:
+    from .citation_reader import load_citation_reader
+
+    reader = load_citation_reader(args.report, run_path=args.run)
+    if args.list_citations or not args.number:
+        citations = reader.citations
+    else:
+        citations = tuple(reader.citation(number) for number in args.number)
+
+    if not citations:
+        print("报告正文中没有可查询的引用编号。")
+        return 0
+
+    sys.stdout.write("\n\n".join(_render_citation_reading(citation) for citation in citations))
+    sys.stdout.write("\n")
+    return 0
+
+
 def _citation_check(args: argparse.Namespace) -> int:
     from .citation_check import check_report, render_markdown
 
@@ -4314,6 +4402,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _report_site(args)
         if args.command == "citations":
             return _citations(args)
+        if args.command == "citation-read":
+            return _citation_read(args)
         if args.command == "citation-check":
             return _citation_check(args)
         if args.command == "citation-audit":
