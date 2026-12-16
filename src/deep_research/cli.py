@@ -1190,6 +1190,38 @@ def _parser() -> argparse.ArgumentParser:
         "--finding", type=int, metavar="编号", help="查看指定发现及关联引用"
     )
 
+    evidence_export = commands.add_parser(
+        "evidence-export",
+        aliases=["report-evidence-export"],
+        help="将已保存报告中的结论、引用和摘录导出为证据清单",
+        description=(
+            "离线读取单个已保存研究项目，按报告章节和证据状态筛选，"
+            "导出 Markdown 或 CSV；不会联网、调用模型或修改项目文件。"
+        ),
+    )
+    evidence_export.add_argument("project", type=Path, metavar="项目", help="已保存的研究项目 JSON 文件")
+    evidence_export.add_argument(
+        "--format",
+        choices=("markdown", "csv"),
+        default="markdown",
+        help="清单格式（默认：markdown）",
+    )
+    evidence_export.add_argument(
+        "--section",
+        choices=("全部", "结论", "发现"),
+        default="全部",
+        help="仅保留关联到指定报告章节的引用（默认：全部）",
+    )
+    evidence_export.add_argument(
+        "--status",
+        choices=("全部", "已保存", "缺失原文"),
+        default="全部",
+        help="按摘录是否已保存筛选（默认：全部）",
+    )
+    evidence_export.add_argument(
+        "--out", type=Path, help="输出文件路径（默认：<项目名>.evidence.md 或 .evidence.csv）"
+    )
+
     report_search = commands.add_parser(
         "report-search",
         help="离线搜索指定目录中的已保存报告",
@@ -3334,6 +3366,26 @@ def _report_evidence(args: argparse.Namespace) -> int:
     return 0
 
 
+def _evidence_export(args: argparse.Namespace) -> int:
+    from .evidence_table_export import build_evidence_table, render_evidence_table
+    from .report_evidence_reader import load_report_evidence
+
+    reader = load_report_evidence(args.project)
+    rows = build_evidence_table(reader, section=args.section, status=args.status)
+    rendered = render_evidence_table(rows, format=args.format)
+    suffix = "csv" if args.format == "csv" else "md"
+    output = args.out or args.project.with_name(f"{args.project.stem}.evidence.{suffix}")
+    same_path = output.resolve() == args.project.resolve()
+    same_file = output.exists() and args.project.exists() and output.samefile(args.project)
+    if same_path or same_file:
+        raise ValueError("证据清单输出路径不能覆盖研究项目文件")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(rendered, encoding="utf-8")
+    format_name = "CSV" if args.format == "csv" else "Markdown"
+    print(f"已导出{format_name}证据清单：{output}（{len(rows)} 条）")
+    return 0
+
+
 def _report_search(args: argparse.Namespace) -> int:
     from .saved_report_search import search_saved_reports
 
@@ -4126,6 +4178,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _report_export(args)
         if args.command == "report-evidence":
             return _report_evidence(args)
+        if args.command in {"evidence-export", "report-evidence-export"}:
+            return _evidence_export(args)
         if args.command == "report-search":
             return _report_search(args)
         if args.command in {"导出网页报告", "report-html-export"}:
