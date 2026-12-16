@@ -80,6 +80,7 @@ deep-research report-export runs/海上风电研究.json \
 | 在指定目录搜索已保存报告 | `deep-research report-search "关键词" --dir reports` |
 | 导入本地 PDF 并逐页检索 | `deep-research local-pdf import 论文.pdf --run runs/研究.json` |
 | 离线检查引用编号和来源条目 | `deep-research citation-audit runs/报告.md --out runs/引用检查.md` |
+| 检查报告是否覆盖已保存来源 | `deep-research source-coverage runs/报告.md --sources runs/研究.json --out runs/来源覆盖.md` |
 
 ## 安装与离线一键体验
 
@@ -1001,6 +1002,25 @@ deep-research citation-audit examples/citation_audit/report.md --out 引用编�
 ```sh
 uv run python scripts/smoke_citation_audit.py
 ```
+
+## 检查报告来源覆盖情况
+
+`source-coverage` 根据 Markdown 报告及研究项目 JSON，列出已匹配引用、未匹配引用和未引用来源，并显示已知来源 ID、引用所在章节、行列位置和上下文。报告没有引用或来源 JSON 为空时会明确提示。匹配时优先采用参考文献或引用链接中的 URL、锚点，也支持引用 ID 对应来源 `id`，以及来源明确提供的 `citation_number`、`report_number`、`source_number`；不会按 JSON 的 `sources` 数组顺序猜测编号。无法唯一解析的引用明确标为未匹配，不推断其来源 ID。
+
+默认将简体中文结果打印到终端；指定 `--out` 可保存为 Markdown，不会修改报告或来源 JSON。发现未匹配引用或未引用来源仍以状态码 `0` 退出，文件读取或输出错误则返回非 `0` 状态码。
+
+下面把仓库示例复制到临时目录，再生成独立的检查结果：
+
+```sh
+demo_dir="$(mktemp -d)"
+cp examples/citation_index/report.md "$demo_dir/report.md"
+cp examples/citation_index/run.json "$demo_dir/sources.json"
+deep-research source-coverage "$demo_dir/report.md" \
+  --sources "$demo_dir/sources.json" \
+  --out "$demo_dir/source-coverage.md"
+```
+
+`--sources` 指定保存来源 ID 的研究项目 JSON；`--out` 可省略以在终端查看结果。运行 `deep-research source-coverage --help` 查看选项。
 
 ## 按主题对照研究来源
 

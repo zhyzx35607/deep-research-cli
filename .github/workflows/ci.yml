@@ -38,3 +38,4 @@ jobs:
       - run: python scripts/smoke_citation_reader.py
       - run: python scripts/smoke_evidence_table_export.py
       - run: python scripts/smoke_saved_report_search.py
+      - run: python scripts/smoke_source_coverage.py
