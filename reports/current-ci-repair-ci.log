@@ -1,0 +1,233 @@
+CI 重跑证据
+提交: cc402316795c0406f2f59601126c09500dbbf7cf
+Python: Python 3.12.3
+工作流: .github/workflows/ci.yml（全部 run 命令；Python 3.12 venv）
+
+$ [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]
+[exit=0]
+
+$ test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+[exit=0]
+
+$ python -m pip install -e ".[dev]"
+Looking in indexes: https://mirrors.aliyun.com/pypi/simple/
+Obtaining file:///data/factory-workspaces/auto-20261228-deep-research-ruff-ci-repair
+  Installing build dependencies: started
+  Installing build dependencies: finished with status 'done'
+  Checking if build backend supports build_editable: started
+  Checking if build backend supports build_editable: finished with status 'done'
+  Getting requirements to build editable: started
+  Getting requirements to build editable: finished with status 'done'
+  Preparing editable metadata (pyproject.toml): started
+  Preparing editable metadata (pyproject.toml): finished with status 'done'
+Collecting pypdf>=5 (from deep-research-cli==0.1.0)
+  Downloading https://mirrors.aliyun.com/pypi/packages/71/66/ee656e10e45e7b452921a1dacf4a76878c89885fea815f96b1b55e07ec1a/pypdf-7.4.0-py3-none-any.whl (439 kB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 439.7/439.7 kB 703.2 kB/s eta 0:00:00
+Collecting reportlab>=4 (from deep-research-cli==0.1.0)
+  Using cached https://mirrors.aliyun.com/pypi/packages/a7/83/2aad21e8b33e2a3e04e20cf2b3d59bbd5951fce9e35a7818618f0b0a65ae/reportlab-5.1.3-py3-none-any.whl (2.0 MB)
+Collecting pytest>=8 (from deep-research-cli==0.1.0)
+  Using cached https://mirrors.aliyun.com/pypi/packages/51/39/1f5d8c8877a0fa327db959c19341d4be61660de1ab6b7391f9eb805bcd67/pytest-9.2.0-py3-none-any.whl (411 kB)
+Collecting ruff>=0.6 (from deep-research-cli==0.1.0)
+  Downloading https://mirrors.aliyun.com/pypi/packages/7f/91/9dba1e7cc912be9b9936688a48a49856bf3d5122a1f8120484c91eb8920a/ruff-0.17.7-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (10.7 MB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 10.7/10.7 MB 487.1 kB/s eta 0:00:00
+Collecting iniconfig>=2 (from pytest>=8->deep-research-cli==0.1.0)
+  Using cached https://mirrors.aliyun.com/pypi/packages/56/43/4ca9e49d27a1fcf6bece6f6aec0ea46bb9112489b93d4b688fb415457bdb/iniconfig-2.3.1-py3-none-any.whl (7.6 kB)
+Collecting packaging>=24 (from pytest>=8->deep-research-cli==0.1.0)
+  Using cached https://mirrors.aliyun.com/pypi/packages/ba/7b/5504f91c9c2733f693d7759e50ede5d27119d4da7e5836c46d3b5ff81d56/packaging-26.4-py3-none-any.whl (140 kB)
+Collecting pluggy<2,>=1.6 (from pytest>=8->deep-research-cli==0.1.0)
+  Using cached https://mirrors.aliyun.com/pypi/packages/40/9e/2b38731e0fc536806f16490e1a12d7f0dc2a1235aa8cc07bcc75416a7daa/pluggy-1.7.0-py3-none-any.whl (27 kB)
+Collecting pygments>=2.15 (from pytest>=8->deep-research-cli==0.1.0)
+  Using cached https://mirrors.aliyun.com/pypi/packages/71/46/17f022dd3e953bf20a04a028a21ec746d942f8d2af30fa0f124fa0e6a684/pygments-2.21.0-py3-none-any.whl (1.3 MB)
+Collecting pillow>=13.0.0 (from reportlab>=4->deep-research-cli==0.1.0)
+  Downloading https://mirrors.aliyun.com/pypi/packages/e6/99/fdf65cc539e266ab93546c261bdf98411fe165c6e4e13f9dbf597097192b/pillow-13.0.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl (7.1 MB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 7.1/7.1 MB 346.1 kB/s eta 0:00:00
+Collecting charset-normalizer (from reportlab>=4->deep-research-cli==0.1.0)
+  Using cached https://mirrors.aliyun.com/pypi/packages/67/92/6db11254f4009dd980e17473a0ee4a4b54945df4d8346af4bef8999ab85a/charset_normalizer-3.5.3-cp312-cp312-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl (257 kB)
+Checking if build backend supports build_editable: started
+Checking if build backend supports build_editable: finished with status 'done'
+Building wheels for collected packages: deep-research-cli
+  Building editable for deep-research-cli (pyproject.toml): started
+  Building editable for deep-research-cli (pyproject.toml): finished with status 'done'
+  Created wheel for deep-research-cli: filename=deep_research_cli-0.1.0-0.editable-py3-none-any.whl size=28553 sha256=0ea8f4f9ae3c42dbb1583e4aa43efd3dbfe5dd01fcfe10046e2e23562c3fdc1f
+  Stored in directory: /data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/pip-ephem-wheel-cache-ibxbs9ep/wheels/f9/94/f8/c50c4b2e027760659c921ffadcedd52440b762f6d3bdb268da
+Successfully built deep-research-cli
+Installing collected packages: ruff, pypdf, pygments, pluggy, pillow, packaging, iniconfig, charset-normalizer, reportlab, pytest, deep-research-cli
+Successfully installed charset-normalizer-3.5.3 deep-research-cli-0.1.0 iniconfig-2.3.1 packaging-26.4 pillow-13.0.0 pluggy-1.7.0 pygments-2.21.0 pypdf-7.4.0 pytest-9.2.0 reportlab-5.1.3 ruff-0.17.7
+[exit=0]
+
+$ ruff check .
+All checks passed!
+[exit=0]
+
+$ python -m pytest -q
+................................................................... [ 39%]
+........................................................................ [ 81%]
+...............................                                          [100%]
+170 passed, 5 subtests passed in 489.90s (0:08:09)
+[exit=0]
+
+$ python scripts/smoke_html_export.py
+离线 HTML 冒烟验证通过：目录、正文、引用与回跳、来源标题和原文链接均匹配。
+[exit=0]
+
+$ python scripts/smoke_report_html.py
+执行正式 CLI：/tmp/current-ci-repair-final-ci-venv/bin/deep-research '导出网页报告' '/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/report-html-smoke-tctw5ttg/脱敏研究报告.md' --title '社区图书馆夜间开放试点（脱敏冒烟示例）' --out '/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/report-html-smoke-tctw5ttg/分享/报告.html'
+已导出离线 HTML 研究报告：/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/report-html-smoke-tctw5ttg/分享/报告.html
+正式 CLI 退出码：0
+执行正式 CLI：/tmp/current-ci-repair-final-ci-venv/bin/deep-research report-html-export '/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/report-html-smoke-tctw5ttg/脱敏研究项目.json' --title '社区图书馆夜间开放试点（脱敏冒烟示例）' --out '/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/report-html-smoke-tctw5ttg/项目报告.html'
+已导出离线 HTML 研究报告：/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/report-html-smoke-tctw5ttg/项目报告.html
+正式 CLI 退出码：0
+离线 HTML 冒烟验证通过：已安装 CLI、目录、引用往返、中文来源、安全文本及输入字节均正确。
+[exit=0]
+
+$ python scripts/smoke_report_markdown_export.py
+执行正式 CLI：/tmp/current-ci-repair-final-ci-venv/bin/deep-research report-export /data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/report-markdown-export-y2y3fflt/renewables-run.json --format markdown --out /data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/report-markdown-export-y2y3fflt/renewables-report.md
+来源字段提示：Renewables 2024 缺少作者、发布日期
+来源字段提示：Renewable Capacity Statistics 2024 缺少作者、发布日期
+来源字段提示：COP28 Global Renewables and Energy Efficiency Pledge 缺少作者、发布日期
+已导出Markdown研究报告：/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/report-markdown-export-y2y3fflt/renewables-report.md
+Markdown 报告冒烟验证通过：正文、来源编号、参考文献锚点和来源链接均匹配。
+[exit=0]
+
+$ python scripts/smoke_report_compare.py
+PASS 前置放行记录 1/2：两份本地报告为 UTF-8 脱敏资料，SHA256=2d75260ab0c4a1ded8610725957a9a70179b053d19fa6f72bbbff1404c191c70/f622a4348d77bf4df7ea8b83e13689c285e1c4a17ad8c74fe6d7e56ac3f90e41，敏感信息规则命中 0 项，来源仅使用 example.org 占位链接。
+安装当前项目：/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/report-compare-smoke-7uvi8_t8/venv/bin/python -m pip install --editable /data/factory-workspaces/auto-20261228-deep-research-ruff-ci-repair
+Looking in indexes: https://mirrors.aliyun.com/pypi/simple/
+Obtaining file:///data/factory-workspaces/auto-20261228-deep-research-ruff-ci-repair
+  Installing build dependencies: started
+  Installing build dependencies: finished with status 'done'
+  Checking if build backend supports build_editable: started
+  Checking if build backend supports build_editable: finished with status 'done'
+  Getting requirements to build editable: started
+  Getting requirements to build editable: finished with status 'done'
+  Preparing editable metadata (pyproject.toml): started
+  Preparing editable metadata (pyproject.toml): finished with status 'done'
+Collecting pypdf>=5 (from deep-research-cli==0.1.0)
+  Downloading https://mirrors.aliyun.com/pypi/packages/71/66/ee656e10e45e7b452921a1dacf4a76878c89885fea815f96b1b55e07ec1a/pypdf-7.4.0-py3-none-any.whl (439 kB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 439.7/439.7 kB 397.7 kB/s eta 0:00:00
+Collecting reportlab>=4 (from deep-research-cli==0.1.0)
+  Downloading https://mirrors.aliyun.com/pypi/packages/a7/83/2aad21e8b33e2a3e04e20cf2b3d59bbd5951fce9e35a7818618f0b0a65ae/reportlab-5.1.3-py3-none-any.whl (2.0 MB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 2.0/2.0 MB 416.4 kB/s eta 0:00:00
+Collecting pillow>=13.0.0 (from reportlab>=4->deep-research-cli==0.1.0)
+  Downloading https://mirrors.aliyun.com/pypi/packages/e6/99/fdf65cc539e266ab93546c261bdf98411fe165c6e4e13f9dbf597097192b/pillow-13.0.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl (7.1 MB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 7.1/7.1 MB 424.6 kB/s eta 0:00:00
+Collecting charset-normalizer (from reportlab>=4->deep-research-cli==0.1.0)
+  Downloading https://mirrors.aliyun.com/pypi/packages/67/92/6db11254f4009dd980e17473a0ee4a4b54945df4d8346af4bef8999ab85a/charset_normalizer-3.5.3-cp312-cp312-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl (257 kB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 257.1/257.1 kB 501.0 kB/s eta 0:00:00
+Building wheels for collected packages: deep-research-cli
+  Building editable for deep-research-cli (pyproject.toml): started
+  Building editable for deep-research-cli (pyproject.toml): finished with status 'done'
+  Created wheel for deep-research-cli: filename=deep_research_cli-0.1.0-0.editable-py3-none-any.whl size=28553 sha256=71714ff48a88c5c9a3ec46f0636ffbb09763552a990c5e6d9a74f2ae84d3a085
+  Stored in directory: /data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/pip-ephem-wheel-cache-voolekdx/wheels/f9/94/f8/c50c4b2e027760659c921ffadcedd52440b762f6d3bdb268da
+Successfully built deep-research-cli
+Installing collected packages: pypdf, pillow, charset-normalizer, reportlab, deep-research-cli
+Successfully installed charset-normalizer-3.5.3 deep-research-cli-0.1.0 pillow-13.0.0 pypdf-7.4.0 reportlab-5.1.3
+PASS 前置放行记录 2/2：CLI 已清除模型配置并安装 socket 网络守卫，执行期间仅允许读取本地文件。
+执行正式 CLI：/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/report-compare-smoke-7uvi8_t8/venv/bin/deep-research report-compare '/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/report-compare-smoke-7uvi8_t8/旧版.md' '/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/report-compare-smoke-7uvi8_t8/新版.md' --output '/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/report-compare-smoke-7uvi8_t8/正向比较.md'
+已导出双报告比较 Markdown：/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/report-compare-smoke-7uvi8_t8/正向比较.md
+执行正式 CLI：/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/report-compare-smoke-7uvi8_t8/venv/bin/deep-research report-compare '/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/report-compare-smoke-7uvi8_t8/新版.md' '/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/report-compare-smoke-7uvi8_t8/旧版.md' --output '/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/report-compare-smoke-7uvi8_t8/反向比较.md'
+已导出双报告比较 Markdown：/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/report-compare-smoke-7uvi8_t8/反向比较.md
+执行正式 CLI：/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/report-compare-smoke-7uvi8_t8/venv/bin/deep-research report-compare '/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/report-compare-smoke-7uvi8_t8/旧版.md' '/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/report-compare-smoke-7uvi8_t8/旧版.md' --output '/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/report-compare-smoke-7uvi8_t8/完全相同报告.md'
+已导出双报告比较 Markdown：/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/report-compare-smoke-7uvi8_t8/完全相同报告.md
+PASS 正向比较导出的 Markdown 包含正文变化和来源新增、删除。
+PASS 反向比较导出的 Markdown 将对应变化方向反转。
+PASS 完全相同报告导出的 Markdown 显示未发现文本或来源变化。
+PASS 三次 CLI 调用均未修改两份本地报告。
+PASS 网络守卫初始化 3 次，命中 0 次；全程未访问外部模型。
+[exit=0]
+
+$ python scripts/smoke_report_evidence.py
+执行正式 CLI：python -m deep_research report-evidence --help
+用法： deep-research report-evidence [-h]
+                                     [--citation 编号 | --conclusion 编号 | --finding 编号]
+                                     项目
+
+只读取一个本地研究项目，列出报告中的结论、发现和引用，或按编号查看已保存的来源标题、链接、位置和原文。不会联网、调用模型或生成新内容。
+
+位置参数：
+  项目               已保存的研究项目 JSON 文件
+
+选项：
+  -h, --help       显示此帮助信息并退出
+  --citation 编号    查看指定引用及其已保存证据
+  --conclusion 编号  查看指定结论及关联引用
+  --finding 编号     查看指定发现及关联引用
+执行正式 CLI：python -m deep_research report-evidence 'examples/report_evidence_reader/报告甲.json' --conclusion 1
+结论 [1]
+内容：结论甲：遮阳棚下的午后体感温度较低。
+关联引用：[1]
+
+引用 [1]
+标题：报告甲的本地观察记录
+来源 ID：demo-report-a-source
+URL：https://example.org/report-evidence/a
+原文：
+报告甲独有的中文摘录：遮阳棚下的午后体感温度较低。
+执行正式 CLI：python -m deep_research report-evidence 'examples/report_evidence_reader/报告乙.json' --conclusion 1
+结论 [1]
+内容：结论乙：休息点设置了饮水提示。
+关联引用：[1]
+
+引用 [1]
+标题：报告乙的链接来源
+来源 ID：demo-report-b-source
+URL：https://example.org/report-evidence/b
+原文：
+未保存原文，仅可查看来源链接
+执行正式 CLI：python -m deep_research report-evidence 'examples/report_evidence_reader/报告乙.json' --citation 1
+引用 [1]
+标题：报告乙的链接来源
+来源 ID：demo-report-b-source
+URL：https://example.org/report-evidence/b
+原文：
+未保存原文，仅可查看来源链接
+执行正式 CLI：python -m deep_research report-evidence 'examples/report_evidence_reader/报告甲.json' --citation 1
+引用 [1]
+标题：报告甲的本地观察记录
+来源 ID：demo-report-a-source
+URL：https://example.org/report-evidence/a
+原文：
+报告甲独有的中文摘录：遮阳棚下的午后体感温度较低。
+验收通过：两份报告的 [1] 来源互不串用，中文摘录及缺失原文链接均正确。
+验收通过：网络守卫启动 5 次、网络访问 0 次、输入报告未修改、模型配置已清除。
+SHA256 examples/report_evidence_reader/报告甲.json: 973bbb41f2c0ad172102390d2cda57bef7b1e9a63c67baf88dd495a286158732
+SHA256 examples/report_evidence_reader/报告乙.json: f30d04f74593df0bdf592e2a7a5b4dcc7a58995b423c646fc824cf817df9b17c
+[exit=0]
+
+$ python scripts/smoke_evidence_table_export.py
+执行正式 CLI：python -m deep_research evidence-export '/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/evidence-table-export-93p8o0ev/脱敏研究项目.json' --format markdown --section '全部' --status '全部' --out '/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/evidence-table-export-93p8o0ev/全部证据.md'
+已导出Markdown证据清单：/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/evidence-table-export-93p8o0ev/全部证据.md（4 条）
+执行正式 CLI：python -m deep_research evidence-export '/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/evidence-table-export-93p8o0ev/脱敏研究项目.json' --format csv --section '全部' --status '全部' --out '/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/evidence-table-export-93p8o0ev/全部证据.csv'
+已导出CSV证据清单：/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/evidence-table-export-93p8o0ev/全部证据.csv（4 条）
+执行正式 CLI：python -m deep_research evidence-export '/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/evidence-table-export-93p8o0ev/脱敏研究项目.json' --format csv --section '结论' --status '全部' --out '/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/evidence-table-export-93p8o0ev/仅结论.csv'
+已导出CSV证据清单：/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/evidence-table-export-93p8o0ev/仅结论.csv（2 条）
+执行正式 CLI：python -m deep_research evidence-export '/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/evidence-table-export-93p8o0ev/脱敏研究项目.json' --format markdown --section '发现' --status '全部' --out '/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/evidence-table-export-93p8o0ev/仅发现.md'
+已导出Markdown证据清单：/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/evidence-table-export-93p8o0ev/仅发现.md（2 条）
+执行正式 CLI：python -m deep_research evidence-export '/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/evidence-table-export-93p8o0ev/脱敏研究项目.json' --format csv --section '全部' --status '已保存' --out '/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/evidence-table-export-93p8o0ev/已保存.csv'
+已导出CSV证据清单：/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/evidence-table-export-93p8o0ev/已保存.csv（2 条）
+执行正式 CLI：python -m deep_research evidence-export '/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/evidence-table-export-93p8o0ev/脱敏研究项目.json' --format markdown --section '全部' --status '缺失原文' --out '/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/evidence-table-export-93p8o0ev/缺失原文.md'
+已导出Markdown证据清单：/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/evidence-table-export-93p8o0ev/缺失原文.md（2 条）
+执行正式 CLI：python -m deep_research evidence-export '/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/evidence-table-export-93p8o0ev/脱敏研究项目.json' --format csv --section '发现' --status '缺失原文' --out '/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/evidence-table-export-93p8o0ev/空结果.csv'
+已导出CSV证据清单：/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/evidence-table-export-93p8o0ev/空结果.csv（0 条）
+验收通过：Markdown/CSV 可重新读取且内容一致，章节和状态筛选及空结果均正确。
+验收通过：临时中文输入哈希未变，模型/API 密钥已清除。
+验收通过：网络守卫启动 7 次，网络访问 0 次。
+[exit=0]
+
+$ python scripts/smoke_saved_report_search.py
+{"检查":"report-search 帮助","命令":"python -m deep_research report-search --help","退出码":0,"标准输出":"用法： deep-research report-search [-h] --dir 报告目录 关键词\n\n在 --dir 指定的本地报告目录中搜索关键词，不联网或调用模型。\n\n位置参数：\n  关键词         要搜索的关键词\n\n选项：\n  -h, --help  显示此帮助信息并退出\n  --dir 报告目录  要搜索的本地报告目录"}
+{"检查":"中文关键词跨报告搜索","命令":"python -m deep_research report-search '午后' --dir '/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/saved-report-search-smoke-81ix2cfh/保存的脱敏报告'","退出码":0,"标准输出":"路径：/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/saved-report-search-smoke-81ix2cfh/保存的脱敏报告/归档/遮阳棚.json\n位置：结论 [编号 1]\n上下文：结论丁：午后归档遮阳棚下仍记录到较低体感温度。\n查看证据：deep-research report-evidence '/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/saved-report-search-smoke-81ix2cfh/保存的脱敏报告/归档/遮阳棚.json' --conclusion 1\n\n路径：/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/saved-report-search-smoke-81ix2cfh/保存的脱敏报告/归档/遮阳棚.json\n位置：发现 [编号 1]\n上下文：脱敏摘录：午后归档遮阳棚下记录到较低体感温度。\n查看证据：deep-research report-evidence '/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/saved-report-search-smoke-81ix2cfh/保存的脱敏报告/归档/遮阳棚.json' --finding 1\n\n标题：归档报告的遮阳棚测温记录\n路径：/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/saved-report-search-smoke-81ix2cfh/保存的脱敏报告/归档/遮阳棚.json\n位置：引用 [编号 1]\n上下文：脱敏摘录：午后归档遮阳棚下记录到较低体感温度。\n查看证据：deep-research report-evidence '/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/saved-report-search-smoke-81ix2cfh/保存的脱敏报告/归档/遮阳棚.json' --citation 1\n\n路径：/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/saved-report-search-smoke-81ix2cfh/保存的脱敏报告/街树.json\n位置：结论 [编号 1]\n上下文：结论丙：午后街树树荫降低步道表面温度。\n查看证据：deep-research report-evidence '/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/saved-report-search-smoke-81ix2cfh/保存的脱敏报告/街树.json' --conclusion 1\n\n路径：/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/saved-report-search-smoke-81ix2cfh/保存的脱敏报告/街树.json\n位置：发现 [编号 1]\n上下文：脱敏摘录：午后街树树荫覆盖处的步道表面温度较低。\n查看证据：deep-research report-evidence '/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/saved-report-search-smoke-81ix2cfh/保存的脱敏报告/街树.json' --finding 1\n\n标题：报告丙的街树温度记录\n路径：/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/saved-report-search-smoke-81ix2cfh/保存的脱敏报告/街树.json\n位置：引用 [编号 1]\n上下文：脱敏摘录：午后街树树荫覆盖处的步道表面温度较低。\n查看证据：deep-research report-evidence '/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/saved-report-search-smoke-81ix2cfh/保存的脱敏报告/街树.json' --citation 1\n\n路径：/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/saved-report-search-smoke-81ix2cfh/保存的脱敏报告/遮阳棚.json\n位置：结论 [编号 1]\n上下文：结论甲：午后遮阳棚下的体感温度低于露天路段。\n查看证据：deep-research report-evidence '/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/saved-report-search-smoke-81ix2cfh/保存的脱敏报告/遮阳棚.json' --conclusion 1\n\n路径：/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/saved-report-search-smoke-81ix2cfh/保存的脱敏报告/遮阳棚.json\n位置：发现 [编号 1]\n上下文：脱敏摘录：午后遮阳棚下记录到较低体感温度。\n查看证据：deep-research report-evidence '/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/saved-report-search-smoke-81ix2cfh/保存的脱敏报告/遮阳棚.json' --finding 1\n\n标题：报告甲的遮阳棚测温记录\n路径：/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/saved-report-search-smoke-81ix2cfh/保存的脱敏报告/遮阳棚.json\n位置：引用 [编号 1]\n上下文：脱敏摘录：午后遮阳棚下记录到较低体感温度。\n查看证据：deep-research report-evidence '/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/saved-report-search-smoke-81ix2cfh/保存的脱敏报告/遮阳棚.json' --citation 1"}
+{"检查":"打开 遮阳棚.json 的搜索证据","命令":"python -m deep_research report-evidence '/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/saved-report-search-smoke-81ix2cfh/保存的脱敏报告/归档/遮阳棚.json' --conclusion 1","退出码":0,"标准输出":"结论 [1]\n内容：结论丁：午后归档遮阳棚下仍记录到较低体感温度。\n关联引用：[1]\n\n引用 [1]\n标题：归档报告的遮阳棚测温记录\n来源 ID：demo-archived-shade-source\nURL：https://example.org/report-search/archived-shade\n原文：\n脱敏摘录：午后归档遮阳棚下记录到较低体感温度。"}
+{"检查":"打开 遮阳棚.json 的搜索证据","命令":"python -m deep_research report-evidence '/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/saved-report-search-smoke-81ix2cfh/保存的脱敏报告/归档/遮阳棚.json' --finding 1","退出码":0,"标准输出":"发现 [1]\n内容：脱敏摘录：午后归档遮阳棚下记录到较低体感温度。\n关联引用：[1]\n\n引用 [1]\n标题：归档报告的遮阳棚测温记录\n来源 ID：demo-archived-shade-source\nURL：https://example.org/report-search/archived-shade\n原文：\n脱敏摘录：午后归档遮阳棚下记录到较低体感温度。"}
+{"检查":"打开 遮阳棚.json 的搜索证据","命令":"python -m deep_research report-evidence '/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/saved-report-search-smoke-81ix2cfh/保存的脱敏报告/归档/遮阳棚.json' --citation 1","退出码":0,"标准输出":"引用 [1]\n标题：归档报告的遮阳棚测温记录\n来源 ID：demo-archived-shade-source\nURL：https://example.org/report-search/archived-shade\n原文：\n脱敏摘录：午后归档遮阳棚下记录到较低体感温度。"}
+{"检查":"打开 街树.json 的搜索证据","命令":"python -m deep_research report-evidence '/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/saved-report-search-smoke-81ix2cfh/保存的脱敏报告/街树.json' --conclusion 1","退出码":0,"标准输出":"结论 [1]\n内容：结论丙：午后街树树荫降低步道表面温度。\n关联引用：[1]\n\n引用 [1]\n标题：报告丙的街树温度记录\n来源 ID：demo-tree-source\nURL：https://example.org/report-search/tree\n原文：\n脱敏摘录：午后街树树荫覆盖处的步道表面温度较低。"}
+{"检查":"打开 街树.json 的搜索证据","命令":"python -m deep_research report-evidence '/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/saved-report-search-smoke-81ix2cfh/保存的脱敏报告/街树.json' --finding 1","退出码":0,"标准输出":"发现 [1]\n内容：脱敏摘录：午后街树树荫覆盖处的步道表面温度较低。\n关联引用：[1]\n\n引用 [1]\n标题：报告丙的街树温度记录\n来源 ID：demo-tree-source\nURL：https://example.org/report-search/tree\n原文：\n脱敏摘录：午后街树树荫覆盖处的步道表面温度较低。"}
+{"检查":"打开 街树.json 的搜索证据","命令":"python -m deep_research report-evidence '/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/saved-report-search-smoke-81ix2cfh/保存的脱敏报告/街树.json' --citation 1","退出码":0,"标准输出":"引用 [1]\n标题：报告丙的街树温度记录\n来源 ID：demo-tree-source\nURL：https://example.org/report-search/tree\n原文：\n脱敏摘录：午后街树树荫覆盖处的步道表面温度较低。"}
+{"检查":"打开 遮阳棚.json 的搜索证据","命令":"python -m deep_research report-evidence '/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/saved-report-search-smoke-81ix2cfh/保存的脱敏报告/遮阳棚.json' --conclusion 1","退出码":0,"标准输出":"结论 [1]\n内容：结论甲：午后遮阳棚下的体感温度低于露天路段。\n关联引用：[1]\n\n引用 [1]\n标题：报告甲的遮阳棚测温记录\n来源 ID：demo-shade-source\nURL：https://example.org/report-search/shade\n原文：\n脱敏摘录：午后遮阳棚下记录到较低体感温度。"}
+{"检查":"打开 遮阳棚.json 的搜索证据","命令":"python -m deep_research report-evidence '/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/saved-report-search-smoke-81ix2cfh/保存的脱敏报告/遮阳棚.json' --finding 1","退出码":0,"标准输出":"发现 [1]\n内容：脱敏摘录：午后遮阳棚下记录到较低体感温度。\n关联引用：[1]\n\n引用 [1]\n标题：报告甲的遮阳棚测温记录\n来源 ID：demo-shade-source\nURL：https://example.org/report-search/shade\n原文：\n脱敏摘录：午后遮阳棚下记录到较低体感温度。"}
+{"检查":"打开 遮阳棚.json 的搜索证据","命令":"python -m deep_research report-evidence '/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/saved-report-search-smoke-81ix2cfh/保存的脱敏报告/遮阳棚.json' --citation 1","退出码":0,"标准输出":"引用 [1]\n标题：报告甲的遮阳棚测温记录\n来源 ID：demo-shade-source\nURL：https://example.org/report-search/shade\n原文：\n脱敏摘录：午后遮阳棚下记录到较低体感温度。"}
+{"检查":"无匹配查询","命令":"python -m deep_research report-search '完全不存在的检索词ZQX731' --dir '/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/saved-report-search-smoke-81ix2cfh/保存的脱敏报告'","退出码":0,"标准输出":"未找到匹配内容。"}
+{"验收":"通过","匹配报告":["归档/遮阳棚.json","街树.json","遮阳棚.json"],"无匹配":true,"实际执行的report-evidence命令":9,"网络调用":0,"输入SHA256":{"归档/遮阳棚.json":"43b52d52768eb881d32a53f08163ac0f3b5fabaede324846bff781f77313ba5b","街树.json":"eaf01d36c51112f96d5062a929544fbe2504eefc54919b8e92067b6b17ad0477","遮阳棚.json":"0bc3c574f004f16c77273cbf81048bd8e80b05f970fde3dad28e84c859ecf924","饮水点.json":"d354590d4a6d7d63f3fa5d6fc7c9fa3fa31990f39c12918042b594252e0d9f7d"},"输入未修改":true}
+[exit=0]
+
+OVERALL_EXIT=0

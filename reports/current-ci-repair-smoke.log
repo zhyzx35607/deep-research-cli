@@ -1,0 +1,15 @@
+已在临时虚拟环境中安装项目及开发依赖。
+已复制并校验脱敏本地报告；后续命令仅读取此临时副本。
+$ /data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/current-ci-repair-smoke-69xv8udm/venv/bin/deep-research evidence-export '/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/current-ci-repair-smoke-69xv8udm/fixtures/报告甲.json' --format markdown --section '结论' --out '/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/current-ci-repair-smoke-69xv8udm/exports/报告甲证据清单.md'
+[exit=0]
+证据清单文件回读断言通过：markdown 表头/字段、恰好 1 条记录及结论/来源标题/链接/摘录均匹配。
+$ /data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/current-ci-repair-smoke-69xv8udm/venv/bin/deep-research evidence-export '/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/current-ci-repair-smoke-69xv8udm/fixtures/报告甲.json' --format csv --section '结论' --out '/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/current-ci-repair-smoke-69xv8udm/exports/报告甲证据清单.csv'
+[exit=0]
+证据清单文件回读断言通过：csv 表头/字段、恰好 1 条记录及结论/来源标题/链接/摘录均匹配。
+$ /data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/current-ci-repair-smoke-69xv8udm/venv/bin/deep-research report-evidence '/data/factory-tmp/auto-20261228-deep-research-ruff-ci-repair/current-ci-repair-smoke-69xv8udm/fixtures/报告甲.json' --conclusion 1
+[exit=0]
+report-evidence 输出断言通过：结论、来源链接和摘录均匹配。
+验收通过：脱敏本地报告未触发付费模型或外网研究服务调用。
+验收通过：仓库中的本地报告及临时输入副本均未被修改。
+
+[smoke script exit=0]
