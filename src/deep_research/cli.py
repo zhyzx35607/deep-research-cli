@@ -2321,6 +2321,8 @@ def _resume(args: argparse.Namespace) -> int:
 
     project = load_session(args.project)
     session = project["resume_session"]
+    initial_notes = session.get("notes", [])
+    initial_note_count = len(initial_notes) if isinstance(initial_notes, list) else 0
     session.setdefault("pending_sources", {})
     for index, source in enumerate(project.get("sources", []), 1):
         if not str(source.get("id") or "").strip():
@@ -2374,7 +2376,13 @@ def _resume(args: argparse.Namespace) -> int:
                 print("未配置 OPENAI_API_KEY，将保存来源摘录作为阶段性笔记。")
                 note = _resume_note(question["text"], sources)
 
+            if completed_this_run == 0:
+                for saved_note in project["resume_session"].get("notes", []):
+                    if isinstance(saved_note, dict):
+                        saved_note.pop("is_addition", None)
             project = record_result(project, question_id, note, sources)
+            if initial_note_count == 0:
+                project["resume_session"]["notes"][-1].pop("is_addition", None)
             project["resume_session"].setdefault("pending_sources", {}).pop(question_id, None)
             save_session(args.project, project)
             completed_this_run += 1
@@ -2382,13 +2390,129 @@ def _resume(args: argparse.Namespace) -> int:
     except KeyboardInterrupt:
         print("研究已暂停，当前进度已保存。", file=sys.stderr)
         project = load_session(args.project)
+        _append_resume_report(args.project, project, initial_note_count)
         _resume_summary(project, args.project)
         return 130
 
     project = load_session(args.project)
+    _append_resume_report(args.project, project, initial_note_count)
     print("本次研究已结束。")
     _resume_summary(project, args.project)
     return 0
+
+
+def _prefix_markdown_report_anchors(report: str, prefix: str) -> str:
+    return re.sub(
+        r'(<a id="|href="#|\]\(#)([^\")]+)',
+        lambda match: f"{match.group(1)}{prefix}-{match.group(2)}",
+        report,
+    )
+
+
+def _resume_report_paths(project_path: Path, project: dict[str, Any]) -> list[Path]:
+    project_directory = project_path.parent.resolve()
+    candidate_paths = [
+        project_path.with_name(f"{project_path.stem}.report.md"),
+        project_path.with_name(f"{project_path.stem}.report.html"),
+    ]
+    timeline = project.get("research_timeline", [])
+    if isinstance(timeline, list):
+        for event in timeline:
+            if (
+                not isinstance(event, dict)
+                or event.get("event_type") != "报告生成"
+                or "研究报告" not in str(event.get("summary") or "")
+            ):
+                continue
+            artifact = event.get("artifact")
+            if not isinstance(artifact, str) or not artifact:
+                continue
+            artifact_path = Path(artifact)
+            if not artifact_path.is_absolute():
+                candidate_paths.append(project_directory / artifact_path)
+
+    existing_paths = []
+    seen_paths = set()
+    for path in candidate_paths:
+        try:
+            resolved_path = path.resolve()
+        except (OSError, RuntimeError, ValueError):
+            continue
+        if (
+            not resolved_path.is_relative_to(project_directory)
+            or resolved_path.suffix.lower() not in {".md", ".html"}
+            or not resolved_path.is_file()
+            or resolved_path in seen_paths
+        ):
+            continue
+        existing_paths.append(resolved_path)
+        seen_paths.add(resolved_path)
+    return existing_paths
+
+
+def _append_resume_report(
+    project_path: Path, project: dict[str, Any], initial_note_count: int
+) -> None:
+    session = project.get("resume_session", {})
+    notes = session.get("notes", []) if isinstance(session, dict) else []
+    new_notes = notes[initial_note_count:] if isinstance(notes, list) else []
+    if not new_notes:
+        return
+
+    existing_paths = _resume_report_paths(project_path, project)
+    if not existing_paths:
+        return
+
+    from .report_export import compose_report, render_html, render_markdown
+
+    update_project = dict(project)
+    update_session = dict(session)
+    update_session["notes"] = new_notes
+    update_project["resume_session"] = update_session
+    report = compose_report(update_project)
+    rendered_markdown = render_markdown(report)
+    rendered_html = render_html(report)
+
+    for output in existing_paths:
+        current = output.read_text(encoding="utf-8")
+        update_number = len(re.findall(r"<!-- resume-update:\s*\d+ -->", current)) + 1
+        prefix = f"resume-update-{update_number}"
+        marker = f"<!-- resume-update: {update_number} -->"
+
+        if output.suffix.lower() == ".md":
+            update = _prefix_markdown_report_anchors(rendered_markdown, prefix)
+            updated = f"{current.rstrip()}\n\n---\n\n{marker}\n\n## 续跑新增内容（更新 {update_number}）\n\n{update}"
+        else:
+            current_main_end = current.rfind("</main>")
+            generated_main = re.search(r"<main>(.*?)</main>", rendered_html, re.DOTALL)
+            if current_main_end < 0 or generated_main is None:
+                print(f"无法安全追加续跑内容，保留现有报告：{output}", file=sys.stderr)
+                continue
+            fragment = generated_main.group(1)
+            fragment = re.sub(
+                r'\bid="([^"]+)"',
+                lambda match, prefix=prefix: f'id="{prefix}-{match.group(1)}"',
+                fragment,
+            )
+            fragment = re.sub(
+                r'\bhref="#([^"]+)"',
+                lambda match, prefix=prefix: f'href="#{prefix}-{match.group(1)}"',
+                fragment,
+            )
+            addition = (
+                f'\n<!-- resume-update: {update_number} -->\n'
+                f'<section id="{prefix}-update"><h2>续跑新增内容（更新 {update_number}）</h2>'
+                f"{fragment}</section>\n"
+            )
+            updated = current[:current_main_end] + addition + current[current_main_end:]
+
+        output.write_text(updated, encoding="utf-8")
+        _record_report_generation(
+            project_path,
+            output,
+            "HTML" if output.suffix.lower() == ".html" else "Markdown",
+        )
+        print(f"已将本次续跑内容追加到研究报告：{output}")
 
 
 def _snapshot(args: argparse.Namespace) -> int:

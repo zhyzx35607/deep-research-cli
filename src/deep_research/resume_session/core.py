@@ -335,6 +335,7 @@ def record_result(
         "text": note.strip(),
         "saved_at": _now(),
         "source_ids": note_source_ids,
+        "is_addition": True,
     }
     session["question_tree"] = edit_question(tree, question_id, status="answered")
     session.setdefault("notes", []).append(note_entry)

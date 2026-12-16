@@ -211,21 +211,24 @@ def _resume_findings(
         for question in questions
         if isinstance(question, dict) and question.get("id")
     }
-    latest_notes: dict[str, dict[str, Any]] = {}
+    saved_notes: list[dict[str, Any]] = []
     for note in notes:
         if not isinstance(note, dict):
             continue
         question_id = note.get("question_id")
         if isinstance(question_id, str) and isinstance(note.get("text"), str) and note["text"].strip():
-            latest_notes[question_id] = note
+            saved_notes.append(note)
 
     findings: list[Finding] = []
     caveats: list[Caveat] = []
-    for question_id, note in latest_notes.items():
+    for note in saved_notes:
+        question_id = note["question_id"]
         question = by_question.get(question_id, {})
         question_text = question.get("text") if isinstance(question, dict) else ""
         answer = str(note.get("text", "")).strip()
         statement = f"{question_text.strip()}：{answer}" if isinstance(question_text, str) and question_text.strip() else answer
+        if note.get("is_addition") is True:
+            statement = f"本次新增：{statement}"
         note_source_ids = note.get("source_ids", [])
         if not isinstance(note_source_ids, list):
             note_source_ids = []
