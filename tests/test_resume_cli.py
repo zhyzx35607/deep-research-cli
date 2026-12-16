@@ -146,9 +146,20 @@ def test_resume_cli_interrupt_reuses_sources_and_rerun_updates_report(tmp_path):
         assert [question["status"] for question in questions] == ["answered", "in_progress"]
         assert saved["resume_session"]["pending_sources"]["q2"] == ["source-1", "source-2"]
 
+        custom_report = tmp_path / "自定义研究报告.md"
+        _run_cli(environment, "report-export", project, "--out", custom_report)
+        initial_report = custom_report.read_text(encoding="utf-8")
+        assert "本地综合结论第 1 次。[1]" in initial_report
+        assert "本地综合结论第 3 次。[1]" not in initial_report
+
         resumed = _run_cli(environment, "resume", project)
         assert "复用已保存的 2 个来源" in resumed.stdout
+        assert "已将本次续跑内容追加到研究报告" in resumed.stdout
         assert source_hits == {"/first": 2, "/second": 2}
+        resumed_custom_report = custom_report.read_text(encoding="utf-8")
+        assert "本地综合结论第 1 次。[1]" in resumed_custom_report
+        assert "本地综合结论第 3 次。[1]" in resumed_custom_report
+        assert "## 续跑新增内容（更新 1）" in resumed_custom_report
 
         _run_cli(
             environment,
@@ -172,7 +183,8 @@ def test_resume_cli_interrupt_reuses_sources_and_rerun_updates_report(tmp_path):
         _run_cli(environment, "report-export", project, "--out", report)
         markdown = report.read_text(encoding="utf-8")
         assert "本地综合结论第 4 次。[1]" in markdown
-        assert "本地综合结论第 1 次。[1]" not in markdown
+        assert "本地综合结论第 1 次。[1]" in markdown
+        assert "本次新增：" in markdown
     finally:
         release_synthesis.set()
         if interrupted is not None and interrupted.poll() is None:
