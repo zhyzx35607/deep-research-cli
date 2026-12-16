@@ -8,6 +8,7 @@
 - 为研究来源保存带原链接和保存时间的本地网页快照，网页内容变化或暂时无法访问时仍可离线阅读和导出 Markdown。
 - 将本地 PDF 逐页加入研究项目并全文检索，引用保留文件名、物理页码和原文片段。扫描件会提示本轮不提供 OCR。
 - 生成带来源链接和引用的 Markdown/HTML 研究简报。
+- 按报告原引用编号逐条阅读，把报告段落、来源标题与地址、已保存原文上下文放在一起，并明确标注摘要或缺失原文。
 - 离线比较两份 Markdown 研究报告，查看章节正文和引用来源文字的新增、删除或修改；引用编号重排不作为变化报告。
 - 将 Markdown 报告直接导出为带章节目录和引用跳转的单文件 HTML，无需研究项目文件。
 - 将研究项目和报告正文导出为适合打印、分享的中文 PDF，保留章节目录、页码和可点击来源链接。
@@ -61,7 +62,7 @@ deep-research report-export runs/海上风电研究.json \
 
 可以重复传入 `--source URL`，让 `research` 抓取指定网页。省略 `--bundle` 时，来源数据会保存到 `<简报路径>.sources.json`。模型综合可按需启用，配置方法见[从研究简报到离线网页](#从研究简报到离线网页)。
 
-如果手头已有报告，可以用仓库自带的示例离线[导出证据清单](#将报告证据导出为表格)或[比较两份研究报告](#比较两份研究报告)。
+如果手头已有报告，可以用仓库自带的示例离线[逐条阅读引用](#从报告引用逐条阅读已保存原文)、[导出证据清单](#将报告证据导出为表格)或[比较两份研究报告](#比较两份研究报告)。
 
 ## 常用命令速查
 
@@ -71,6 +72,7 @@ deep-research report-export runs/海上风电研究.json \
 | --- | --- |
 | 研究主题并保存来源 | `deep-research research "主题" --out runs/研究.md --bundle runs/研究.json` |
 | 从项目生成 Markdown 报告 | `deep-research report-export runs/研究.json --out runs/报告.md` |
+| 列出报告引用并阅读已保存原文 | `deep-research citation-read runs/报告.md --run runs/研究.json --list` |
 | 将 Markdown 转成单文件离线 HTML | `deep-research report-html-export runs/报告.md --out runs/报告.html` |
 | 打包项目、报告和来源为可搜索网页 | `deep-research report-site runs/研究.json --out runs/研究.site.html` |
 | 比较两份 Markdown 报告 | `deep-research report-compare 旧版.md 新版.md --out 变化.md` |
@@ -837,6 +839,38 @@ python scripts/smoke_report_evidence.py
 
 验收日期、命令输出和脱敏检查记录见[报告证据阅读验收记录](examples/report_evidence_reader/acceptance.md)。
 
+## 从报告引用逐条阅读已保存原文
+
+`citation-read REPORT [NUMBER]` 是从报告正文进入引用的阅读入口，不是重新研究或生成摘要的命令。先列出引用，再把报告中已有的编号作为 `NUMBER` 逐条查看；省略编号与使用 `--list` 都会输出引用清单。对 Markdown 报告，可用 `--run` 显式关联该报告对应的已保存研究项目，读取其中的来源材料。
+
+安装后，在仓库根目录使用以下脱敏示例，全程无需联网、模型或 API 密钥：
+
+```sh
+# 列出报告中的引用，不重新编号
+deep-research citation-read examples/citation_index/report.md \
+  --run examples/citation_index/run.json --list
+
+# 逐条查看原报告中的 [2]、[1]
+deep-research citation-read examples/citation_index/report.md 2 \
+  --run examples/citation_index/run.json
+deep-research citation-read examples/citation_index/report.md 1 \
+  --run examples/citation_index/run.json
+
+deep-research citation-read --help
+```
+
+清单中的编号沿用输入报告，不因显示顺序、筛选或查看操作发生变化。示例报告先引用 `[2]`，再引用 `[1]`；阅读 `[2]` 时仍查看夜间开放试点通知，不会将它改成第一个来源的 `[1]`。编号仅在当前报告及其关联项目中解析，不会到其他项目中寻找同号来源。
+
+单条阅读把引用所在的报告章节、段落与来源标题、原始地址放在一起；有可核对的已保存原文时，还展示原文定位及相邻上下文，便于区分报告的表述和来源实际写下的内容。来源摘要与已保存原文分别标注，摘要不能代替原文。没有保存原文、无法匹配来源或无法可靠定位对应片段时，输出会明确说明限制，不会把报告段落、推测的文字或其他来源的内容冒充原文。示例中的 `[9]` 没有对应来源，可用来检查缺失提示。
+
+默认行为是只读、离线：仅查看本地已有报告和来源，不抓取网页、不调用模型、不打开浏览器、不重跑研究，也不修改原报告或项目文件。显示原始地址不代表已访问该网页；保存的内容可能是局部摘录，不能据此认定已读到完整网页或验证报告结论。`report-evidence` 仍用于按项目结论或发现查看关联证据，`citations` 仍用于导出阅读清单和文献记录。
+
+在已安装依赖的环境中，可运行正式 CLI 烟测验证清单、逐条阅读及只读离线边界：
+
+```sh
+python scripts/smoke_citation_reader.py
+```
+
 ## 将报告证据导出为表格
 
 `evidence-export` 从单个已保存的研究项目生成证据清单，包含报告章节、关联的结论和发现、来源标题与链接、摘录及摘录状态。命令离线运行，不调用模型或修改项目文件。`--format` 可选 `markdown` 或 `csv`，默认是 Markdown；`--section` 可选 `全部`、`结论` 或 `发现`，`--status` 可选 `全部`、`已保存` 或 `缺失原文`。章节和状态条件可组合使用；省略筛选参数时均为 `全部`。
@@ -1011,6 +1045,7 @@ deep-research report-export --help
 deep-research report-compare --help
 deep-research evidence-export --help
 deep-research report-evidence --help
+deep-research citation-read --help
 ```
 
 要从头生成简报，可按[开始研究](#开始研究)中的步骤操作。要查看报告版本差异，可直接使用仓库自带的两份 Markdown 文件，见[比较两份研究报告](#比较两份研究报告)。
@@ -1134,6 +1169,7 @@ python scripts/smoke_report_html.py
 python scripts/smoke_report_markdown_export.py
 python scripts/smoke_report_compare.py
 python scripts/smoke_report_evidence.py
+python scripts/smoke_citation_reader.py
 python scripts/smoke_evidence_table_export.py
 python scripts/smoke_saved_report_search.py
 ```
