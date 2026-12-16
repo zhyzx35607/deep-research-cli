@@ -832,6 +832,25 @@ python scripts/smoke_report_evidence.py
 
 验收日期、命令输出和脱敏检查记录见[报告证据阅读验收记录](examples/report_evidence_reader/acceptance.md)。
 
+## 将报告证据导出为表格
+
+`evidence-export` 从单个已保存的研究项目生成证据清单，包含报告章节、关联的结论和发现、来源标题与链接、摘录及摘录状态。命令离线运行，不调用模型或修改项目文件。`--format` 可选 `markdown` 或 `csv`，默认是 Markdown；`--section` 可选 `全部`、`结论` 或 `发现`，`--status` 可选 `全部`、`已保存` 或 `缺失原文`。章节和状态条件可组合使用；省略筛选参数时均为 `全部`。
+
+省略 `--out` 时，Markdown 清单写入项目旁的 `<项目名>.evidence.md`，CSV 清单写入 `<项目名>.evidence.csv`。以下命令将脱敏样例复制到临时目录，先使用默认 Markdown 输出路径，再演示 CSV 格式、章节和状态筛选以及自定义 `--out`：
+
+```sh
+DEMO_DIR="$(mktemp -d)"
+cp examples/report_evidence_reader/报告甲.json "$DEMO_DIR/报告甲.json"
+
+# 默认 Markdown，写入 $DEMO_DIR/报告甲.evidence.md
+python -m deep_research evidence-export "$DEMO_DIR/报告甲.json"
+
+# 导出 CSV，仅保留关联结论且已保存原文的证据
+python -m deep_research evidence-export "$DEMO_DIR/报告甲.json" \
+  --format csv --section 结论 --status 已保存 \
+  --out "$DEMO_DIR/结论-已保存.csv"
+```
+
 ## 从已有报告离线生成引用阅读清单
 
 `deep-research citations` 按来源在 Markdown 报告正文中首次出现的顺序列出条目，同一来源只列一次。默认的 Markdown 阅读清单（`--format markdown`）保留来源标题、链接，以及每处引用所在的章节、行列和正文片段。找不到来源或标题时，清单会标为“待核对”。
