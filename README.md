@@ -780,7 +780,7 @@ deep-research report-pdf-export examples/renewables-run.json \
 
 ## 导出可离线搜索的报告网页
 
-`report-site` 会把研究项目中的来源信息与报告正文合并成一个自包含 HTML 文件。默认从研究项目生成报告；也可用 `--report` 指定已有的 Markdown 报告，并用可重复的 `--section` 只保留所需章节。生成文件可直接用浏览器打开，离线支持中文全文搜索、命中高亮、章节目录、正文来源编号跳转和来源条目回跳。保存的本地摘录会与指向联网原文的外部链接分开标注；外链保留原地址，断网时仍可阅读已打包的报告和摘录。网页不加载外部字体、脚本或样式。
+`report-site` 会把研究项目中的来源信息与报告正文合并成一个自包含 HTML 文件。默认从研究项目生成报告；也可用 `--report` 指定已有的 Markdown 报告，并用可重复的 `--section` 只保留所需章节。生成文件可直接用浏览器打开，离线支持中文全文搜索、命中高亮、章节目录、正文来源编号跳转和来源条目回跳。报告引用编号找不到对应来源时，会在原位置提示“缺失来源”；保存的本地摘录会与指向联网原文的外部链接分开标注，外链保留原地址，断网时仍可阅读已打包的报告和摘录。网页不加载外部字体、脚本或样式。
 
 从已有研究项目一条命令生成网页：
 
@@ -1164,6 +1164,7 @@ python3.12 -m venv .venv
 python -m pip install -e ".[dev]"
 ruff check .
 python -m pytest -q
+python scripts/smoke_html_report_export.py
 python scripts/smoke_html_export.py
 python scripts/smoke_report_html.py
 python scripts/smoke_report_markdown_export.py
