@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import csv
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -151,6 +152,7 @@ def _run_cli(
         environment=environment,
         timeout=60,
     )
+    print(f"$ {shlex.join([str(cli), *arguments])}\n[exit={result.returncode}]")
     if result.returncode:
         detail = result.stderr.strip() or result.stdout.strip() or "没有错误输出"
         raise RuntimeError(f"deep-research {' '.join(arguments[:2])} 失败：{detail}")
@@ -247,9 +249,8 @@ def main() -> int:
                 raise AssertionError(f"CLI 未生成 {export_format} 证据清单")
             row_count = _verify_export(output, export_format)
             print(
-                "真实 CLI 调用通过：deep-research evidence-export "
-                f"--format {export_format} --section 结论；"
-                f"已回读并校验 {row_count} 条证据。"
+                f"证据清单文件回读断言通过：{export_format} 表头/字段、恰好 "
+                f"{row_count} 条记录及结论/来源标题/链接/摘录均匹配。"
             )
 
         reader_output = _run_cli(
@@ -260,8 +261,7 @@ def main() -> int:
         )
         _verify_reader_output(reader_output)
         print(
-            "真实 CLI 调用通过：deep-research report-evidence --conclusion 1；"
-            "已回读并校验结论、来源链接和摘录。"
+            "report-evidence 输出断言通过：结论、来源链接和摘录均匹配。"
         )
 
         if FIXTURE.read_bytes() != fixture_bytes or report.read_bytes() != copied_bytes:
