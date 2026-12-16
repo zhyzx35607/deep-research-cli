@@ -1,0 +1,7 @@
+已在临时虚拟环境中安装项目及开发依赖。
+已复制并校验脱敏本地报告；后续命令仅读取此临时副本。
+真实 CLI 调用通过：deep-research evidence-export --format markdown --section 结论；已回读并校验 1 条证据。
+真实 CLI 调用通过：deep-research evidence-export --format csv --section 结论；已回读并校验 1 条证据。
+真实 CLI 调用通过：deep-research report-evidence --conclusion 1；已回读并校验结论、来源链接和摘录。
+验收通过：脱敏本地报告未触发付费模型或外网研究服务调用。
+验收通过：仓库中的本地报告及临时输入副本均未被修改。

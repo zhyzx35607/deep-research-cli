@@ -1138,6 +1138,14 @@ python scripts/smoke_evidence_table_export.py
 python scripts/smoke_saved_report_search.py
 ```
 
+以下已有本地烟测也继续保留，作为 CI 工作流之外的辅助验收：
+
+```sh
+python scripts/smoke_feed_inbox.py
+python scripts/smoke_topic_updates.py
+python scripts/smoke-source-matrix.py
+```
+
 要通过全新临时虚拟环境安装后再验证本地证据导出和回读，可运行：
 
 ```sh

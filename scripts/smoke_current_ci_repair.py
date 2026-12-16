@@ -183,7 +183,7 @@ def _read_markdown(path: Path) -> list[dict[str, str]]:
     return rows
 
 
-def _verify_export(path: Path, export_format: str) -> None:
+def _verify_export(path: Path, export_format: str) -> int:
     rows = _read_csv(path) if export_format == "csv" else _read_markdown(path)
     if len(rows) != 1:
         raise AssertionError(f"{export_format} 清单应包含一条关联结论的证据")
@@ -191,6 +191,7 @@ def _verify_export(path: Path, export_format: str) -> None:
     for column, expected in EXPECTED.items():
         if row[column] != expected:
             raise AssertionError(f"{export_format} 清单的“{column}”字段与本地报告不符")
+    return len(rows)
 
 
 def _verify_reader_output(output: str) -> None:
@@ -220,6 +221,7 @@ def main() -> int:
         copied_bytes = report.read_bytes()
         if copied_bytes != fixture_bytes:
             raise AssertionError("临时报告副本与仓库中的本地报告不一致")
+        print("已复制并校验脱敏本地报告；后续命令仅读取此临时副本。")
 
         exports = workspace / "exports"
         exports.mkdir()
@@ -243,7 +245,12 @@ def main() -> int:
             )
             if not output.is_file():
                 raise AssertionError(f"CLI 未生成 {export_format} 证据清单")
-            _verify_export(output, export_format)
+            row_count = _verify_export(output, export_format)
+            print(
+                "真实 CLI 调用通过：deep-research evidence-export "
+                f"--format {export_format} --section 结论；"
+                f"已回读并校验 {row_count} 条证据。"
+            )
 
         reader_output = _run_cli(
             cli,
@@ -252,11 +259,15 @@ def main() -> int:
             environment=environment,
         )
         _verify_reader_output(reader_output)
+        print(
+            "真实 CLI 调用通过：deep-research report-evidence --conclusion 1；"
+            "已回读并校验结论、来源链接和摘录。"
+        )
 
         if FIXTURE.read_bytes() != fixture_bytes or report.read_bytes() != copied_bytes:
             raise AssertionError("CLI 调用后本地输入报告内容发生变化")
 
-    print("验收通过：Markdown、CSV 清单及 report-evidence 均保留了报告甲的结论和来源证据。")
+    print("验收通过：脱敏本地报告未触发付费模型或外网研究服务调用。")
     print("验收通过：仓库中的本地报告及临时输入副本均未被修改。")
     return 0
 
