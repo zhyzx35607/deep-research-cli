@@ -1,6 +1,6 @@
 # deep-research-cli：命令行深度研究工具
 
-面向研究人员、分析师和学生的命令行工具，可抓取公开来源、生成带引用的研究简报，以及搜索和复核已保存的研究材料。需要把报告发给同事或读者时，可以直接将 Markdown 转成一个离线网页，对方只需浏览器即可阅读。
+面向研究人员、分析师和学生的命令行工具，可抓取公开来源、生成带引用的研究简报，以及搜索和复核已保存的研究材料。需要把报告发给同事或读者时，可以直接将 Markdown 转成一个离线网页，对方只需浏览器即可阅读。研究项目、报告和导出结果均保存在本地；联网检索、模型综合和网页检查按需启用。
 
 ## 功能亮点
 
@@ -30,11 +30,12 @@
 - 根据已收集来源生成分层报告大纲，逐项保留支持出处；可编辑要点并导出带来源链接的 Markdown。
 - 所有资料和简报保存在本地；主题更新由用户手动触发，不会建立后台定时任务。
 
-## 首次使用
+## 安装
 
-需要 Python 3.10 或更高版本。在仓库根目录创建虚拟环境并安装 CLI：
+需要 Python 3.10 或更高版本。以下命令请在仓库根目录运行；虚拟环境会把依赖与系统 Python 隔离：
 
 ```sh
+python3 --version
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install -e .
@@ -60,20 +61,36 @@ deep-research report-export runs/海上风电研究.json \
 
 若已有两份 Markdown 报告，可直接用 `report-compare` 离线查看差异，不需要模型或 API 密钥；完整示例见[比较两份研究报告](#比较两份研究报告)。
 
-## 安装与一键运行
+## 常用命令速查
 
-**作者**需要 Python 3.10 或更高版本。首次安装可能需要联网下载依赖；安装后，导出已有的 Markdown 报告无需联网、模型或 API 密钥，也不会修改原报告。在仓库根目录运行以下命令，在临时目录中安装，导出并打开[社区图书馆脱敏示例](examples/html_export/report.md)：
+下面的命令覆盖从检索到交付的常见流程；每个命令都可追加 `--help` 查看完整参数。`report-html-export` 是 `导出网页报告` 的英文别名，文档优先使用英文命令以便复制到不同 shell。
+
+| 用途 | 命令 |
+| --- | --- |
+| 研究主题并保存来源 | `deep-research research "主题" --out runs/研究.md --bundle runs/研究.json` |
+| 从项目生成 Markdown 报告 | `deep-research report-export runs/研究.json --out runs/报告.md` |
+| 将 Markdown 转成单文件离线 HTML | `deep-research report-html-export runs/报告.md --out runs/报告.html` |
+| 打包项目、报告和来源为可搜索网页 | `deep-research report-site runs/研究.json --out runs/研究.site.html` |
+| 比较两份 Markdown 报告 | `deep-research report-compare 旧版.md 新版.md --out 变化.md` |
+| 离线搜索报告和来源原文 | `deep-research search "关键词" --runs-dir runs` |
+| 导入本地 PDF 并逐页检索 | `deep-research local-pdf import 论文.pdf --run runs/研究.json` |
+| 离线检查引用编号和来源条目 | `deep-research citation-audit runs/报告.md --out runs/引用检查.md` |
+
+## 安装与离线一键体验
+
+首次安装可能需要联网下载依赖；安装后，导出已有的 Markdown 报告无需联网、模型或 API 密钥，也不会修改原报告。在仓库根目录运行以下命令，使用临时目录创建虚拟环境，导出并打开[社区图书馆脱敏示例](examples/html_export/report.md)：
 
 ```sh
-export TMPDIR="${TMPDIR:-$(mktemp -d)}"
-python3 -m venv "$TMPDIR/deep-research-html-venv"
-. "$TMPDIR/deep-research-html-venv/bin/activate"
+export DEMO_DIR="$(mktemp -d)"
+python3 -m venv "$DEMO_DIR/venv"
+. "$DEMO_DIR/venv/bin/activate"
 python -m pip install -e .
-deep-research 导出网页报告 examples/html_export/report.md --out "$TMPDIR/研究报告.html"
-python -c 'import os, webbrowser; from pathlib import Path; webbrowser.open((Path(os.environ["TMPDIR"]) / "研究报告.html").resolve().as_uri())'
+deep-research report-html-export examples/html_export/report.md \
+  --out "$DEMO_DIR/研究报告.html"
+python -c 'import os, webbrowser; from pathlib import Path; webbrowser.open((Path(os.environ["DEMO_DIR"]) / "研究报告.html").resolve().as_uri())'
 ```
 
-**收件人**只需要一个 HTML 文件和浏览器，不用安装工具或启动服务器。发送前，可将 `$TMPDIR/研究报告.html` 单独复制到空文件夹，断网后双击打开，按以下步骤检查：
+**收件人**只需要一个 HTML 文件和浏览器，不用安装工具或启动服务器。发送前，可将 `$DEMO_DIR/研究报告.html` 单独复制到空文件夹，断网后双击打开，按以下步骤检查：
 
 1. 从目录进入“证据与发现”，点击正文中的 `[1]`，跳到“夜间开放试点通知”。
 2. 点击“↩ 返回证据与发现”，回到刚才的引用处；分别点击“入馆记录”和“研究结论”中的 `[2]`，同一来源会为每次引用分别提供回链。启用 JavaScript 时还可点击“↩ 返回刚才的引用”精确返回。
@@ -82,7 +99,7 @@ python -c 'import os, webbrowser; from pathlib import Path; webbrowser.open((Pat
 
 导出不加载外部脚本、字体或样式，也不会下载来源网页；点击“查看联网原文（需要网络）”仍需联网。来源中已有的作者、日期、原始网址等信息会保留，但引用对应关系不代表来源真实性或报告结论已经认证。示例数据与 `example.org` 链接仅用于演示。
 
-`导出网页报告`（英文别名：`report-html-export`）可直接读取 UTF-8 编码的 `.md` 或 `.markdown` 文件，无需项目 JSON。省略 `--out` 时，网页保存在报告旁，扩展名改为 `.html`；可用 `--title` 自定义网页标题。
+`report-html-export`（中文命令：`导出网页报告`）可直接读取 UTF-8 编码的 `.md` 或 `.markdown` 文件，无需项目 JSON。省略 `--out` 时，网页保存在报告旁，扩展名改为 `.html`；可用 `--title` 自定义网页标题。
 
 手写报告时，可在正文中用 `[1]` 标注引用，或用 `[@liu2024report](#ref-liu2024report)` 这种键名锚点引用；文末在 `## 参考文献` 或 `## 引用文献` 下写上 `[1] [来源标题](https://example.org/report)`，或用 `<a id="ref-liu2024report"></a>` 后接键名来源条目。导出会把引用跳转到对应来源，重复引用逐次生成独立回链；找不到对应来源的编号会保留为文本并标注“缺失来源”，不生成跳转链接。
 
@@ -113,7 +130,7 @@ deep-research research "Offshore wind power" --out runs/研究.md
 deep-research report-html-export runs/研究.md
 
 deep-research report-export runs/研究.md.sources.json --out runs/完整报告.md
-deep-research 导出网页报告 runs/完整报告.md --title "海上风电研究报告"
+deep-research report-html-export runs/完整报告.md --title "海上风电研究报告"
 ```
 
 两次导出分别生成 `runs/研究.html` 和 `runs/完整报告.html`。如果已有研究项目，也可以[直接从 JSON 导出网页](#导出完整研究报告)。

@@ -1167,6 +1167,29 @@ def _parser() -> argparse.ArgumentParser:
         help="是否包含原始证据摘录（默认：include）",
     )
 
+    report_evidence = commands.add_parser(
+        "report-evidence",
+        help="离线查看研究项目中的结论、发现和已保存引用证据",
+        description=(
+            "只读取一个本地研究项目，列出报告中的结论、发现和引用，"
+            "或按编号查看已保存的来源标题、链接、位置和原文。"
+            "不会联网、调用模型或生成新内容。"
+        ),
+    )
+    report_evidence.add_argument(
+        "path", type=Path, metavar="项目", help="已保存的研究项目 JSON 文件"
+    )
+    report_evidence_selector = report_evidence.add_mutually_exclusive_group()
+    report_evidence_selector.add_argument(
+        "--citation", type=int, metavar="编号", help="查看指定引用及其已保存证据"
+    )
+    report_evidence_selector.add_argument(
+        "--conclusion", type=int, metavar="编号", help="查看指定结论及关联引用"
+    )
+    report_evidence_selector.add_argument(
+        "--finding", type=int, metavar="编号", help="查看指定发现及关联引用"
+    )
+
     report_comparison = commands.add_parser(
         "report-compare",
         aliases=["compare-reports"],
@@ -3221,6 +3244,82 @@ def _report_export(args: argparse.Namespace) -> int:
     return 0
 
 
+def _format_report_evidence_source(source: Any) -> str:
+    from .report_evidence_reader import NO_SAVED_EXCERPT
+
+    lines = [
+        f"引用 [{source.number}]",
+        f"标题：{source.title}",
+        f"来源 ID：{source.source_id}",
+        f"URL：{source.url}",
+    ]
+    location = ""
+    if source.filename and source.physical_page is not None:
+        location = f"{source.filename}，第 {source.physical_page} 页"
+    elif source.filename:
+        location = source.filename
+    elif source.physical_page is not None:
+        location = f"第 {source.physical_page} 页"
+    if location:
+        lines.append(f"已保存位置：{location}")
+    lines.extend(("原文：", source.excerpt or NO_SAVED_EXCERPT))
+    return "\n".join(lines)
+
+
+def _format_report_evidence_item(item: Any, label: str) -> str:
+    citations = "、".join(f"[{number}]" for number in item.source_numbers) or "无"
+    return f"{label} [{item.number}]\n内容：{item.text}\n关联引用：{citations}"
+
+
+def _report_evidence(args: argparse.Namespace) -> int:
+    from .report_evidence_reader import load_report_evidence
+
+    reader = load_report_evidence(args.path)
+    if args.citation is not None:
+        print(_format_report_evidence_source(reader.citation(args.citation)))
+        return 0
+
+    if args.conclusion is not None:
+        item = reader.conclusion(args.conclusion)
+        sections = [_format_report_evidence_item(item, "结论")]
+        sections.extend(
+            _format_report_evidence_source(source)
+            for source in reader.evidence_for_conclusion(args.conclusion)
+        )
+        print("\n\n".join(sections))
+        return 0
+
+    if args.finding is not None:
+        item = reader.finding(args.finding)
+        sections = [_format_report_evidence_item(item, "发现")]
+        sections.extend(
+            _format_report_evidence_source(source)
+            for source in reader.evidence_for_finding(args.finding)
+        )
+        print("\n\n".join(sections))
+        return 0
+
+    sections = ["结论"]
+    sections.extend(
+        f"[{item.number}] {item.text}（引用："
+        f"{'、'.join(f'[{number}]' for number in item.source_numbers) or '无'}）"
+        for item in reader.conclusions
+    )
+    sections.append("\n发现")
+    sections.extend(
+        f"[{item.number}] {item.text}（引用："
+        f"{'、'.join(f'[{number}]' for number in item.source_numbers) or '无'}）"
+        for item in reader.findings
+    )
+    sections.append("\n引用")
+    sections.extend(
+        f"[{source.number}] {source.title}（来源 ID：{source.source_id}）"
+        for source in reader.sources
+    )
+    print("\n".join(sections))
+    return 0
+
+
 def _render_project_html(args: argparse.Namespace) -> str:
     from .report_html_export import render_project_html
 
@@ -3978,6 +4077,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _reading_brief(args)
         if args.command == "report-export":
             return _report_export(args)
+        if args.command == "report-evidence":
+            return _report_evidence(args)
         if args.command in {"导出网页报告", "report-html-export"}:
             return _report_html_export(args)
         if args.command == "report-pdf-export":
