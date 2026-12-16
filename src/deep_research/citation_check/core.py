@@ -64,7 +64,9 @@ _CITATION = re.compile(
     re.UNICODE,
 )
 _HEADING = re.compile(r"^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$")
+_SETEXT_HEADING = re.compile(r"^ {0,3}(=+|-+)\s*$")
 _FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+_LIST_ITEM = re.compile(r"^( *)(?:[-+*]|\d+[.)])(?:[ \t]+|$)")
 _PLAIN_DESTINATION = r"(?:[^\s<>()]|\((?:[^\s<>()]|\([^\s<>()]*\))*\))+"
 _URL = re.compile(rf"https?://{_PLAIN_DESTINATION}", re.IGNORECASE)
 _LINK_TITLE = r'''(?:"[^"]*"|'[^']*'|\([^)]*\))'''
@@ -113,6 +115,7 @@ def _unescape_markdown(value: str) -> str:
 
 def _heading_name(title: str) -> str:
     normalized = title.casefold().strip().strip("：:")
+    normalized = re.sub(r"^\d+\s*[.)、:：]?\s*", "", normalized)
     return re.sub(r"\s*[（(][^（）()]*[）)]\s*$", "", normalized).strip()
 
 
@@ -128,9 +131,13 @@ def _report_references_and_uses(text: str) -> tuple[list[_Source], list[_Use]]:
     section = ""
     pending_anchor = ""
     fence = ""
+    list_indents: list[int] = []
+    setext_underline_line = 0
     lines = text.splitlines()
 
     for line_number, line in enumerate(lines, 1):
+        if line_number == setext_underline_line:
+            continue
         marker = _FENCE.match(line)
         if fence:
             if marker and marker[1].startswith(fence) and not line[marker.end() :].strip():
@@ -139,12 +146,32 @@ def _report_references_and_uses(text: str) -> tuple[list[_Source], list[_Use]]:
         if marker:
             fence = marker[1]
             continue
-        if line.startswith(("    ", "\t")):
+        if line.startswith("\t"):
             continue
 
         heading = _HEADING.match(line)
-        if heading:
-            level, title = len(heading[1]), heading[2]
+        title = heading[2] if heading else ""
+        title_start = heading.start(2) if heading else 0
+        level = len(heading[1]) if heading else 0
+        if (
+            not heading
+            and line.strip()
+            and not line.startswith("    ")
+            and (
+                not _LIST_ITEM.match(line)
+                or _heading_name(line.strip()) in _REFERENCE_HEADINGS
+            )
+            and line_number < len(lines)
+        ):
+            setext = _SETEXT_HEADING.match(lines[line_number])
+            if setext:
+                level = 1 if setext[1].startswith("=") else 2
+                title = line.strip()
+                title_start = len(line) - len(line.lstrip())
+                setext_underline_line = line_number + 1
+
+        if title:
+            list_indents.clear()
             if level <= section_level:
                 section, section_level = "", 0
             if section == "contents":
@@ -170,7 +197,7 @@ def _report_references_and_uses(text: str) -> tuple[list[_Source], list[_Use]]:
                         f"[{reference.key}]",
                         chapter,
                         line=line_number,
-                        column=heading.start(2) + 1,
+                        column=title_start + 1,
                         context=quote[1:].strip() if quote.startswith(">") else line.strip(),
                     )
                 )
@@ -184,7 +211,26 @@ def _report_references_and_uses(text: str) -> tuple[list[_Source], list[_Use]]:
             elif name == "source digest":
                 section, section_level = "digest", level
             pending_anchor = ""
-            continue
+            if section in {"contents", "references", "digest"}:
+                continue
+        else:
+            list_item = _LIST_ITEM.match(line)
+            if line.startswith("    "):
+                if list_item is None:
+                    continue
+                indent = len(list_item[1])
+                if not any(parent_indent < indent for parent_indent in list_indents):
+                    continue
+                while list_indents and list_indents[-1] >= indent:
+                    list_indents.pop()
+                list_indents.append(indent)
+            elif list_item:
+                indent = len(list_item[1])
+                while list_indents and list_indents[-1] >= indent:
+                    list_indents.pop()
+                list_indents.append(indent)
+            elif line.strip() and not line.startswith(" "):
+                list_indents.clear()
 
         if section == "contents":
             continue
