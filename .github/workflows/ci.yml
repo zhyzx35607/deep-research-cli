@@ -33,3 +33,4 @@ jobs:
       - run: python scripts/smoke_report_html.py
       - run: python scripts/smoke_report_markdown_export.py
       - run: python scripts/smoke_report_compare.py
+      - run: python scripts/smoke_report_evidence.py

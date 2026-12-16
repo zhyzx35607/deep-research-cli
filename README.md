@@ -795,6 +795,28 @@ deep-research report-site examples/renewables-run.json \
 
 双击生成的 HTML 后，即使断网也能搜索正文和本地摘录、点击搜索结果定位命中内容。点击“查看联网原文”才会访问原地址。可用仓库内的[离线报告网页示例](examples/offline_report_site/README.md)一键生成中文报告，并按[浏览器验收步骤](examples/offline_report_site/acceptance.md)复现断网验证。
 
+## 从研究结论查看已保存的引用原文
+
+`report-evidence` 从单个本地研究项目读取结论、发现、引用和已保存的来源摘录。使用 `--conclusion` 或 `--finding` 按编号查看内容及其关联来源，使用 `--citation` 直接查看该项目中的引用。引用编号只在当前项目内解析；同为 `[1]` 的其他报告不会参与查找。命令不会联网、调用模型或修改项目文件。若项目未保存来源原文，命令会明确提示“未保存原文，仅可查看来源链接”，并保留来源 URL。
+
+安装项目后可先查看简体中文帮助，再分别选择结论和引用：
+
+```sh
+python -m deep_research report-evidence --help
+python -m deep_research report-evidence examples/report_evidence_reader/报告甲.json \
+  --conclusion 1
+python -m deep_research report-evidence examples/report_evidence_reader/报告乙.json \
+  --citation 1
+```
+
+仓库中的两份脱敏 JSON 都含引用 `[1]`，但来源 ID、内容和链接各自独立；报告甲包含中文原文摘录，报告乙没有保存原文。运行以下真实 CLI 烟测可复现帮助、结论选择和引用选择，并检查来源隔离、输入文件哈希、模型环境及网络守卫：
+
+```sh
+python scripts/smoke_report_evidence.py
+```
+
+验收日期、命令输出和脱敏检查记录见[报告证据阅读验收记录](examples/report_evidence_reader/acceptance.md)。
+
 ## 从已有报告离线生成引用阅读清单
 
 `deep-research citations` 按来源在 Markdown 报告正文中首次出现的顺序列出条目，同一来源只列一次。默认的 Markdown 阅读清单（`--format markdown`）保留来源标题、链接，以及每处引用所在的章节、行列和正文片段。找不到来源或标题时，清单会标为“待核对”。

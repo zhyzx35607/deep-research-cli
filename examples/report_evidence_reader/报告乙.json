@@ -1,0 +1,16 @@
+{
+  "question": "脱敏演示：社区休息点观察",
+  "conclusions": [
+    {
+      "text": "结论乙：休息点设置了饮水提示。",
+      "source_ids": ["demo-report-b-source"]
+    }
+  ],
+  "sources": [
+    {
+      "id": "demo-report-b-source",
+      "title": "报告乙的链接来源",
+      "url": "https://example.org/report-evidence/b"
+    }
+  ]
+}

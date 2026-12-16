@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
 from ..report_export import compose_report
 from ..saved_runs import load_saved_run
-
 
 NO_SAVED_EXCERPT = "未保存原文，仅可查看来源链接"
 

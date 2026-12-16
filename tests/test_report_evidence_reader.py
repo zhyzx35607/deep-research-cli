@@ -5,7 +5,6 @@ import pytest
 
 from deep_research.report_evidence_reader import NO_SAVED_EXCERPT, load_report_evidence
 
-
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -25,6 +24,20 @@ def test_reader_uses_only_saved_source_text_and_current_project_numbers():
 
     with pytest.raises(KeyError, match="当前项目不存在引用编号"):
         reader.citation(99)
+
+
+def test_same_citation_number_is_scoped_to_each_saved_report():
+    report_directory = ROOT / "examples" / "report_evidence_reader"
+    first = load_report_evidence(report_directory / "报告甲.json")
+    second = load_report_evidence(report_directory / "报告乙.json")
+
+    assert first.citation(1).source_id == "demo-report-a-source"
+    assert first.evidence_for_conclusion(1) == (first.citation(1),)
+    assert first.citation(1).excerpt.startswith("报告甲独有的中文摘录")
+    assert second.citation(1).source_id == "demo-report-b-source"
+    assert second.evidence_for_conclusion(1) == (second.citation(1),)
+    assert second.citation(1).url == "https://example.org/report-evidence/b"
+    assert second.citation(1).excerpt == ""
 
 
 def test_reader_reports_missing_saved_text_without_inventing_excerpt(tmp_path):
