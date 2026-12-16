@@ -1,0 +1,17 @@
+{
+  "question": "脱敏演示：社区遮阳设施观察",
+  "conclusions": [
+    {
+      "text": "结论甲：遮阳棚下的午后体感温度较低。",
+      "source_id": "demo-report-a-source"
+    }
+  ],
+  "sources": [
+    {
+      "id": "demo-report-a-source",
+      "title": "报告甲的本地观察记录",
+      "url": "https://example.org/report-evidence/a",
+      "text": "报告甲独有的中文摘录：遮阳棚下的午后体感温度较低。"
+    }
+  ]
+}
