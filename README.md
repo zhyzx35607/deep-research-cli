@@ -33,7 +33,7 @@
 
 ## 安装
 
-需要 Python 3.10 或更高版本。以下命令请在仓库根目录运行；虚拟环境会把依赖与系统 Python 隔离：
+需要 Python 3.10 或更高版本，以及 Python 的 `venv` 模块。克隆仓库或下载并解压源码后，在仓库根目录运行以下命令。首次安装通常需要联网下载依赖。
 
 ```sh
 python3 --version
@@ -42,14 +42,13 @@ python3 -m venv .venv
 python -m pip install -e .
 ```
 
-安装后先查看命令列表：
+新开终端后，先进入仓库根目录并运行 `. .venv/bin/activate`，再使用已安装的命令。
 
-```sh
-deep-research --help
-deep-research research --help
-```
+## 开始研究
 
-下面的例子联网搜索英文维基百科，将简报和来源数据保存在 `runs/`。研究命令可使用指定网页代替默认检索；配置 OpenAI 兼容服务后会调用模型综合来源，具体环境变量见[从研究简报到离线网页](#从研究简报到离线网页)。
+`deep-research --help` 列出子命令，`deep-research research --help` 显示研究命令的参数。也可以用 `python -m deep_research` 调用同一个 CLI。
+
+下面以海上风电为例。先从英文维基百科检索资料，把 Markdown 简报和来源 JSON 写入 `runs/`，再用该 JSON 导出完整报告。
 
 ```sh
 mkdir -p runs
@@ -60,7 +59,9 @@ deep-research report-export runs/海上风电研究.json \
   --out runs/海上风电报告.md
 ```
 
-若已有两份 Markdown 报告，可直接用 `report-compare` 离线查看差异，不需要模型或 API 密钥；完整示例见[比较两份研究报告](#比较两份研究报告)。
+可以重复传入 `--source URL`，让 `research` 抓取指定网页。省略 `--bundle` 时，来源数据会保存到 `<简报路径>.sources.json`。模型综合可按需启用，配置方法见[从研究简报到离线网页](#从研究简报到离线网页)。
+
+如果手头已有报告，可以用仓库自带的示例离线[导出证据清单](#将报告证据导出为表格)或[比较两份研究报告](#比较两份研究报告)。
 
 ## 常用命令速查
 
@@ -840,19 +841,21 @@ python scripts/smoke_report_evidence.py
 
 `evidence-export` 从单个已保存的研究项目生成证据清单，包含报告章节、关联的结论和发现、来源标题与链接、摘录及摘录状态。命令离线运行，不调用模型或修改项目文件。`--format` 可选 `markdown` 或 `csv`，默认是 Markdown；`--section` 可选 `全部`、`结论` 或 `发现`，`--status` 可选 `全部`、`已保存` 或 `缺失原文`。章节和状态条件可组合使用；省略筛选参数时均为 `全部`。
 
-省略 `--out` 时，Markdown 清单写入项目旁的 `<项目名>.evidence.md`，CSV 清单写入 `<项目名>.evidence.csv`。以下命令将脱敏样例复制到临时目录，先使用默认 Markdown 输出路径，再演示 CSV 格式、章节和状态筛选以及自定义 `--out`：
+省略 `--out` 时，Markdown 清单写入项目旁的 `<项目名>.evidence.md`，CSV 清单写入 `<项目名>.evidence.csv`。在仓库根目录运行以下命令，将脱敏示例复制到临时目录，导出两种格式的清单，再查看报告里引用 `[1]` 的保存内容。
 
 ```sh
 DEMO_DIR="$(mktemp -d)"
 cp examples/report_evidence_reader/报告甲.json "$DEMO_DIR/报告甲.json"
 
 # 默认 Markdown，写入 $DEMO_DIR/报告甲.evidence.md
-python -m deep_research evidence-export "$DEMO_DIR/报告甲.json"
+deep-research evidence-export "$DEMO_DIR/报告甲.json"
 
 # 导出 CSV，仅保留关联结论且已保存原文的证据
-python -m deep_research evidence-export "$DEMO_DIR/报告甲.json" \
+deep-research evidence-export "$DEMO_DIR/报告甲.json" \
   --format csv --section 结论 --status 已保存 \
   --out "$DEMO_DIR/结论-已保存.csv"
+
+deep-research report-evidence "$DEMO_DIR/报告甲.json" --citation 1
 ```
 
 ## 从已有报告离线生成引用阅读清单
@@ -1006,19 +1009,11 @@ deep-research --help
 deep-research research --help
 deep-research report-export --help
 deep-research report-compare --help
+deep-research evidence-export --help
+deep-research report-evidence --help
 ```
 
-常用流程包括联网研究并保存来源、导出完整报告，以及离线比较报告版本：
-
-```sh
-deep-research research "热泵市场动态" --out runs/热泵简报.md \
-  --bundle runs/热泵研究.json
-deep-research report-export runs/热泵研究.json --out runs/热泵研究报告.md
-deep-research report-compare runs/热泵旧版.md runs/热泵新版.md \
-  --out runs/热泵报告比较.md
-```
-
-`research` 默认检索英文维基百科，也可重复传入 `--source URL` 指定网页。其联网检索和模型配置说明见[从研究简报到离线网页](#从研究简报到离线网页)；其他功能可从根帮助和各子命令帮助查询。
+要从头生成简报，可按[开始研究](#开始研究)中的步骤操作。要查看报告版本差异，可直接使用仓库自带的两份 Markdown 文件，见[比较两份研究报告](#比较两份研究报告)。
 
 ## 整理研究主张与证据方向
 
@@ -1126,12 +1121,25 @@ python -m deep_research.number_evidence --run /tmp/数字示例.json --out /tmp/
 
 ## 开发检查
 
+`.github/workflows/ci.yml` 使用 Python 3.12 安装开发依赖，然后运行 Ruff、测试和报告烟测。在仓库根目录使用同一 Python 版本和命令，可检查本地代码与 CI 的结果：
+
 ```sh
-. "${TMPDIR:-/tmp}/venv/bin/activate"
+python3.12 -m venv .venv
+. .venv/bin/activate
 python -m pip install -e ".[dev]"
 ruff check .
 python -m pytest -q
-python scripts/smoke_feed_inbox.py
-python scripts/smoke_topic_updates.py
-python scripts/smoke-source-matrix.py
+python scripts/smoke_html_export.py
+python scripts/smoke_report_html.py
+python scripts/smoke_report_markdown_export.py
+python scripts/smoke_report_compare.py
+python scripts/smoke_report_evidence.py
+python scripts/smoke_evidence_table_export.py
+python scripts/smoke_saved_report_search.py
+```
+
+要通过全新临时虚拟环境安装后再验证本地证据导出和回读，可运行：
+
+```sh
+python3 scripts/smoke_current_ci_repair.py --bootstrap
 ```
