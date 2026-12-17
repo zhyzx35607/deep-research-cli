@@ -91,6 +91,7 @@ deep-research report-export runs/海上风电研究.json \
 | 打包项目、报告和来源为可搜索网页 | `deep-research report-site runs/研究.json --out runs/研究.site.html` |
 | 比较两份 Markdown 报告 | `deep-research report-compare 旧版.md 新版.md --out 变化.md` |
 | 比较两次已保存研究结果 | `deep-research run-compare 旧记录.json 新记录.json --out 对照.md` |
+| 检查研究记录中的来源网页 | `deep-research source-check runs/研究.json --timeout 5` |
 | 离线搜索报告和来源原文 | `deep-research search "关键词" --runs-dir runs` |
 | 在指定目录搜索已保存报告 | `deep-research report-search "关键词" --dir reports` |
 | 导入本地 PDF 并逐页检索 | `deep-research local-pdf import 论文.pdf --run runs/研究.json` |
@@ -961,6 +962,28 @@ python examples/citation_index/smoke.py
 `--project` 指定已保存的研究项目。省略时，命令会在报告旁自动查找 `<报告文件名>.sources.json`（如 `report.md.sources.json`）。省略 `--out` 时，所选格式会直接输出到终端；指定 `--out` 后会写入该文件，并自动创建所需目录。
 
 命令可读取正文中的来源链接、锚点和文末编号参考资料，也可使用项目记录明确提供的 `citation_number`、`report_number` 或 `source_number`，不会按来源数组顺序猜测编号。同一来源使用多个编号时，清单会保留所有原编号。若同一个编号指向多个来源，只有编号、没有链接或锚点的引用会单独标为“待核对”。
+
+## 检查研究记录中的来源网页
+
+`source-check`（中文别名：`来源核验`）读取已保存的研究记录 JSON，逐条访问 `sources` 中非空的 HTTP(S) 网址，并显示来源编号、标题、链接和汇总结果；本地文件及其他协议链接不参与检查。结果区分可访问、发生重定向、HTTP 返回失效状态和无法连接；重定向会显示最终地址。命令只读研究记录，不会修改 JSON 文件。
+
+它只检查网页当前是否可访问，不判断来源内容是否真实、可靠，也不核实研究结论。检查需要联网；结果受目标网站响应、DNS、代理、防火墙和本机网络状况影响。网络不可用或请求超时时会明确标为“无法连接”，而不是直接判定链接失效。
+
+可用 `--timeout` 设置单个网页请求的超时秒数，默认 5 秒。例如：
+
+```sh
+deep-research source-check runs/研究.json --timeout 5
+```
+
+省略 `--timeout` 也可直接运行 `deep-research source-check runs/研究.json`。可运行 `deep-research source-check --help` 查看参数。
+
+无需真实外网的端到端自测：
+
+```sh
+python scripts/smoke_research_source_check.py
+```
+
+自测在临时目录创建独立研究记录，使用本地 HTTP 服务验证成功、404、重定向和断网场景，并逐字节确认原记录未改变。
 
 ## 检查研究报告引用
 
