@@ -1498,6 +1498,19 @@ def _parser() -> argparse.ArgumentParser:
         "--out", type=Path, metavar="结果", help="将简体中文检查结果保存为 Markdown（默认显示在终端）"
     )
 
+    source_check = commands.add_parser(
+        "source-check",
+        aliases=["来源核验"],
+        help="核验已保存研究运行中的来源并显示明细与汇总",
+        description="只读取已保存研究运行，核验其中的来源并在终端显示逐项结果与汇总；不会修改文件。",
+    )
+    source_check.add_argument(
+        "path", type=Path, metavar="研究运行", help="已保存的研究运行 JSON 文件"
+    )
+    source_check.add_argument(
+        "--timeout", type=float, default=5.0, metavar="秒", help="每个来源的检查超时秒数（默认：5）"
+    )
+
     citation_export = commands.add_parser(
         "citation-export",
         help="将研究项目来源导出为 BibTeX 或 CSL JSON",
@@ -3993,6 +4006,17 @@ def _source_coverage(args: argparse.Namespace) -> int:
     return 0
 
 
+def _source_check(args: argparse.Namespace) -> int:
+    from .source_check import check_saved_run, render_markdown
+
+    result = check_saved_run(args.path, timeout=args.timeout)
+    rendered = render_markdown(result)
+    sys.stdout.write(rendered)
+    if rendered and not rendered.endswith("\n"):
+        sys.stdout.write("\n")
+    return 0
+
+
 def _citation_export_report_sections(markdown: str) -> list[dict[str, Any]]:
     lines = markdown.splitlines()
     visible_lines: list[str] = []
@@ -4557,6 +4581,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _citation_audit(args)
         if args.command in {"source-coverage", "来源覆盖"}:
             return _source_coverage(args)
+        if args.command in {"source-check", "来源核验"}:
+            return _source_check(args)
         if args.command == "citation-export":
             return _citation_export(args)
         return 2
