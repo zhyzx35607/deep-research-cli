@@ -90,6 +90,7 @@ deep-research report-export runs/海上风电研究.json \
 | 将 Markdown 转成单文件离线 HTML | `deep-research report-html-export runs/报告.md --out runs/报告.html` |
 | 打包项目、报告和来源为可搜索网页 | `deep-research report-site runs/研究.json --out runs/研究.site.html` |
 | 比较两份 Markdown 报告 | `deep-research report-compare 旧版.md 新版.md --out 变化.md` |
+| 比较两次已保存研究结果 | `deep-research run-compare 旧记录.json 新记录.json --out 对照.md` |
 | 离线搜索报告和来源原文 | `deep-research search "关键词" --runs-dir runs` |
 | 在指定目录搜索已保存报告 | `deep-research report-search "关键词" --dir reports` |
 | 导入本地 PDF 并逐页检索 | `deep-research local-pdf import 论文.pdf --run runs/研究.json` |
@@ -1079,6 +1080,16 @@ deep-research report-compare examples/report-compare/旧版.md examples/report-c
 ```
 
 命令的位置参数依次是较早版本和较新版本，输入须为 UTF-8 编码的 Markdown 文件。仓库示例包含正文修改、章节和来源的新增与删除，也展示了同一来源仅因引用编号重排时不会产生变化记录。比较报告内容和逐项说明见[报告比较示例](examples/report-compare/README.md)。
+
+## 比较两次已保存研究结果
+
+`run-compare` 读取两次已保存的研究结果 JSON，按来源 `id` 配对，列出新增、移除的来源和变化章节，并在 Markdown 中保留两侧原始引用；`report-compare` 仍用于比较两份 Markdown 报告。
+
+```sh
+deep-research run-compare 旧记录.json 新记录.json --out 对照.md
+```
+
+比较过程离线只读，不访问来源网页、不调用模型，也无需 API 密钥。文字差异不表示事实已被更正，请结合两侧引用人工复核。
 
 ## CLI 用法
 

@@ -99,6 +99,7 @@ from .resume_session import (
     set_question_status,
 )
 from .retrieval import fetch_source, search_wikipedia
+from .run_comparison import compare_runs, format_run_comparison_markdown
 from .saved_runs import load_saved_run
 from .source_comparison import (
     compare_selected_sources,
@@ -1258,6 +1259,29 @@ def _parser() -> argparse.ArgumentParser:
         type=Path,
         metavar="Markdown路径",
         help="Markdown 比较结果输出路径（默认显示在终端；--out 为兼容写法）",
+    )
+
+    run_comparison = commands.add_parser(
+        "run-compare",
+        help="离线比较两次已保存的研究记录",
+        description=(
+            "比较两份本地研究运行 JSON 中新增、移除的来源和变化章节，"
+            "保留两侧原始引用；不联网，也不调用模型。"
+        ),
+    )
+    run_comparison.add_argument(
+        "before_run", type=Path, metavar="比较前记录", help="较早版本的研究运行 JSON 文件"
+    )
+    run_comparison.add_argument(
+        "after_run", type=Path, metavar="比较后记录", help="较新版本的研究运行 JSON 文件"
+    )
+    run_comparison.add_argument(
+        "--out",
+        "--output",
+        dest="out",
+        type=Path,
+        metavar="Markdown路径",
+        help="Markdown 比较结果输出路径（省略时仅显示在终端）",
     )
 
     report_html_export = commands.add_parser(
@@ -2954,6 +2978,61 @@ def _compare_reports(args: argparse.Namespace) -> int:
     return 0
 
 
+def _compare_saved_runs(args: argparse.Namespace) -> int:
+    input_paths = (args.before_run, args.after_run)
+    runs = []
+    for input_path in input_paths:
+        try:
+            runs.append(load_saved_run(input_path))
+        except FileNotFoundError as error:
+            raise ValueError(f"未找到研究记录文件：{input_path}") from error
+        except UnicodeDecodeError as error:
+            raise ValueError(f"研究记录必须是有效的 UTF-8 文本：{input_path}") from error
+        except json.JSONDecodeError as error:
+            raise ValueError(f"研究记录不是有效的 JSON：{input_path}") from error
+        except (TypeError, ValueError) as error:
+            raise ValueError(
+                f"研究记录格式无效，请检查来源列表及唯一的来源 ID、标题和链接：{input_path}"
+            ) from error
+        except OSError as error:
+            raise ValueError(f"无法读取研究记录文件，请检查路径和权限：{input_path}") from error
+
+    if args.out:
+        try:
+            output_path = args.out.resolve()
+            try:
+                args.out.stat()
+            except FileNotFoundError:
+                output_exists = False
+            else:
+                output_exists = True
+            overwrites_input = any(
+                output_path == input_path.resolve()
+                or (output_exists and args.out.samefile(input_path))
+                for input_path in input_paths
+            )
+        except (OSError, RuntimeError, ValueError) as error:
+            raise ValueError("无法确认输出路径安全，请检查文件路径和权限") from error
+        if overwrites_input:
+            raise ValueError("Markdown 输出路径不能覆盖任一输入研究记录")
+
+    comparison = compare_runs(runs[0], runs[1])
+    rendered = format_run_comparison_markdown(comparison)
+    if args.out:
+        try:
+            args.out.parent.mkdir(parents=True, exist_ok=True)
+            args.out.write_text(rendered, encoding="utf-8")
+        except OSError as error:
+            raise ValueError(f"无法写入比较结果：{args.out}") from error
+
+    sys.stdout.write(rendered)
+    if rendered and not rendered.endswith("\n"):
+        sys.stdout.write("\n")
+    if args.out:
+        print(f"已导出研究记录比较 Markdown：{args.out}")
+    return 0
+
+
 def _source_comparison(args: argparse.Namespace) -> int:
     run = json.loads(args.run.read_text(encoding="utf-8"))
     if not isinstance(run, dict):
@@ -4404,6 +4483,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _compare(args)
         if args.command in {"report-compare", "compare-reports"}:
             return _compare_reports(args)
+        if args.command == "run-compare":
+            return _compare_saved_runs(args)
         if args.command in {"来源对照", "source-compare"}:
             return _source_comparison(args)
         if args.command in {"source-matrix", "来源矩阵"}:
