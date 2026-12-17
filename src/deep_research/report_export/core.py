@@ -55,9 +55,11 @@ _MISSING_SOURCE_FIELDS = (
 
 
 def _source_records(project: dict[str, Any]) -> list[dict[str, Any]]:
-    records = project.get("sources")
-    if not isinstance(records, list):
-        records = project.get("documents", project.get("results"))
+    key = next(
+        (name for name in ("sources", "documents", "results") if name in project),
+        None,
+    )
+    records = project[key] if key is not None else []
     if not isinstance(records, list):
         raise TypeError("研究项目必须包含 sources 列表")
     if not all(isinstance(source, dict) for source in records):
