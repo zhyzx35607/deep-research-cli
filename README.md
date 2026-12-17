@@ -41,6 +41,9 @@ python3 --version
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install -e .
+deep-research --help
+# 也可以用模块方式调用同一个 CLI
+python -m deep_research --help
 ```
 
 新开终端后，先进入仓库根目录并运行 `. .venv/bin/activate`，再使用已安装的命令。
@@ -49,14 +52,25 @@ python -m pip install -e .
 
 `deep-research --help` 列出子命令，`deep-research research --help` 显示研究命令的参数。也可以用 `python -m deep_research` 调用同一个 CLI。
 
-下面以海上风电为例。先从英文维基百科检索资料，把 Markdown 简报和来源 JSON 写入 `runs/`，再用该 JSON 导出完整报告。
+下面以海上风电为例。`research` 会生成 Markdown 简报和来源资料包；来源 JSON 主要保存主题与来源列表，不是 `report-export` 所需的完整研究项目。需要整理研究问题、笔记和结论时，请用 `resume` 保存项目，再从项目 JSON 导出正式报告。
 
 ```sh
 mkdir -p runs
+# 快速检索并保存简报、来源资料包
 deep-research research "Offshore wind power" \
+  --format markdown \
   --out runs/海上风电简报.md \
-  --bundle runs/海上风电研究.json
+  --bundle runs/海上风电来源.json
+
+# 创建并处理可持续保存的研究项目
+deep-research resume create --project runs/海上风电研究.json \
+  --topic "Offshore wind power" \
+  --question "海上风电的主要成本与收益是什么？"
+deep-research resume runs/海上风电研究.json
+
+# 从完整研究项目导出 Markdown 报告
 deep-research report-export runs/海上风电研究.json \
+  --format markdown \
   --out runs/海上风电报告.md
 ```
 
@@ -71,7 +85,7 @@ deep-research report-export runs/海上风电研究.json \
 | 用途 | 命令 |
 | --- | --- |
 | 研究主题并保存来源 | `deep-research research "主题" --out runs/研究.md --bundle runs/研究.json` |
-| 从项目生成 Markdown 报告 | `deep-research report-export runs/研究.json --out runs/报告.md` |
+| 从研究项目生成 Markdown 报告 | `deep-research report-export runs/研究项目.json --format markdown --out runs/报告.md` |
 | 列出报告引用并阅读已保存原文 | `deep-research citation-read runs/报告.md --run runs/研究.json --list` |
 | 将 Markdown 转成单文件离线 HTML | `deep-research report-html-export runs/报告.md --out runs/报告.html` |
 | 打包项目、报告和来源为可搜索网页 | `deep-research report-site runs/研究.json --out runs/研究.site.html` |
@@ -137,17 +151,21 @@ python scripts/smoke_report_compare.py
 
 ### 从研究简报到离线网页
 
-`research` 默认联网检索英文维基百科，保存 Markdown 简报和同目录下的来源文件。之后可直接转换简报，或用 `report-export` 从来源文件生成完整报告，编辑后再导出：
+`research` 默认联网检索英文维基百科，保存 Markdown 简报和同目录下的来源资料包。简报可以直接转换为离线网页；如果需要包含研究问题、结论、证据和参考文献的正式报告，应让 `report-export` 读取已保存的研究项目 JSON，而不是 `.sources.json` 来源资料包：
 
 ```sh
-deep-research research "Offshore wind power" --out runs/研究.md
+deep-research research "Offshore wind power" \
+  --format markdown \
+  --out runs/研究.md \
+  --bundle runs/研究.md.sources.json
 deep-research report-html-export runs/研究.md --sources runs/研究.md.sources.json
 
-deep-research report-export runs/研究.md.sources.json --out runs/完整报告.md
+deep-research report-export examples/renewables-run.json \
+  --format markdown --out runs/完整报告.md
 deep-research report-html-export runs/完整报告.md --title "海上风电研究报告"
 ```
 
-两次导出分别生成 `runs/研究.html` 和 `runs/完整报告.html`。第一条命令将简报编号与 `.sources.json` 中的来源顺序关联，HTML 保留已保存摘录和原文链接。如果已有研究项目，也可以[直接从 JSON 导出网页](#导出完整研究报告)。
+两次网页导出分别生成 `runs/研究.html` 和 `runs/完整报告.html`。第一条命令将简报编号与 `.sources.json` 中的来源顺序关联，HTML 保留已保存摘录和原文链接；第二条命令则从示例研究项目生成正式 Markdown 报告。如果已有自己的研究项目，可将示例路径替换为项目 JSON，再[直接从 JSON 导出网页](#导出完整研究报告)。
 
 `research` 也可以指定一个或多个网页：
 
