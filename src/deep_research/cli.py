@@ -15,7 +15,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import quote, urlsplit, urlunsplit
 
 from .action_items import (
     add_action_item,
@@ -1227,9 +1227,9 @@ def _parser() -> argparse.ArgumentParser:
 
     report_search = commands.add_parser(
         "report-search",
-        help="离线搜索已保存记录的标题和报告正文",
+        help="离线搜索已保存记录和 Markdown 报告正文",
         description=(
-            "在 --dir 指定的本地报告目录中搜索关键词，覆盖研究标题、结论、发现和已保存引用原文，"
+            "在 --dir 指定的本地报告目录中搜索关键词，覆盖研究标题、结论、发现、已保存引用原文和 Markdown 正文，"
             "不联网或调用模型。结果仅显示命中片段明确关联的引用。"
         ),
     )
@@ -1243,14 +1243,17 @@ def _parser() -> argparse.ArgumentParser:
     )
     report_search.add_argument(
         "--run",
-        metavar="记录ID或JSON路径",
-        help="只搜索指定记录，填写记录 ID 或报告目录中的 JSON 路径",
+        metavar="记录ID或报告路径",
+        help="只搜索指定记录或 Markdown 文件，填写记录 ID 或报告目录中的 JSON/Markdown 路径",
     )
     report_search.add_argument(
         "--limit",
         type=int,
         metavar="条数",
         help="最多返回的命中条数，必须为正整数（默认：不限制）",
+    )
+    report_search.add_argument(
+        "--out", type=Path, metavar="Markdown路径", help="将命中清单导出为 Markdown"
     )
 
     report_comparison = commands.add_parser(
@@ -3790,6 +3793,71 @@ def _evidence_export(args: argparse.Namespace) -> int:
     return 0
 
 
+def _report_search_relative_path(report_path: Path, directory: Path) -> str:
+    report_directory = directory.resolve()
+    try:
+        return report_path.relative_to(report_directory).as_posix()
+    except ValueError:
+        return Path(os.path.relpath(report_path, report_directory)).as_posix()
+
+
+def _report_search_output_conflicts(output: Path, directory: Path, matches: Sequence[Any]) -> bool:
+    output_path = output.resolve()
+    report_paths = {Path(match.path).resolve() for match in matches}
+    if directory.is_dir():
+        for candidate in directory.rglob("*"):
+            if candidate.suffix.lower() not in {".json", ".md", ".markdown"}:
+                continue
+            try:
+                resolved = candidate.resolve(strict=True)
+            except (OSError, RuntimeError, ValueError):
+                continue
+            if resolved.is_file():
+                report_paths.add(resolved)
+
+    if output_path in report_paths:
+        return True
+    return any(
+        output.exists() and report_path.exists() and output.samefile(report_path)
+        for report_path in report_paths
+    )
+
+
+def _report_search_markdown(
+    keyword: str,
+    matches: Sequence[Any],
+    output: Path,
+    no_hit_message: str | None = None,
+) -> str:
+    lines = ["# 报告搜索结果", "", f"关键词：{keyword}"]
+    if not matches:
+        if no_hit_message:
+            lines.extend(("", no_hit_message))
+        return "\n".join(lines) + "\n"
+
+    output_directory = output.resolve().parent
+    for index, match in enumerate(matches, start=1):
+        report_path = Path(match.path).resolve()
+        relative_path = Path(os.path.relpath(report_path, output_directory)).as_posix()
+        link_target = quote(relative_path, safe="/-._~")
+        link_label = relative_path.replace("\\", "\\\\").replace("[", "\\[").replace("]", "\\]")
+        line_number = int(match.line_number)
+        section = str(match.section).strip()
+        lines.extend(
+            (
+                "",
+                f"## 命中 {index}",
+                f"- 报告链接：[{link_label}#L{line_number}]({link_target}#L{line_number})",
+                f"- 路径：{report_path}",
+                f"- 章节：{section}",
+                f"- 行号：{line_number}",
+                "- 上下文：",
+            )
+        )
+        lines.extend(f"  > {context_line}" for context_line in (match.context.splitlines() or [""]))
+    return "\n".join(lines) + "\n"
+
+
 def _report_search(args: argparse.Namespace) -> int:
     from .saved_report_search import load_saved_reports, search_saved_reports
 
@@ -3801,11 +3869,30 @@ def _report_search(args: argparse.Namespace) -> int:
             raise ValueError("--limit 必须是正整数")
         search_options["limit"] = args.limit
     matches = search_saved_reports(args.dir, args.keyword, **search_options)
+    no_hit_message = None
     if not matches:
-        if load_saved_reports(args.dir, run=args.run):
-            print("未找到匹配内容。")
+        markdown_reports_exist = any(
+            path.suffix.casefold() in {".md", ".markdown"}
+            for path in args.dir.rglob("*")
+        )
+        if args.run is not None or load_saved_reports(args.dir) or markdown_reports_exist:
+            no_hit_message = "未找到匹配内容。"
         else:
-            print("报告目录中没有可搜索的研究记录。")
+            no_hit_message = "报告目录中没有可搜索的研究记录。"
+        print(no_hit_message)
+        if args.out is None:
+            return 0
+
+    if args.out is not None:
+        if _report_search_output_conflicts(args.out, args.dir, matches):
+            raise ValueError("搜索结果输出路径不能覆盖报告文件")
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(
+            _report_search_markdown(args.keyword, matches, args.out, no_hit_message),
+            encoding="utf-8",
+        )
+        print(f"已导出Markdown搜索结果：{args.out}（{len(matches)} 条）")
+    if not matches:
         return 0
 
     evidence_options = {
@@ -3817,29 +3904,36 @@ def _report_search(args: argparse.Namespace) -> int:
         report_path = Path(match.path).resolve()
         section = str(match.section).strip()
         evidence_option = evidence_options.get(section)
-        if evidence_option is None and section != "标题":
+        if not match.is_markdown and evidence_option is None and section != "标题":
             raise ValueError(f"无法为报告章节 {section!r} 生成 report-evidence 命令")
         citation_numbers = match.citation_numbers
         if section == "引用" and not citation_numbers:
             citation_numbers = (match.number,)
-        print(f"研究标题：{match.report_title or report_path.stem}")
+        report_title = report_path.stem if match.is_markdown else match.report_title
+        print(f"研究标题：{report_title or report_path.stem}")
         print(f"记录ID：{match.run_id or report_path.stem}")
         if match.title:
             print(f"标题：{match.title}")
         print(f"路径：{report_path}")
-        position = section if section == "标题" else f"{section} [编号 {match.number}]"
-        print(f"位置：{position}")
+        relative_path = _report_search_relative_path(report_path, args.dir)
+        print(f"相对路径：{relative_path}")
+        print(f"行号：{match.line_number}")
+        if match.is_markdown:
+            print(f"章节：{section}")
+        else:
+            position = section if section == "标题" else f"{section} [编号 {match.number}]"
+            print(f"位置：{position}")
         print(f"原文：{match.context}")
-        if citation_numbers:
+        if not match.is_markdown and citation_numbers:
             print("条目引用：" + "、".join(f"[{number}]" for number in citation_numbers))
             for citation_number in citation_numbers:
                 print(
                     f"查看引用 [{citation_number}]：deep-research report-evidence "
                     f"{shlex.quote(str(report_path))} --citation {citation_number}"
                 )
-        else:
+        elif not match.is_markdown:
             print("条目引用：该片段未标注引用")
-        if evidence_option is not None and section != "引用":
+        if not match.is_markdown and evidence_option is not None and section != "引用":
             print(
                 f"查看证据：deep-research report-evidence {shlex.quote(str(report_path))} "
                 f"{evidence_option} {match.number}"

@@ -51,6 +51,7 @@ def test_search_matches_chinese_conclusions_findings_and_saved_citations(tmp_pat
             number=1,
             context="结论记录了蓝色遮阳棚带来的变化。",
             run_id="报告",
+            line_number=1,
         ),
         SavedReportMatch(
             path=path.resolve(),
@@ -59,6 +60,7 @@ def test_search_matches_chinese_conclusions_findings_and_saved_citations(tmp_pat
             context="现场摘录：蓝色遮阳棚下较为凉爽。",
             run_id="报告",
             citation_numbers=(1,),
+            line_number=1,
         ),
         SavedReportMatch(
             path=path.resolve(),
@@ -68,6 +70,7 @@ def test_search_matches_chinese_conclusions_findings_and_saved_citations(tmp_pat
             title="中文观察记录",
             run_id="报告",
             citation_numbers=(1,),
+            line_number=1,
         ),
     )
     assert path.read_bytes() == before
@@ -146,6 +149,7 @@ def test_search_matches_saved_title_without_borrowing_report_citations(tmp_path,
             context="仅出现在标题的珊瑚档案",
             run_id="saved-title-id",
             report_title="仅出现在标题的珊瑚档案",
+            line_number=1,
         ),
     )
 
@@ -306,6 +310,126 @@ def test_search_returns_empty_tuple_when_no_saved_text_matches(tmp_path):
     )
 
     assert search_saved_reports(tmp_path / "reports", "不存在的词") == ()
+
+
+def test_search_reports_physical_lines_in_multiline_json(tmp_path):
+    path = tmp_path / "multiline.json"
+    path.write_text(
+        json.dumps(
+            {
+                "run_id": "multiline-run",
+                "question": "章节标题关键词",
+                "conclusions": [{"text": "结论关键词"}],
+                "sources": [
+                    {
+                        "id": "source-1",
+                        "title": "来源",
+                        "url": "https://example.org/source",
+                        "text": "原文关键词",
+                    }
+                ],
+            },
+            ensure_ascii=False,
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+
+    matches = search_saved_reports(tmp_path, "关键词")
+
+    assert [(match.section, match.line_number) for match in matches] == [
+        ("标题", 3),
+        ("结论", 6),
+        ("发现", 14),
+        ("引用", 14),
+    ]
+
+
+def test_searches_markdown_with_sections_lines_path_filter_and_without_modifying_files(
+    tmp_path,
+):
+    reports = tmp_path / "reports"
+    first = reports / "first.md"
+    second = reports / "nested" / "second.markdown"
+    first.parent.mkdir(parents=True)
+    second.parent.mkdir(parents=True)
+    first.write_text(
+        "# 城市观察\n\n现场记录\n\n## 结论\n"
+        "蓝色遮阳棚让入口更凉爽。\n\n## 证据\n"
+        "记录了蓝色遮阳棚安装前后的温度。\n",
+        encoding="utf-8",
+    )
+    second.write_text(
+        "海边微气候\n===\n\n## 观察\n记录到蓝色遮阳棚的效果。\n",
+        encoding="utf-8",
+    )
+    before = {path: path.read_bytes() for path in (first, second)}
+
+    matches = search_saved_reports(reports, "蓝色遮阳棚")
+
+    assert [
+        (match.path, match.report_title, match.section, match.line_number, match.is_markdown)
+        for match in matches
+    ] == [
+        (first.resolve(), "城市观察", "结论", 6, True),
+        (first.resolve(), "城市观察", "证据", 9, True),
+        (second.resolve(), "海边微气候", "观察", 5, True),
+    ]
+    assert search_saved_reports(reports, "蓝色遮阳棚", run="nested/second.markdown") == (
+        matches[2],
+    )
+    assert search_saved_reports(reports, "蓝色遮阳棚", limit=1) == matches[:1]
+    assert {path: path.read_bytes() for path in (first, second)} == before
+
+
+def test_markdown_horizontal_rule_after_blank_line_does_not_change_section(tmp_path):
+    report = tmp_path / "report.md"
+    report.write_text(
+        "# 城市观察\n\n背景说明\n\n---\n目标词出现在正文。\n",
+        encoding="utf-8",
+    )
+
+    match = search_saved_reports(tmp_path, "目标词")[0]
+
+    assert match.report_title == "城市观察"
+    assert match.section == "城市观察"
+    assert match.line_number == 6
+
+
+def test_markdown_fence_closes_only_with_a_long_enough_delimiter_line(tmp_path):
+    report = tmp_path / "report.md"
+    report.write_text(
+        "# 城市观察\n"
+        "````python\n"
+        "# 代码标题\n"
+        "```\n"
+        "## 仍在代码块\n"
+        "```` trailing text\n"
+        "```\n"
+        "````\n"
+        "## 结论\n"
+        "目标词出现在结论。\n",
+        encoding="utf-8",
+    )
+
+    match = search_saved_reports(tmp_path, "目标词")[0]
+
+    assert match.report_title == "城市观察"
+    assert match.section == "结论"
+    assert match.line_number == 10
+
+
+def test_search_limit_applies_after_json_and_markdown_matches_are_combined(tmp_path):
+    reports = tmp_path / "reports"
+    report = reports / "report.json"
+    markdown = reports / "notes.md"
+    _write_report(report, conclusion="共同目标词出现在 JSON。")
+    markdown.write_text("# 记录\n共同目标词出现在 Markdown。\n", encoding="utf-8")
+
+    matches = search_saved_reports(reports, "共同目标词")
+
+    assert [match.path for match in matches] == [report.resolve(), markdown.resolve()]
+    assert search_saved_reports(reports, "共同目标词", limit=1) == matches[:1]
 
 
 def test_search_excludes_files_outside_the_requested_directory(tmp_path):

@@ -35,6 +35,7 @@ jobs:
       - run: python scripts/smoke_research_source_check.py
       - run: python scripts/smoke_local_report_search.py
       - run: python scripts/smoke_search_saved_reports.py
+      - run: python scripts/smoke_report_fulltext_search.py
       - run: python scripts/smoke_report_comparison.py
       - run: python scripts/smoke_compare_saved_reports.py
       - run: python scripts/smoke_citation_link_check.py
