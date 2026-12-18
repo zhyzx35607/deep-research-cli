@@ -1493,6 +1493,36 @@ def _parser() -> argparse.ArgumentParser:
         "--timeout", type=float, default=5.0, metavar="秒", help="网页检查超时秒数（默认：5）"
     )
 
+    citation_link_check = commands.add_parser(
+        "citation-link-check",
+        help="检查报告引用链接状态并定位正文引用",
+        description=(
+            "从已保存的研究项目和 Markdown 报告中读取引用链接，对相同链接只请求一次，"
+            "并列出所有关联引用编号及其正文位置。状态分为可访问、明确失效、需要身份验证、"
+            "访问受限和请求失败。仅向引用链接发送 HTTP 请求，不会发送报告正文、项目 JSON "
+            "或模型配置中的凭据；不支持 HEAD 的链接会使用限量读取的 GET 复核。"
+        ),
+    )
+    citation_link_check.add_argument(
+        "project", type=Path, metavar="项目", help="已保存的研究项目 JSON 文件"
+    )
+    citation_link_check.add_argument(
+        "--report", type=Path, required=True, metavar="报告", help="待检查的本地 Markdown 报告"
+    )
+    citation_link_check.add_argument(
+        "--out",
+        type=Path,
+        metavar="清单",
+        help="将简体中文检查清单写入此路径并显示摘要（默认显示完整清单；不能覆盖项目或报告）",
+    )
+    citation_link_check.add_argument(
+        "--timeout",
+        type=float,
+        default=5.0,
+        metavar="秒",
+        help="单个网页请求的超时秒数（必须为正的有限数值；默认：5）",
+    )
+
     citation_audit = commands.add_parser(
         "citation-audit",
         help="离线检查报告中的引用编号与来源条目",
@@ -4042,6 +4072,38 @@ def _citation_check(args: argparse.Namespace) -> int:
     return 0
 
 
+def _citation_link_check(args: argparse.Namespace) -> int:
+    from .citation_link_check import check_report_links, render_markdown
+
+    if args.out:
+        output = args.out.resolve()
+        for input_path, label in ((args.project, "研究项目"), (args.report, "待检查报告")):
+            if output == input_path.resolve() or (
+                output.exists() and input_path.exists() and output.samefile(input_path)
+            ):
+                raise ValueError(f"检查清单输出路径不能覆盖{label}")
+
+    result = check_report_links(args.report, run_path=args.project, timeout=args.timeout)
+    rendered = render_markdown(result)
+    if args.out:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(rendered, encoding="utf-8")
+        print(f"已导出引用链接检查清单：{args.out}")
+        print(
+            f"共检查 {result.checked_count} 个不同链接："
+            f"可访问 {result.count('accessible')} 个、"
+            f"明确失效 {result.count('clearly_broken')} 个、"
+            f"需要身份验证 {result.count('authentication_required')} 个、"
+            f"访问受限 {result.count('restricted')} 个、"
+            f"请求失败 {result.count('request_failed')} 个。"
+        )
+    else:
+        sys.stdout.write(rendered)
+        if rendered and not rendered.endswith("\n"):
+            sys.stdout.write("\n")
+    return 0
+
+
 def _citation_audit(args: argparse.Namespace) -> int:
     from .citation_check import audit_report
     from .citation_check.audit import render_markdown
@@ -4656,6 +4718,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _citation_read(args)
         if args.command == "citation-check":
             return _citation_check(args)
+        if args.command == "citation-link-check":
+            return _citation_link_check(args)
         if args.command == "citation-audit":
             return _citation_audit(args)
         if args.command in {"source-coverage", "来源覆盖"}:
