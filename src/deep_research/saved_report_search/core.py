@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import json
+import re
+from bisect import bisect_right
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -12,7 +15,7 @@ _CONTEXT_RADIUS = 60
 
 @dataclass(frozen=True)
 class SavedReportMatch:
-    """One matching report title, conclusion, finding, or saved citation excerpt."""
+    """One matching report title, conclusion, finding, or saved report passage."""
 
     path: Path
     section: str
@@ -22,6 +25,8 @@ class SavedReportMatch:
     run_id: str = ""
     report_title: str = ""
     citation_numbers: tuple[int, ...] = ()
+    line_number: int = 0
+    is_markdown: bool = False
 
 
 def _first_match(text: str, keyword: str) -> tuple[int, int] | None:
@@ -58,11 +63,16 @@ def _context(text: str, start: int, end: int) -> str:
     return excerpt
 
 
-def _report_files(directory: Path) -> tuple[Path, ...]:
+def _report_files(
+    directory: Path, extensions: tuple[str, ...] = (".json",)
+) -> tuple[Path, ...]:
     resolved_directory = directory.resolve()
     files = []
     seen = set()
-    for path in sorted(directory.rglob("*.json")):
+    supported_extensions = {extension.casefold() for extension in extensions}
+    for path in sorted(directory.rglob("*")):
+        if path.suffix.casefold() not in supported_extensions:
+            continue
         try:
             resolved_path = path.resolve(strict=True)
             if not resolved_path.is_file() or not resolved_path.is_relative_to(resolved_directory):
@@ -74,6 +84,112 @@ def _report_files(directory: Path) -> tuple[Path, ...]:
         seen.add(resolved_path)
         files.append(resolved_path)
     return tuple(files)
+
+
+def _json_string_lines(path: Path) -> tuple[tuple[str, int], ...]:
+    try:
+        source = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        return ()
+
+    decoder = json.JSONDecoder()
+    line_starts = [0]
+    line_starts.extend(index + 1 for index, character in enumerate(source) if character == "\n")
+    strings = []
+    index = 0
+    while index < len(source):
+        if source[index] != '"':
+            index += 1
+            continue
+        try:
+            value, end = decoder.raw_decode(source, index)
+        except json.JSONDecodeError:
+            index += 1
+            continue
+        if isinstance(value, str):
+            following = end
+            while following < len(source) and source[following].isspace():
+                following += 1
+            if following >= len(source) or source[following] != ":":
+                line_number = bisect_right(line_starts, index)
+                strings.append((value, line_number))
+        index = end
+    return tuple(strings)
+
+
+def _json_source_line(
+    path: Path,
+    text: str,
+    keyword: str,
+    source_strings: tuple[tuple[str, int], ...] | None = None,
+) -> int:
+    if source_strings is None:
+        source_strings = _json_string_lines(path)
+    matching_lines = [line_number for source_text, line_number in source_strings if text in source_text]
+    return matching_lines[0] if matching_lines else 0
+
+
+def _markdown_heading(line: str) -> str | None:
+    heading = re.match(r"^ {0,3}(#{1,6})\s+(.+?)\s*#*\s*$", line)
+    if heading is None:
+        return None
+    return heading.group(2).strip()
+
+
+def _markdown_source_matches(path: Path, keyword: str) -> tuple[SavedReportMatch, ...]:
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeError):
+        return ()
+
+    setext_headings: dict[int, str] = {}
+    for index, line in enumerate(lines):
+        if re.fullmatch(r" {0,3}(?:=+|-+)\s*", line) and index:
+            previous = index - 1
+            while previous >= 0 and not lines[previous].strip():
+                previous -= 1
+            if previous >= 0 and _markdown_heading(lines[previous]) is None:
+                setext_headings[previous] = lines[previous].strip()
+
+    current_heading = "正文"
+    report_title = ""
+    matches = []
+    fenced = False
+    fence_marker = ""
+    for index, line in enumerate(lines):
+        fence = re.match(r"^ {0,3}(```+|~~~+)", line)
+        if fence:
+            marker = fence.group(1)
+            if not fenced:
+                fenced = True
+                fence_marker = marker[0]
+            elif marker[0] == fence_marker:
+                fenced = False
+            continue
+
+        heading = None if fenced else _markdown_heading(line)
+        if heading is None and not fenced and index in setext_headings:
+            heading = setext_headings[index]
+        if heading is not None:
+            current_heading = heading
+            if not report_title:
+                report_title = heading
+
+        match = _first_match(line, keyword)
+        if match is None:
+            continue
+        matches.append(
+            SavedReportMatch(
+                path=path,
+                section=current_heading,
+                number=0,
+                context=_context(line, *match),
+                report_title=report_title,
+                line_number=index + 1,
+                is_markdown=True,
+            )
+        )
+    return tuple(matches)
 
 
 def load_saved_reports(
@@ -129,8 +245,52 @@ def search_saved_reports(
     ):
         raise ValueError("结果上限必须是正整数")
 
+    report_directory = Path(directory)
+    json_reports = load_saved_reports(report_directory)
+    markdown_paths = _report_files(report_directory, (".md", ".markdown"))
+    markdown_set = set(markdown_paths)
+
+    if run is not None:
+        selected_json = None
+        for candidate in (Path(run), report_directory / run):
+            try:
+                resolved_path = candidate.resolve()
+            except (OSError, RuntimeError, ValueError):
+                continue
+            selected_json = next(
+                (report for report in json_reports if report.path == resolved_path), None
+            )
+            if selected_json is not None:
+                break
+
+        if selected_json is not None:
+            json_reports = (selected_json,)
+            markdown_paths = ()
+        else:
+            selected_by_id = tuple(report for report in json_reports if report.run_id == str(run))
+            if len(selected_by_id) > 1:
+                raise ValueError(f"研究记录 ID 不唯一，请使用 JSON 文件路径：{run}")
+            if selected_by_id:
+                json_reports = selected_by_id
+                markdown_paths = ()
+            else:
+                selected_markdown = None
+                for candidate in (Path(run), report_directory / run):
+                    try:
+                        resolved_path = candidate.resolve()
+                    except (OSError, RuntimeError, ValueError):
+                        continue
+                    if resolved_path in markdown_set:
+                        selected_markdown = resolved_path
+                        break
+                if selected_markdown is None:
+                    raise ValueError(f"未找到研究记录：{run}")
+                json_reports = ()
+                markdown_paths = (selected_markdown,)
+
     matches = []
-    for report in load_saved_reports(directory, run=run):
+    for report in json_reports:
+        source_strings = _json_string_lines(report.path)
         if _first_match(report.title, keyword) is not None:
             matches.append(
                 SavedReportMatch(
@@ -140,6 +300,9 @@ def search_saved_reports(
                     context=report.title,
                     run_id=report.run_id,
                     report_title=report.title,
+                    line_number=_json_source_line(
+                        report.path, report.title, keyword, source_strings
+                    ),
                 )
             )
 
@@ -159,6 +322,9 @@ def search_saved_reports(
                             run_id=report.run_id,
                             report_title=report.title,
                             citation_numbers=item.source_numbers,
+                            line_number=_json_source_line(
+                                report.path, item.text, keyword, source_strings
+                            ),
                         )
                     )
 
@@ -183,7 +349,13 @@ def search_saved_reports(
                         run_id=report.run_id,
                         report_title=report.title,
                         citation_numbers=(source.number,),
+                        line_number=_json_source_line(
+                            report.path, excerpt, keyword, source_strings
+                        ),
                     )
                 )
+
+    for path in markdown_paths:
+        matches.extend(_markdown_source_matches(path, keyword))
 
     return tuple(matches[:limit])

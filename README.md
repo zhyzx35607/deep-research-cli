@@ -868,32 +868,31 @@ deep-research report-site examples/renewables-run.json \
 
 双击生成的 HTML 后，即使断网也能搜索正文和本地摘录、点击搜索结果定位命中内容。点击“查看联网原文”才会访问原地址。可用仓库内的[离线报告网页示例](examples/offline_report_site/README.md)一键生成中文报告，并按[浏览器验收步骤](examples/offline_report_site/acceptance.md)复现断网验证。
 
-## 从研究结论查看已保存的引用原文
+## 离线搜索已保存报告
 
-`report-search` 在 `--dir` 指定目录及其子目录中搜索已保存的研究报告 JSON，结果显示研究标题、记录 ID、文件路径、命中章节、匹配原文和上下文。除标题、结论、发现和来源摘录外，也会搜索已保存发现关联的证据摘录（包括本地 PDF 引文）。用 `--run` 指定记录 ID 或 JSON 路径，可限定单份记录；`--limit` 限制返回条数，必须为正整数。搜索完全离线，不调用模型或发送外部请求，也不修改原记录。
+`report-search` 递归搜索 `--dir` 目录及其子目录中的研究报告 JSON 和 Markdown 文件：JSON 可检索标题、结论、发现、来源摘录和已保存发现关联的证据摘录（包括本地 PDF 引文），Markdown 可检索正文并显示最近的章节标题。结果包含相对文件路径、命中章节与条目编号（JSON）、匹配行和上下文；`--limit` 可限制结果条数，必须为正整数。用 `--run` 可按记录 ID 或 JSON/Markdown 路径限定单份报告。搜索完全离线，不调用模型或发送外部请求，也不会修改来源报告。
 
-空库会提示“报告目录中没有可搜索的研究记录。”；已有记录但关键词未命中时提示“未找到匹配内容。”。
-
-下面复制仓库内的两份脱敏记录到临时目录，使用中文关键词搜索，再复核报告甲的结论及来源；示例链接使用 `example.org`，命令不会访问它们：
+在仓库根目录安装依赖后，复制脱敏示例到临时目录并进行首次搜索。命令递归搜索子目录，使用中文关键词，最多导出 3 条结果；Markdown 中的报告路径是可点击的本地相对链接：
 
 ```sh
 SEARCH_DIR="$(mktemp -d "${TMPDIR:-/tmp}/report-search.XXXXXX")"
+SEARCH_OUT_DIR="$(mktemp -d "${TMPDIR:-/tmp}/report-search-output.XXXXXX")"
+export UV_PROJECT_ENVIRONMENT="$SEARCH_DIR/venv"
+export UV_CACHE_DIR="$SEARCH_DIR/uv-cache"
+uv sync
+mkdir -p "$SEARCH_DIR/子目录"
 cp examples/report_evidence_reader/报告甲.json "$SEARCH_DIR/报告甲.json"
-cp examples/report_evidence_reader/报告乙.json "$SEARCH_DIR/报告乙.json"
+cp examples/report_evidence_reader/报告乙.json "$SEARCH_DIR/子目录/报告乙.json"
+cat > "$SEARCH_DIR/子目录/现场记录.md" <<'EOF'
+# 社区现场记录
 
-# 搜索目录内的中文原文，最多显示 3 条命中
-deep-research report-search "遮阳棚" --dir "$SEARCH_DIR" --limit 3
-
-# 只搜索报告甲；也可将 JSON 路径替换为结果中的记录 ID
-deep-research report-search "遮阳棚" --dir "$SEARCH_DIR" \
-  --run "$SEARCH_DIR/报告甲.json" --limit 1
-
-# 根据命中结果的路径与编号，查看完整结论及对应的本地来源摘录
-deep-research report-evidence "$SEARCH_DIR/报告甲.json" --conclusion 1
-deep-research report-evidence "$SEARCH_DIR/报告甲.json" --citation 1
+遮阳棚下的午后体感温度较低。
+EOF
+uv run deep-research report-search "遮阳棚" --dir "$SEARCH_DIR" \
+  --limit 3 --out "$SEARCH_OUT_DIR/搜索结果.md"
 ```
 
-处理自己的记录时，将示例路径和编号替换为搜索结果中显示的值。`report-evidence` 也可使用 `--finding` 查看发现。结论或发现只列出该条目明确关联的引用，标题命中不附带来源；若命中片段没有引用，不能把整份报告的来源清单当作该片段的直接证据。显示来源链接或已保存摘录，也不代表已核实来源真实性或报告结论。
+`--out` 将结果写入 Markdown 文件，省略时显示在终端。打开清单中的本地链接可回到相应报告；需要查看完整结论、发现或引用摘录时，可根据结果中的路径和编号运行 `deep-research report-evidence`。示例链接使用 `example.org`，搜索不会访问它们；导出目录与报告目录分开，原报告保持不变。
 
 `report-evidence` 从单个本地研究项目读取结论、发现、引用和已保存的来源摘录。使用 `--conclusion` 或 `--finding` 按编号查看内容及其关联来源，使用 `--citation` 直接查看该项目中的引用。来源保存了发现关联证据但没有来源原文时，也会显示这些证据摘录；若两者都没有，命令会明确提示“未保存原文，仅可查看来源链接”，并保留来源 URL。引用编号只在当前项目内解析；同为 `[1]` 的其他报告不会参与查找。命令不会联网、调用模型或修改项目文件。
 

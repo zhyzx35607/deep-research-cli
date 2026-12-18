@@ -58,17 +58,20 @@ def test_report_search_help_is_chinese(capsys):
     assert "用法：" in output
     assert "关键词" in output
     assert "--dir 报告目录" in output
-    assert "--run 记录ID或JSON路径" in output
+    assert "--run 记录ID或报告路径" in output
+    assert "JSON/Markdown 路径" in output
     assert "--limit 条数" in output
+    assert "--out Markdown路径" in output
     assert "在 --dir 指定的本地报告目录中搜索关键词" in output
 
 
 def test_report_search_formats_each_reports_local_evidence_number(
     tmp_path, monkeypatch, capsys
 ):
-    (tmp_path / "reports").mkdir()
-    first_report = (tmp_path / "报告.json").resolve()
-    second_report = (tmp_path / "嵌套" / "报告.json").resolve()
+    reports_directory = tmp_path / "reports"
+    (reports_directory / "嵌套").mkdir(parents=True)
+    first_report = (reports_directory / "报告.json").resolve()
+    second_report = (reports_directory / "嵌套" / "报告.json").resolve()
     matches = (
         SavedReportMatch(
             path=first_report,
@@ -78,6 +81,7 @@ def test_report_search_formats_each_reports_local_evidence_number(
             title="甲来源",
             run_id="run-a",
             report_title="甲研究",
+            line_number=12,
         ),
         SavedReportMatch(
             path=second_report,
@@ -87,11 +91,12 @@ def test_report_search_formats_each_reports_local_evidence_number(
             title="乙来源",
             run_id="run-b",
             report_title="乙研究",
+            line_number=27,
         ),
     )
 
     def fake_search(directory, keyword):
-        assert directory == tmp_path / "reports"
+        assert directory == reports_directory
         assert keyword == "目标词"
         return matches
 
@@ -99,11 +104,15 @@ def test_report_search_formats_each_reports_local_evidence_number(
         "deep_research.saved_report_search.search_saved_reports", fake_search
     )
 
-    assert cli.main(["report-search", "目标词", "--dir", str(tmp_path / "reports")]) == 0
+    assert cli.main(["report-search", "目标词", "--dir", str(reports_directory)]) == 0
 
     output = capsys.readouterr().out
     assert "路径：" + str(first_report) in output
     assert "路径：" + str(second_report) in output
+    assert "相对路径：报告.json\n" in output
+    assert "相对路径：嵌套/报告.json\n" in output
+    assert "行号：12\n" in output
+    assert "行号：27\n" in output
     assert "研究标题：甲研究" in output
     assert "研究标题：乙研究" in output
     assert "记录ID：run-a" in output
@@ -181,6 +190,8 @@ def test_report_search_displays_real_report_metadata_and_only_explicit_citations
     assert "研究标题：城市降温研究\n" in output
     assert "记录ID：run-local-001\n" in output
     assert f"路径：{saved_report.resolve()}\n" in output
+    assert f"相对路径：{saved_report.name}\n" in output
+    assert "行号：1\n" in output
     assert "位置：结论 [编号 1]\n" in output
     assert "原文：显式关联片段只使用第二来源。\n" in output
     assert "条目引用：[2]\n" in output
@@ -241,18 +252,50 @@ def test_report_search_saved_citation_keeps_its_local_number(saved_report, capsy
 
 
 @pytest.mark.parametrize("invalid_records", (False, True))
-def test_report_search_distinguishes_empty_report_directories(
+def test_report_search_reports_no_records_for_empty_or_invalid_json_directories(
     tmp_path, capsys, invalid_records
 ):
     if invalid_records:
         (tmp_path / "broken.json").write_text("{broken", encoding="utf-8")
         (tmp_path / "not-report.json").write_text("{}", encoding="utf-8")
-    (tmp_path / "notes.md").write_text("关键词不是研究记录。", encoding="utf-8")
 
     assert cli.main(["report-search", "关键词", "--dir", str(tmp_path)]) == 0
 
     captured = capsys.readouterr()
     assert captured.out == "报告目录中没有可搜索的研究记录。\n"
+    assert captured.err == ""
+
+
+def test_report_search_reports_no_hits_for_markdown_only_directory(tmp_path, capsys):
+    (tmp_path / "notes.md").write_text("这是一份普通说明文档。", encoding="utf-8")
+
+    assert cli.main(["report-search", "关键词", "--dir", str(tmp_path)]) == 0
+
+    captured = capsys.readouterr()
+    assert captured.out == "未找到匹配内容。\n"
+    assert captured.err == ""
+
+
+def test_report_search_reports_no_hits_for_selected_markdown_file(tmp_path, capsys):
+    markdown_report = tmp_path / "notes.md"
+    markdown_report.write_text("这是一份普通说明文档。", encoding="utf-8")
+
+    assert (
+        cli.main(
+            [
+                "report-search",
+                "关键词",
+                "--dir",
+                str(tmp_path),
+                "--run",
+                "notes.md",
+            ]
+        )
+        == 0
+    )
+
+    captured = capsys.readouterr()
+    assert captured.out == "未找到匹配内容。\n"
     assert captured.err == ""
 
 
@@ -263,6 +306,93 @@ def test_report_search_distinguishes_no_hits_in_a_real_report(saved_report, caps
     )
 
     assert capsys.readouterr().out == "未找到匹配内容。\n"
+
+
+def test_report_search_exports_markdown_hits_with_relative_line_links(tmp_path, capsys):
+    report_directory = tmp_path / "reports"
+    report_directory.mkdir()
+    report = report_directory / "本地记录.md"
+    report.write_text(
+        "# 研究记录\n\n## 发现\n目标关键词出现在这一行。\n",
+        encoding="utf-8",
+    )
+    output = report_directory / "exports" / "结果.md"
+
+    assert (
+        cli.main(
+            [
+                "report-search",
+                "目标关键词",
+                "--dir",
+                str(report_directory),
+                "--out",
+                str(output),
+            ]
+        )
+        == 0
+    )
+
+    captured = capsys.readouterr()
+    markdown = output.read_text(encoding="utf-8")
+    assert "已导出Markdown搜索结果：" in captured.out
+    assert "研究标题：本地记录" in captured.out
+    assert "章节：发现" in captured.out
+    assert "行号：4" in captured.out
+    assert "report-evidence" not in captured.out
+    assert "# 报告搜索结果\n\n关键词：目标关键词" in markdown
+    assert "[../本地记录.md#L4](../%E6%9C%AC%E5%9C%B0%E8%AE%B0%E5%BD%95.md#L4)" in markdown
+    assert "- 章节：发现\n- 行号：4" in markdown
+    assert "> 目标关键词出现在这一行。" in markdown
+
+
+def test_report_search_export_rejects_overwriting_a_report(saved_report, capsys):
+    before = saved_report.read_bytes()
+
+    assert (
+        cli.main(
+            [
+                "report-search",
+                "显式关联片段",
+                "--dir",
+                str(saved_report.parent),
+                "--out",
+                str(saved_report),
+            ]
+        )
+        == 1
+    )
+
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == "deep-research：搜索结果输出路径不能覆盖报告文件\n"
+    assert saved_report.read_bytes() == before
+
+
+def test_report_search_export_rejects_overwriting_unmatched_markdown_report(
+    saved_report, capsys
+):
+    other_report = saved_report.with_name("其他报告.md")
+    other_report.write_text("不会命中这个关键词。\n", encoding="utf-8")
+    before = other_report.read_bytes()
+
+    assert (
+        cli.main(
+            [
+                "report-search",
+                "显式关联片段",
+                "--dir",
+                str(saved_report.parent),
+                "--out",
+                str(other_report),
+            ]
+        )
+        == 1
+    )
+
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == "deep-research：搜索结果输出路径不能覆盖报告文件\n"
+    assert other_report.read_bytes() == before
 
 
 @pytest.mark.parametrize(
