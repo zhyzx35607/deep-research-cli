@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import pytest
@@ -7,6 +8,38 @@ from deep_research import cli, report_comparison
 
 def _write_report(path: Path, text: str) -> Path:
     path.write_text(text, encoding="utf-8")
+    return path
+
+
+def _write_saved_report(
+    path: Path,
+    *,
+    run_id: str,
+    conclusion: str = "储能系统缩短了峰值需求时段。",
+    source_url: str = "https://example.org/storage",
+    created_at: str = "2026-01-01T00:00:00Z",
+) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps(
+            {
+                "run_id": run_id,
+                "topic": "电网储能研究",
+                "created_at": created_at,
+                "conclusions": [conclusion],
+                "sources": [
+                    {
+                        "id": "storage-report",
+                        "title": "储能评估报告",
+                        "url": source_url,
+                        "text": "储能系统缩短了峰值需求时段。",
+                    }
+                ],
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
     return path
 
 
@@ -101,3 +134,141 @@ def test_report_compare_help_is_simplified_chinese(capsys):
     root_help = capsys.readouterr().out
     assert "report-compare" in root_help
     assert "compare-reports" in root_help
+
+
+def test_report_compare_saved_run_ids_ignores_only_project_id_metadata(
+    tmp_path, capsys
+):
+    report_directory = tmp_path / "saved reports"
+    before = _write_saved_report(
+        report_directory / "first.json",
+        run_id="run-before",
+        created_at="2026-01-01T00:00:00Z",
+    )
+    after = _write_saved_report(
+        report_directory / "nested" / "second.json",
+        run_id="run-after",
+        created_at="2026-12-01T00:00:00Z",
+    )
+    before_bytes, after_bytes = before.read_bytes(), after.read_bytes()
+    output = tmp_path / "same-content.md"
+
+    assert (
+        cli.main(
+            [
+                "report-compare",
+                "run-before",
+                "run-after",
+                "--dir",
+                str(report_directory),
+                "--out",
+                str(output),
+            ]
+        )
+        == 0
+    )
+
+    assert f"已导出双报告比较 Markdown：{output}" in capsys.readouterr().out
+    markdown = output.read_text(encoding="utf-8")
+    assert "未发现文本或来源变化。" in markdown
+    assert "## 段落变化" not in markdown
+    assert "## 来源变化" not in markdown
+    assert before.read_bytes() == before_bytes
+    assert after.read_bytes() == after_bytes
+
+
+def test_report_compare_saved_run_ids_reports_visible_content_and_source_changes(
+    tmp_path, capsys
+):
+    report_directory = tmp_path / "reports"
+    _write_saved_report(report_directory / "first.json", run_id="run-before")
+    _write_saved_report(
+        report_directory / "second.json",
+        run_id="run-after",
+        conclusion="储能系统延长了峰值需求时段。",
+        source_url="https://example.org/revised-storage",
+    )
+    output = tmp_path / "changes.md"
+
+    assert (
+        cli.main(
+            [
+                "compare-reports",
+                "run-before",
+                "run-after",
+                "--dir",
+                str(report_directory),
+                "--output",
+                str(output),
+            ]
+        )
+        == 0
+    )
+
+    capsys.readouterr()
+    markdown = output.read_text(encoding="utf-8")
+    assert "### 修改 · 研究结论" in markdown
+    assert "> - 储能系统缩短了峰值需求时段。" in markdown
+    assert "> - 储能系统延长了峰值需求时段。" in markdown
+    assert "url:https://example.org/storage" in markdown
+    assert "url:https://example.org/revised-storage" in markdown
+
+
+@pytest.mark.parametrize(
+    ("selectors", "records", "message"),
+    (
+        (("missing", "run-after"), ("run-before", "run-after"), "未找到研究记录：missing"),
+        (
+            ("run-before", "run-after"),
+            ("run-before", "run-before", "run-after"),
+            "研究记录 ID 不唯一，请使用 JSON 文件路径：run-before",
+        ),
+    ),
+)
+def test_report_compare_saved_run_ids_reports_selection_errors_in_chinese(
+    tmp_path, capsys, selectors, records, message
+):
+    report_directory = tmp_path / "reports"
+    for index, run_id in enumerate(records):
+        _write_saved_report(report_directory / f"record-{index}.json", run_id=run_id)
+
+    assert (
+        cli.main(
+            [
+                "report-compare",
+                *selectors,
+                "--dir",
+                str(report_directory),
+            ]
+        )
+        == 1
+    )
+
+    assert message in capsys.readouterr().err
+
+
+def test_report_compare_saved_run_id_rejects_output_symlink_to_input(tmp_path, capsys):
+    report_directory = tmp_path / "reports"
+    before = _write_saved_report(report_directory / "first.json", run_id="run-before")
+    _write_saved_report(report_directory / "second.json", run_id="run-after")
+    output_alias = tmp_path / "first-alias.json"
+    output_alias.symlink_to(before)
+    before_bytes = before.read_bytes()
+
+    assert (
+        cli.main(
+            [
+                "report-compare",
+                "run-before",
+                "run-after",
+                "--dir",
+                str(report_directory),
+                "--out",
+                str(output_alias),
+            ]
+        )
+        == 1
+    )
+
+    assert "输出路径不能覆盖任一输入报告" in capsys.readouterr().err
+    assert before.read_bytes() == before_bytes
