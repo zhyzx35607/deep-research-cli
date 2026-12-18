@@ -1225,8 +1225,11 @@ def _parser() -> argparse.ArgumentParser:
 
     report_search = commands.add_parser(
         "report-search",
-        help="离线搜索指定目录中的已保存报告",
-        description="在 --dir 指定的本地报告目录中搜索关键词，不联网或调用模型。",
+        help="离线搜索已保存记录的标题和报告正文",
+        description=(
+            "在 --dir 指定的本地报告目录中搜索关键词，覆盖研究标题、结论、发现和已保存引用原文，"
+            "不联网或调用模型。结果仅显示命中片段明确关联的引用。"
+        ),
     )
     report_search.add_argument("keyword", metavar="关键词", help="要搜索的关键词")
     report_search.add_argument(
@@ -1235,6 +1238,17 @@ def _parser() -> argparse.ArgumentParser:
         required=True,
         metavar="报告目录",
         help="要搜索的本地报告目录",
+    )
+    report_search.add_argument(
+        "--run",
+        metavar="记录ID或JSON路径",
+        help="只搜索指定记录，填写记录 ID 或报告目录中的 JSON 路径",
+    )
+    report_search.add_argument(
+        "--limit",
+        type=int,
+        metavar="条数",
+        help="最多返回的命中条数，必须为正整数（默认：不限制）",
     )
 
     report_comparison = commands.add_parser(
@@ -3651,11 +3665,21 @@ def _evidence_export(args: argparse.Namespace) -> int:
 
 
 def _report_search(args: argparse.Namespace) -> int:
-    from .saved_report_search import search_saved_reports
+    from .saved_report_search import load_saved_reports, search_saved_reports
 
-    matches = search_saved_reports(args.dir, args.keyword)
+    search_options: dict[str, Any] = {}
+    if args.run is not None:
+        search_options["run"] = args.run
+    if args.limit is not None:
+        if args.limit < 1:
+            raise ValueError("--limit 必须是正整数")
+        search_options["limit"] = args.limit
+    matches = search_saved_reports(args.dir, args.keyword, **search_options)
     if not matches:
-        print("未找到匹配内容。")
+        if load_saved_reports(args.dir, run=args.run):
+            print("未找到匹配内容。")
+        else:
+            print("报告目录中没有可搜索的研究记录。")
         return 0
 
     evidence_options = {
@@ -3667,18 +3691,33 @@ def _report_search(args: argparse.Namespace) -> int:
         report_path = Path(match.path).resolve()
         section = str(match.section).strip()
         evidence_option = evidence_options.get(section)
-        if evidence_option is None:
+        if evidence_option is None and section != "标题":
             raise ValueError(f"无法为报告章节 {section!r} 生成 report-evidence 命令")
-        evidence_command = (
-            f"deep-research report-evidence {shlex.quote(str(report_path))} "
-            f"{evidence_option} {match.number}"
-        )
+        citation_numbers = match.citation_numbers
+        if section == "引用" and not citation_numbers:
+            citation_numbers = (match.number,)
+        print(f"研究标题：{match.report_title or report_path.stem}")
+        print(f"记录ID：{match.run_id or report_path.stem}")
         if match.title:
             print(f"标题：{match.title}")
         print(f"路径：{report_path}")
-        print(f"位置：{section} [编号 {match.number}]")
-        print(f"上下文：{match.context}")
-        print(f"查看证据：{evidence_command}")
+        position = section if section == "标题" else f"{section} [编号 {match.number}]"
+        print(f"位置：{position}")
+        print(f"原文：{match.context}")
+        if citation_numbers:
+            print("条目引用：" + "、".join(f"[{number}]" for number in citation_numbers))
+            for citation_number in citation_numbers:
+                print(
+                    f"查看引用 [{citation_number}]：deep-research report-evidence "
+                    f"{shlex.quote(str(report_path))} --citation {citation_number}"
+                )
+        else:
+            print("条目引用：该片段未标注引用")
+        if evidence_option is not None and section != "引用":
+            print(
+                f"查看证据：deep-research report-evidence {shlex.quote(str(report_path))} "
+                f"{evidence_option} {match.number}"
+            )
         print()
     return 0
 

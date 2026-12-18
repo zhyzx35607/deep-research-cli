@@ -6,8 +6,18 @@ import pytest
 from deep_research.saved_report_search import SavedReportMatch, search_saved_reports
 
 
-def _write_report(path: Path, *, conclusion: str = "", excerpt: str = "", title: str = "来源") -> None:
+def _write_report(
+    path: Path,
+    *,
+    conclusion: str = "",
+    excerpt: str = "",
+    title: str = "来源",
+    run_id: str = "",
+    question: str = "",
+) -> None:
     project = {
+        "run_id": run_id,
+        "question": question,
         "conclusions": [{"text": conclusion}] if conclusion else [],
         "sources": [
             {
@@ -40,12 +50,15 @@ def test_search_matches_chinese_conclusions_findings_and_saved_citations(tmp_pat
             section="结论",
             number=1,
             context="结论记录了蓝色遮阳棚带来的变化。",
+            run_id="报告",
         ),
         SavedReportMatch(
             path=path.resolve(),
             section="发现",
             number=1,
             context="现场摘录：蓝色遮阳棚下较为凉爽。",
+            run_id="报告",
+            citation_numbers=(1,),
         ),
         SavedReportMatch(
             path=path.resolve(),
@@ -53,6 +66,8 @@ def test_search_matches_chinese_conclusions_findings_and_saved_citations(tmp_pat
             number=1,
             context="现场摘录：蓝色遮阳棚下较为凉爽。",
             title="中文观察记录",
+            run_id="报告",
+            citation_numbers=(1,),
         ),
     )
     assert path.read_bytes() == before
@@ -61,8 +76,20 @@ def test_search_matches_chinese_conclusions_findings_and_saved_citations(tmp_pat
 def test_citation_number_one_is_scoped_to_each_report_path_and_title(tmp_path):
     first = tmp_path / "reports" / "报告甲.json"
     second = tmp_path / "reports" / "nested" / "报告甲.json"
-    _write_report(first, excerpt="报告甲的本地摘录包含目标词。", title="甲来源")
-    _write_report(second, excerpt="报告乙的本地摘录包含目标词。", title="乙来源")
+    _write_report(
+        first,
+        excerpt="报告甲的本地摘录包含目标词。",
+        title="甲来源",
+        run_id="run-a",
+        question="甲研究标题",
+    )
+    _write_report(
+        second,
+        excerpt="报告乙的本地摘录包含目标词。",
+        title="乙来源",
+        run_id="run-b",
+        question="乙研究标题",
+    )
 
     citations = [
         match
@@ -82,6 +109,193 @@ def test_citation_number_one_is_scoped_to_each_report_path_and_title(tmp_path):
     )
     assert "报告甲" in citations_by_title["甲来源"].context
     assert "报告乙" in citations_by_title["乙来源"].context
+    assert citations_by_title["甲来源"].run_id == "run-a"
+    assert citations_by_title["甲来源"].report_title == "甲研究标题"
+    assert citations_by_title["乙来源"].run_id == "run-b"
+    assert citations_by_title["乙来源"].report_title == "乙研究标题"
+    assert all(match.citation_numbers == (1,) for match in citations)
+
+
+@pytest.mark.parametrize("title_field", ("question", "topic", "query", "name", "title"))
+def test_search_matches_saved_title_without_borrowing_report_citations(tmp_path, title_field):
+    path = tmp_path / "title.json"
+    path.write_text(
+        json.dumps(
+            {
+                "id": "saved-title-id",
+                title_field: "仅出现在标题的珊瑚档案",
+                "sources": [
+                    {
+                        "id": "unrelated",
+                        "title": "无关来源",
+                        "url": "https://example.org/unrelated",
+                        "text": "正文与标题关键词无关。",
+                    }
+                ],
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+
+    assert search_saved_reports(tmp_path, "珊瑚档案") == (
+        SavedReportMatch(
+            path=path.resolve(),
+            section="标题",
+            number=0,
+            context="仅出现在标题的珊瑚档案",
+            run_id="saved-title-id",
+            report_title="仅出现在标题的珊瑚档案",
+        ),
+    )
+
+
+def test_search_preserves_only_each_conclusions_explicit_local_citations(tmp_path):
+    path = tmp_path / "report.json"
+    path.write_text(
+        json.dumps(
+            {
+                "run_id": "linked-run",
+                "question": "来源关联审计",
+                "conclusions": [
+                    {
+                        "text": "目标片段仅指向第二来源。",
+                        "source_ids": ["second", "other-report", "second"],
+                    },
+                    {"text": "目标片段仅指向第一来源。", "source_id": "first"},
+                    {"text": "目标片段没有标注引用。"},
+                    {"text": "目标片段的引用不属于当前报告。", "source_id": "other-report"},
+                ],
+                "sources": [
+                    {
+                        "id": source_id,
+                        "title": f"{source_id} 来源",
+                        "url": f"https://example.org/{source_id}",
+                        "text": f"{source_id} 已保存证据原文。",
+                    }
+                    for source_id in ("first", "second")
+                ],
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    (tmp_path / "other.json").write_text(
+        json.dumps(
+            {
+                "sources": [
+                    {
+                        "id": "other-report",
+                        "title": "其他报告的来源",
+                        "url": "https://example.org/other",
+                        "text": "不能借给当前报告的原文。",
+                    }
+                ]
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+
+    matches = search_saved_reports(tmp_path, "目标片段")
+
+    assert [match.section for match in matches] == ["结论"] * 4
+    assert [match.number for match in matches] == [1, 2, 3, 4]
+    assert [match.citation_numbers for match in matches] == [(2,), (1,), (), ()]
+    assert all(match.path == path.resolve() for match in matches)
+    assert all(match.run_id == "linked-run" for match in matches)
+    assert all(match.report_title == "来源关联审计" for match in matches)
+
+
+def test_search_keeps_unlinked_saved_findings_without_inheriting_sources(tmp_path):
+    path = tmp_path / "notes.json"
+    path.write_text(
+        json.dumps(
+            {
+                "sources": [
+                    {
+                        "id": "unrelated",
+                        "title": "不能借用的来源",
+                        "url": "https://example.org/unrelated",
+                        "text": "另一个议题的原文。",
+                    }
+                ],
+                "resume_session": {
+                    "question_tree": {"questions": [{"id": "question-1", "text": "现场笔记"}]},
+                    "notes": [{"question_id": "question-1", "text": "未引用发现词仍须可检索。"}],
+                },
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+
+    matches = search_saved_reports(tmp_path, "未引用发现词")
+
+    assert len(matches) == 1
+    assert matches[0].section == "发现"
+    assert matches[0].context == "现场笔记：未引用发现词仍须可检索。"
+    assert matches[0].citation_numbers == ()
+
+
+def test_search_filters_by_record_id_or_path_and_limits_hits_in_stable_order(tmp_path):
+    reports = tmp_path / "reports"
+    first = reports / "first.json"
+    second = reports / "nested" / "second.json"
+    _write_report(
+        first,
+        conclusion="共同关键词的甲结论。",
+        excerpt="共同关键词的甲原文。",
+        run_id="run-a",
+        question="共同关键词的甲标题",
+    )
+    _write_report(
+        second,
+        conclusion="共同关键词的乙结论。",
+        excerpt="共同关键词的乙原文。",
+        run_id="run-b",
+        question="共同关键词的乙标题",
+    )
+
+    all_matches = search_saved_reports(reports, "共同关键词")
+    second_matches = tuple(match for match in all_matches if match.path == second.resolve())
+
+    assert {match.run_id for match in all_matches} == {"run-a", "run-b"}
+    assert len(second_matches) == 4
+    for selector in ("run-b", second.resolve(), Path("nested/second.json")):
+        assert search_saved_reports(reports, "共同关键词", run=selector) == second_matches
+        assert (
+            search_saved_reports(reports, "共同关键词", run=selector, limit=2)
+            == second_matches[:2]
+        )
+    assert search_saved_reports(reports, "共同关键词", limit=3) == all_matches[:3]
+
+
+def test_search_rejects_missing_or_ambiguous_record_ids_in_chinese(tmp_path):
+    first = tmp_path / "first.json"
+    second = tmp_path / "second.json"
+    _write_report(first, conclusion="目标词。", run_id="duplicate")
+    _write_report(second, conclusion="目标词。", run_id="duplicate")
+
+    with pytest.raises(ValueError, match="未找到研究记录"):
+        search_saved_reports(tmp_path, "目标词", run="missing")
+    with pytest.raises(ValueError, match="记录 ID 不唯一"):
+        search_saved_reports(tmp_path, "目标词", run="duplicate")
+    assert search_saved_reports(tmp_path, "目标词", run=second)[0].path == second.resolve()
+
+
+def test_search_casefolds_unicode_without_changing_original_context(tmp_path):
+    path = tmp_path / "unicode.json"
+    _write_report(path, conclusion="前" * 80 + "Straße" + "后" * 80)
+
+    matches = search_saved_reports(tmp_path, "  STRASSE  ")
+
+    assert len(matches) == 1
+    assert matches[0].context == "…" + "前" * 60 + "Straße" + "后" * 60 + "…"
+
+    _write_report(path, conclusion="ß")
+    assert search_saved_reports(tmp_path, "s") == ()
+    assert search_saved_reports(tmp_path, "SS")[0].context == "ß"
 
 
 def test_search_returns_empty_tuple_when_no_saved_text_matches(tmp_path):
@@ -101,13 +315,39 @@ def test_search_excludes_files_outside_the_requested_directory(tmp_path):
         tmp_path / "outside.json",
         conclusion="目录外的唯一搜索词。",
     )
+    (reports / "outside-link.json").symlink_to(tmp_path / "outside.json")
+    (reports / "broken-link.json").symlink_to(tmp_path / "missing.json")
 
     assert search_saved_reports(reports, "唯一搜索词") == ()
+    with pytest.raises(ValueError, match="未找到研究记录"):
+        search_saved_reports(reports, "唯一搜索词", run=tmp_path / "outside.json")
+
+
+def test_search_skips_invalid_records_and_deduplicates_local_symlinks(tmp_path):
+    report = tmp_path / "report.json"
+    _write_report(report, conclusion="有效报告的目标词。")
+    (tmp_path / "alias.json").symlink_to(report)
+    (tmp_path / "malformed.json").write_text("{broken", encoding="utf-8")
+    (tmp_path / "not-report.json").write_text('{"sources": "invalid"}', encoding="utf-8")
+
+    matches = search_saved_reports(tmp_path, "目标词")
+
+    assert len(matches) == 1
+    assert matches[0].path == report.resolve()
+
+
+@pytest.mark.parametrize("limit", (0, -1, True, 1.5, "2"))
+def test_search_rejects_nonpositive_or_noninteger_limits(tmp_path, limit):
+    with pytest.raises(ValueError, match="正整数"):
+        search_saved_reports(tmp_path, "关键词", limit=limit)
 
 
 def test_search_validates_keyword_and_directory_in_chinese(tmp_path):
     with pytest.raises(ValueError, match="搜索词不能为空"):
         search_saved_reports(tmp_path, "   ")
+
+    with pytest.raises(TypeError, match="搜索词必须是文本"):
+        search_saved_reports(tmp_path, None)
 
     with pytest.raises(ValueError, match="报告目录不存在"):
         search_saved_reports(tmp_path / "missing", "关键词")
