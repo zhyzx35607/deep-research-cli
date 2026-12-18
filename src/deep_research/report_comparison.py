@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit, urlunsplit
 
 from .citation_check.core import (
     _ANCHOR,
@@ -33,6 +34,7 @@ _CITATION_LINK = re.compile(
 )
 _BRACKET_CITATION = re.compile(r"\[(@?[\w][\w:.-]*(?:\s*[,;，、]\s*@?[\w][\w:.-]*)*)\]")
 _NUMBERED_SOURCE = re.compile(r"^\s*(?:[-*]\s*)?(?:\[\d+\]\s*|\d+[.)、:：]\s+|\[\d+\]:\s*)")
+_FILE_URL = re.compile(r"file://[^\s<>]+", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -65,6 +67,15 @@ class SectionChange:
 
 
 @dataclass(frozen=True)
+class TitleChange:
+    """A report title added, removed, or edited."""
+
+    kind: ChangeKind
+    before: str = ""
+    after: str = ""
+
+
+@dataclass(frozen=True)
 class ReportComparison:
     """Text-only comparison result for two Markdown reports."""
 
@@ -73,10 +84,23 @@ class ReportComparison:
     paragraph_changes: tuple[ParagraphChange, ...]
     source_changes: tuple[SourceChange, ...]
     section_changes: tuple[SectionChange, ...] = ()
+    title_change: TitleChange | None = None
 
     @property
     def has_changes(self) -> bool:
-        return bool(self.paragraph_changes or self.source_changes or self.section_changes)
+        return bool(
+            self.paragraph_changes
+            or self.source_changes
+            or self.section_changes
+            or self.title_change
+        )
+
+
+@dataclass(frozen=True)
+class _ReportText:
+    title: str
+    sections: dict[str, list[str]]
+    title_section: str | None
 
 
 @dataclass(frozen=True)
@@ -98,7 +122,7 @@ def _primary_heading_level(headings: list[tuple[int, str]]) -> int | None:
     return minimum
 
 
-def _report_paragraphs(text: str) -> dict[str, list[str]]:
+def _report_text(text: str) -> _ReportText:
     lines = text.splitlines()
     headings: list[tuple[int, str]] = []
     fence = ""
@@ -115,8 +139,22 @@ def _report_paragraphs(text: str) -> dict[str, list[str]]:
             headings.append((len(heading[1]), heading[2].strip().strip("# ")))
 
     primary_level = _primary_heading_level(headings)
+    report_title = ""
+    if (
+        headings
+        and headings[0][0] == 1
+        and sum(level == 1 for level, _ in headings) == 1
+        and _heading_name(headings[0][1])
+        not in _CONTENTS_HEADINGS | _REFERENCE_HEADINGS | _SOURCE_DIGEST_HEADINGS
+    ):
+        report_title = headings[0][1]
+    title_section = report_title if report_title and primary_level == 1 else None
+    if not headings:
+        title_section = "未分节"
     sections: dict[str, list[str]] = {}
     current_section = "未分节"
+    base_section = current_section
+    nested_sections: dict[int, str] = {}
     current_paragraph: list[str] = []
     skip_level = 0
     fence = ""
@@ -148,25 +186,37 @@ def _report_paragraphs(text: str) -> dict[str, list[str]]:
         heading = _HEADING.match(line)
         if heading:
             flush()
-            level, title = len(heading[1]), heading[2].strip().strip("# ")
-            name = _heading_name(title)
+            level, heading_title = len(heading[1]), heading[2].strip().strip("# ")
+            name = _heading_name(heading_title)
             if skip_level and level <= skip_level:
                 skip_level = 0
             if name in _CONTENTS_HEADINGS or name in _REFERENCE_HEADINGS:
                 skip_level = level
                 if primary_level is None or level <= primary_level:
                     current_section = "未分节"
+                    base_section = current_section
+                    nested_sections.clear()
                 continue
             if name in _SOURCE_DIGEST_HEADINGS:
                 skip_level = 0
             if skip_level:
                 continue
             if primary_level is not None and level <= primary_level:
-                current_section = title if level == primary_level else "未分节"
+                current_section = heading_title if level == primary_level else "未分节"
+                base_section = current_section
+                nested_sections.clear()
                 if level == primary_level:
                     sections.setdefault(current_section, [])
             elif primary_level is None:
-                current_section = title
+                current_section = heading_title
+                base_section = current_section
+                sections.setdefault(current_section, [])
+            else:
+                nested_sections = {
+                    depth: title for depth, title in nested_sections.items() if depth < level
+                }
+                nested_sections[level] = heading_title
+                current_section = " / ".join((base_section, *nested_sections.values()))
                 sections.setdefault(current_section, [])
             continue
 
@@ -182,11 +232,19 @@ def _report_paragraphs(text: str) -> dict[str, list[str]]:
             current_paragraph.append(line.rstrip())
 
     flush()
-    return sections
+    if title_section and not sections.get(title_section):
+        sections.pop(title_section, None)
+    return _ReportText(report_title, sections, title_section)
 
 
 def _source_identity(url: str, anchor: str, title: str) -> str | None:
     if url:
+        parts = urlsplit(url.strip())
+        if parts.scheme.casefold() == "file":
+            normalized = urlunsplit(
+                ("file", parts.netloc.casefold(), parts.path.rstrip("/"), parts.query, "")
+            )
+            return f"url:{normalized}"
         return f"url:{_normalize_url(url)}"
     if anchor:
         return f"id:{anchor.casefold()}"
@@ -208,20 +266,23 @@ def _report_sources(text: str) -> list[_SourceEntry]:
     references, _ = _report_references_and_uses(text)
     entries: list[_SourceEntry] = []
     for reference in references:
-        identity = _source_identity(reference.url, reference.anchor, reference.title)
-        if identity is None:
-            continue
         source_line = (
             lines[reference.line - 1]
             if 0 < reference.line <= len(lines)
             else reference.title
         )
+        source_url = reference.url
+        if not source_url and (file_url := _FILE_URL.search(source_line)):
+            source_url = file_url[0].rstrip(".,;:，。；]})")
+        identity = _source_identity(source_url, reference.anchor, reference.title)
+        if identity is None:
+            continue
         entries.append(
             _SourceEntry(
                 identity=identity,
                 key=reference.key,
                 anchor=reference.anchor,
-                url=reference.url,
+                url=source_url,
                 display=_source_display(source_line),
             )
         )
@@ -339,6 +400,8 @@ def _section_name_key(title: str) -> str:
 def _match_sections(
     before_sections: dict[str, list[str]],
     after_sections: dict[str, list[str]],
+    *,
+    title_sections: tuple[str | None, str | None] = (None, None),
 ) -> tuple[list[tuple[str | None, str | None, str]], tuple[SectionChange, ...]]:
     before_names = list(before_sections)
     after_names = list(after_sections)
@@ -349,8 +412,16 @@ def _match_sections(
     matches: list[tuple[str, str]] = []
     matched_before: set[str] = set()
     matched_after: set[str] = set()
+    before_title_section, after_title_section = title_sections
     for before_name in before_names:
-        candidates = after_by_key.get(_section_name_key(before_name), [])
+        if (
+            before_name == before_title_section
+            and after_title_section is not None
+            and after_title_section in after_sections
+        ):
+            candidates = [after_title_section]
+        else:
+            candidates = after_by_key.get(_section_name_key(before_name), [])
         after_name = next((name for name in candidates if name not in matched_after), None)
         if after_name is not None:
             matches.append((before_name, after_name))
@@ -408,11 +479,30 @@ def compare_reports(before: Path, after: Path) -> ReportComparison:
     after_path = Path(after)
     before_text = before_path.read_text(encoding="utf-8")
     after_text = after_path.read_text(encoding="utf-8")
+    return compare_report_texts(
+        before_text, after_text, before=before_path, after=after_path
+    )
+
+
+def compare_report_texts(
+    before_text: str,
+    after_text: str,
+    *,
+    before: Path,
+    after: Path,
+) -> ReportComparison:
+    """Compare Markdown text with the original input paths retained as labels."""
     before_sources, before_keys, before_anchors = _source_groups(before_text)
     after_sources, after_keys, after_anchors = _source_groups(after_text)
-    before_sections = _report_paragraphs(before_text)
-    after_sections = _report_paragraphs(after_text)
-    section_pairs, section_changes = _match_sections(before_sections, after_sections)
+    before_report = _report_text(before_text)
+    after_report = _report_text(after_text)
+    before_sections = before_report.sections
+    after_sections = after_report.sections
+    section_pairs, section_changes = _match_sections(
+        before_sections,
+        after_sections,
+        title_sections=(before_report.title_section, after_report.title_section),
+    )
     paragraph_changes = _paragraph_changes(
         before_sections,
         after_sections,
@@ -430,12 +520,21 @@ def compare_reports(before: Path, after: Path) -> ReportComparison:
         and after_section is not None
         and section in changed_section_names
     )
+    title_change = None
+    if " ".join(before_report.title.split()) != " ".join(after_report.title.split()):
+        kind: ChangeKind = "modified"
+        if not before_report.title:
+            kind = "added"
+        elif not after_report.title:
+            kind = "removed"
+        title_change = TitleChange(kind, before_report.title, after_report.title)
     return ReportComparison(
-        before=before_path,
-        after=after_path,
+        before=Path(before),
+        after=Path(after),
         paragraph_changes=paragraph_changes,
         source_changes=_source_changes(before_sources, after_sources),
         section_changes=section_changes,
+        title_change=title_change,
     )
 
 
@@ -462,6 +561,13 @@ def format_comparison_markdown(comparison: ReportComparison) -> str:
         *metadata,
         "",
     ]
+    if comparison.title_change:
+        change = comparison.title_change
+        lines.extend(("## 标题变化", "", f"### {labels[change.kind]}", ""))
+        if change.before:
+            lines.extend(("**原文**", "", _quote(change.before), ""))
+        if change.after:
+            lines.extend(("**新文**", "", _quote(change.after), ""))
     if comparison.section_changes:
         lines.extend(("## 章节变化", ""))
         for change in comparison.section_changes:
@@ -494,6 +600,8 @@ __all__ = [
     "ReportComparison",
     "SectionChange",
     "SourceChange",
+    "TitleChange",
+    "compare_report_texts",
     "compare_reports",
     "format_comparison_markdown",
 ]

@@ -1,4 +1,8 @@
+import pytest
+
 from deep_research.report_comparison import (
+    TitleChange,
+    compare_report_texts,
     compare_reports,
     format_comparison_markdown,
 )
@@ -193,3 +197,208 @@ def test_format_comparison_markdown_quotes_changes_and_handles_no_changes(tmp_pa
     assert "比较方向：对比前（较早版本） → 对比后（较新版本）" in no_changes
     assert "文本变化不自动代表事实已被修正" in no_changes
     assert no_changes.endswith("未发现文本或来源变化。\n")
+
+
+def test_title_edit_is_reported_without_section_or_paragraph_changes(tmp_path):
+    before = _write_report(
+        tmp_path, "before.md", "# Original title\n\n## Findings\n\nThe same finding.\n"
+    )
+    after = _write_report(
+        tmp_path, "after.md", "# Updated title\n\n## Findings\n\nThe same finding.\n"
+    )
+
+    comparison = compare_reports(before, after)
+
+    assert comparison.title_change == TitleChange("modified", "Original title", "Updated title")
+    assert comparison.paragraph_changes == ()
+    assert comparison.section_changes == ()
+    assert comparison.source_changes == ()
+    assert comparison.has_changes
+
+    markdown = format_comparison_markdown(comparison)
+    assert "## 标题变化" in markdown
+    assert "> Original title" in markdown
+    assert "> Updated title" in markdown
+
+
+@pytest.mark.parametrize(
+    ("before_text", "after_text", "expected"),
+    [
+        (
+            "# Original title\n\nThe same paragraph.\n",
+            "# Updated title\n\nThe same paragraph.\n",
+            TitleChange("modified", "Original title", "Updated title"),
+        ),
+        (
+            "The same paragraph.\n",
+            "# Added title\n\nThe same paragraph.\n",
+            TitleChange("added", after="Added title"),
+        ),
+        (
+            "# Removed title\n\nThe same paragraph.\n",
+            "The same paragraph.\n",
+            TitleChange("removed", before="Removed title"),
+        ),
+        ("", "# Added title\n", TitleChange("added", after="Added title")),
+        ("# Removed title\n", "", TitleChange("removed", before="Removed title")),
+    ],
+)
+def test_title_changes_preserve_unchanged_unsectioned_body(
+    tmp_path, before_text, after_text, expected
+):
+    comparison = compare_report_texts(
+        before_text,
+        after_text,
+        before=tmp_path / "before.md",
+        after=tmp_path / "after.md",
+    )
+
+    assert comparison.title_change == expected
+    assert comparison.paragraph_changes == ()
+    assert comparison.section_changes == ()
+    assert comparison.source_changes == ()
+
+
+def test_heading_in_fenced_code_is_compared_as_paragraph_text(tmp_path):
+    before_text = "```markdown\n# Original sample\n```\n\n## Findings\n\nThe same finding.\n"
+    after_text = "```markdown\n# Updated sample\n```\n\n## Findings\n\nThe same finding.\n"
+
+    comparison = compare_report_texts(
+        before_text,
+        after_text,
+        before=tmp_path / "before.md",
+        after=tmp_path / "after.md",
+    )
+
+    assert comparison.title_change is None
+    assert len(comparison.paragraph_changes) == 1
+    assert "# Original sample" in comparison.paragraph_changes[0].before
+    assert "# Updated sample" in comparison.paragraph_changes[0].after
+
+
+def test_multiple_h1_headings_remain_report_sections(tmp_path):
+    comparison = compare_report_texts(
+        "# Budget\n\nThe same paragraph.\n\n# Staffing\n\nAnother paragraph.\n",
+        "# Expenses\n\nThe same paragraph.\n\n# Staffing\n\nAnother paragraph.\n",
+        before=tmp_path / "before.md",
+        after=tmp_path / "after.md",
+    )
+
+    assert comparison.title_change is None
+    assert [(change.kind, change.before, change.after) for change in comparison.section_changes] == [
+        ("removed", "Budget", ""),
+        ("added", "", "Expenses"),
+    ]
+
+
+def test_compare_report_texts_retains_paths_without_reading_files(tmp_path):
+    before = tmp_path / "missing-before.json"
+    after = tmp_path / "missing-after.json"
+
+    comparison = compare_report_texts("Same paragraph.", "Same paragraph.", before=before, after=after)
+
+    assert comparison.before == before
+    assert comparison.after == after
+    assert not comparison.has_changes
+    assert not before.exists()
+    assert not after.exists()
+
+
+@pytest.mark.parametrize(
+    ("prefix", "level", "section"),
+    [
+        ("", "###", "证据与发现"),
+        ("### 发现\n\n", "####", "证据与发现 / 发现"),
+    ],
+)
+def test_nested_heading_rename_reports_section_changes(tmp_path, prefix, level, section):
+    before_text = f"# Report\n\n## 证据与发现\n\n{prefix}{level} Original\n\nSame finding.\n"
+    after_text = f"# Report\n\n## 证据与发现\n\n{prefix}{level} Updated\n\nSame finding.\n"
+
+    comparison = compare_report_texts(
+        before_text,
+        after_text,
+        before=tmp_path / "before.md",
+        after=tmp_path / "after.md",
+    )
+
+    assert [(change.kind, change.before, change.after) for change in comparison.section_changes] == [
+        ("removed", f"{section} / Original", ""),
+        ("added", "", f"{section} / Updated"),
+    ]
+    assert [(change.kind, change.section) for change in comparison.paragraph_changes] == [
+        ("removed", f"{section} / Original"),
+        ("added", f"{section} / Updated"),
+    ]
+
+
+def test_nested_heading_content_change_retains_section_path(tmp_path):
+    before_text = "# Report\n\n## 证据与发现\n\n### 发现 1\n\nOriginal finding.\n"
+    after_text = "# Report\n\n## 证据与发现\n\n### 发现 1\n\nUpdated finding.\n"
+
+    comparison = compare_report_texts(
+        before_text,
+        after_text,
+        before=tmp_path / "before.md",
+        after=tmp_path / "after.md",
+    )
+
+    assert [(change.kind, change.section) for change in comparison.paragraph_changes] == [
+        ("modified", "证据与发现 / 发现 1"),
+    ]
+    assert [(change.kind, change.before, change.after) for change in comparison.section_changes] == [
+        ("modified", "证据与发现 / 发现 1", "证据与发现 / 发现 1"),
+    ]
+
+
+def test_local_source_url_changes_are_added_and_removed_despite_reused_anchor(tmp_path):
+    before_text = """# Report
+
+## References
+
+<a id="source-local-1"></a>
+[1]. volunteer-log.txt. file:///tmp/volunteer-log.txt
+"""
+    after_text = """# Report
+
+## References
+
+<a id="source-local-1"></a>
+[1]. soil-sensors.txt. file:///tmp/soil-sensors.txt
+"""
+
+    comparison = compare_report_texts(
+        before_text,
+        after_text,
+        before=tmp_path / "before.md",
+        after=tmp_path / "after.md",
+    )
+
+    assert {(change.kind, change.identity) for change in comparison.source_changes} == {
+        ("removed", "url:file:///tmp/volunteer-log.txt"),
+        ("added", "url:file:///tmp/soil-sensors.txt"),
+    }
+
+
+def test_local_source_anchor_and_citation_renumbering_preserve_identity(tmp_path):
+    before_text = """# Report
+
+## Findings
+
+The finding [1](#source-local-1).
+
+## References
+
+<a id="source-local-1"></a>
+[1]. volunteer-log.txt. file:///tmp/volunteer-log.txt
+"""
+    after_text = before_text.replace("[1]", "[2]").replace("source-local-1", "source-local-2")
+
+    comparison = compare_report_texts(
+        before_text,
+        after_text,
+        before=tmp_path / "before.md",
+        after=tmp_path / "after.md",
+    )
+
+    assert not comparison.has_changes

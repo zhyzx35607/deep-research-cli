@@ -9,7 +9,7 @@
 - 将本地 PDF 逐页加入研究项目并全文检索，引用保留文件名、物理页码和原文片段。扫描件会提示本轮不提供 OCR。
 - 生成带来源链接和引用的 Markdown/HTML 研究简报。
 - 按报告原引用编号逐条阅读，把报告段落、来源标题与地址、已保存原文上下文放在一起，并明确标注摘要或缺失原文。
-- 离线比较两份 Markdown 研究报告，查看章节正文和引用来源文字的新增、删除或修改；引用编号重排不作为变化报告。
+- 离线比较两份已保存的研究报告或 Markdown 报告，查看章节、正文段落和引用来源的变化。
 - 将 Markdown 报告直接导出为带章节目录和引用跳转的单文件 HTML，无需研究项目文件。
 - 将研究项目和报告正文导出为适合打印、分享的中文 PDF，保留章节目录、页码和可点击来源链接。
 - 将现有研究报告和已保存来源打包为单文件离线阅读网页，支持中文搜索、章节导航和引用回跳。
@@ -90,6 +90,7 @@ deep-research report-export runs/海上风电研究.json \
 | 列出报告引用并阅读已保存原文 | `deep-research citation-read runs/报告.md --run runs/研究.json --list` |
 | 将 Markdown 转成单文件离线 HTML | `deep-research report-html-export runs/报告.md --out runs/报告.html` |
 | 打包项目、报告和来源为可搜索网页 | `deep-research report-site runs/研究.json --out runs/研究.site.html` |
+| 按记录 ID 比较两份已保存报告 | `deep-research report-compare 旧记录ID 新记录ID --dir reports --output 变化.md` |
 | 比较两份 Markdown 报告 | `deep-research report-compare 旧版.md 新版.md --out 变化.md` |
 | 比较两次已保存研究结果 | `deep-research run-compare 旧记录.json 新记录.json --out 对照.md` |
 | 检查研究记录中的来源网页 | `deep-research source-check runs/研究.json --timeout 5` |
@@ -1100,26 +1101,40 @@ deep-research 来源对照 examples/renewables-run.json \
 
 ## 比较两份研究报告
 
-`report-compare` 离线比较两份 Markdown 报告，按章节呈现正文段落和引用来源条目的新增、删除或修改。引用编号按对应来源匹配，因此编号重排本身不会列为变化。比较只读取本地文件，不会访问来源网页或改写原报告，也不判断正文和来源信息的事实正确性。
+`report-compare` 可以按记录 ID 离线比较两份已保存的研究报告。用 `--dir` 指定存放 JSON 记录的目录，位置参数依次填写较早版本和较新版本的 ID。比较以 `report-export` 能从记录生成的 Markdown 内容为准，列出报告文字和引用来源的变化，并忽略同一来源的引用编号重排。指定 `--output` 或 `--out` 可保存 Markdown，省略时在终端显示。`compare-reports` 是同一命令的别名。
 
-在仓库根目录安装 CLI 后，可先将比较结果打印到终端：
+比较只读取本地文件，不调用模型、不访问来源网页，也不判断结论真伪。有标题时按章节组织差异，无标题时按段落对照；改动项保留新旧原文，来源保留各自的原始引用编号。相同报告明确显示“未发现文本或来源变化。”，不会改写输入文件。
+
+安装并激活虚拟环境后，在仓库根目录运行以下命令。示例记录虚构的社区图书馆到馆人数，`import --name` 为每个版本设置记录 ID，JSON 文件名通过 `--output` 指定。
 
 ```sh
-deep-research report-compare examples/report-compare/旧版.md examples/report-compare/新版.md
+COMPARE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/report-compare.XXXXXX")"
+mkdir -p "$COMPARE_DIR/资料"
+printf '%s\n' '试点前三周，工作日夜间平均每周到馆 42 人。' > "$COMPARE_DIR/资料/到馆记录.txt"
+deep-research import "$COMPARE_DIR/资料" --name library-before \
+  --output "$COMPARE_DIR/记录/图书馆初稿.json"
+printf '%s\n' '试点前三周，工作日夜间平均每周到馆 47 人。' > "$COMPARE_DIR/资料/到馆记录.txt"
+deep-research import "$COMPARE_DIR/资料" --name library-after \
+  --output "$COMPARE_DIR/记录/图书馆复核.json"
+
+deep-research report-compare library-before library-after --dir "$COMPARE_DIR/记录"
+deep-research report-compare library-before library-after --dir "$COMPARE_DIR/记录" \
+  --output "$COMPARE_DIR/版本变化.md"
+cat "$COMPARE_DIR/版本变化.md"
 ```
 
-也可以用 `--output`（或 `--out`）保存为 Markdown 文件。输出目录不存在时会自动创建：
+在输出的“段落变化”中可对照初稿的 42 人和复核后的 47 人。已有记录可直接使用各自的记录 ID。对独立保存的 UTF-8 Markdown 成稿，直接传入两个文件路径即可。
 
 ```sh
 deep-research report-compare examples/report-compare/旧版.md examples/report-compare/新版.md \
-  --output reports/图书馆报告比较.md
+  --output reports/社区图书馆报告比较.md
 ```
 
-命令的位置参数依次是较早版本和较新版本，输入须为 UTF-8 编码的 Markdown 文件。仓库示例包含正文修改、章节和来源的新增与删除，也展示了同一来源仅因引用编号重排时不会产生变化记录。比较报告内容和逐项说明见[报告比较示例](examples/report-compare/README.md)。
+Markdown 样例展示了正文改写、章节和引用来源的新增与删除，以及同一来源的引用编号重排。见[报告比较示例](examples/report-compare/README.md)。
 
 ## 比较两次已保存研究结果
 
-`run-compare` 读取两次已保存的研究结果 JSON，按来源 `id` 配对，列出新增、移除的来源和变化章节，并在 Markdown 中保留两侧原始引用；`report-compare` 仍用于比较两份 Markdown 报告。
+`run-compare` 读取两次已保存的研究结果 JSON，按来源 `id` 配对，列出新增、移除的来源和变化章节，并在 Markdown 中保留两侧原始引用。
 
 ```sh
 deep-research run-compare 旧记录.json 新记录.json --out 对照.md
@@ -1141,7 +1156,7 @@ deep-research report-evidence --help
 deep-research citation-read --help
 ```
 
-要从头生成简报，可按[开始研究](#开始研究)中的步骤操作。要查看报告版本差异，可直接使用仓库自带的两份 Markdown 文件，见[比较两份研究报告](#比较两份研究报告)。
+要从头生成简报，可按[开始研究](#开始研究)中的步骤操作。要查看报告版本差异，可使用已保存记录的 ID 或 Markdown 文件路径，见[比较两份研究报告](#比较两份研究报告)。
 
 ## 整理研究主张与证据方向
 
@@ -1259,11 +1274,12 @@ python -m pip install -e ".[dev]"
 
 # 与当前 CI 一致的检查
 ruff check .
-python -m pytest -q tests/test_report_export_cli.py tests/test_run_compare.py tests/test_source_check_cli.py tests/test_saved_report_search.py tests/test_saved_report_search_cli.py tests/test_report_evidence_reader.py tests/test_report_evidence_cli.py
+python -m pytest -q tests/test_report_export_cli.py tests/test_run_compare.py tests/test_source_check_cli.py tests/test_saved_report_search.py tests/test_saved_report_search_cli.py tests/test_report_evidence_reader.py tests/test_report_evidence_cli.py tests/test_report_comparison.py tests/test_report_comparison_cli.py
 python scripts/smoke_research_markdown_export.py
 python scripts/smoke_research_run_compare.py
 python scripts/smoke_research_source_check.py
 python scripts/smoke_local_report_search.py
+python scripts/smoke_report_comparison.py
 
 # CI 之外的全量测试及额外报告烟测
 python -m pytest -q

@@ -10,6 +10,7 @@ import shlex
 import sys
 import webbrowser
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -86,7 +87,7 @@ from .reading_list import (
 from .reading_list import (
     update_theme as update_reading_theme,
 )
-from .report_comparison import compare_reports, format_comparison_markdown
+from .report_comparison import compare_report_texts, compare_reports, format_comparison_markdown
 from .report_outline import generate_outline, load_outline, render_outline_markdown, save_outline
 from .resume_session import (
     create_session,
@@ -1254,17 +1255,27 @@ def _parser() -> argparse.ArgumentParser:
     report_comparison = commands.add_parser(
         "report-compare",
         aliases=["compare-reports"],
-        help="离线比较两份 Markdown 研究报告",
+        help="离线比较两份 Markdown 报告或已保存的研究记录",
         description=(
             "离线对照两份报告中可见的内容与来源变化，供人工复核；"
             "不调用模型，也不判断报告结论是否正确。"
         ),
     )
     report_comparison.add_argument(
-        "before_report", type=Path, metavar="比较前报告", help="较早版本的 Markdown 报告路径"
+        "before_report",
+        metavar="比较前报告",
+        help="较早版本的 Markdown 路径，或 --dir 中的记录 ID 或 JSON 路径",
     )
     report_comparison.add_argument(
-        "after_report", type=Path, metavar="比较后报告", help="较新版本的 Markdown 报告路径"
+        "after_report",
+        metavar="比较后报告",
+        help="较新版本的 Markdown 路径，或 --dir 中的记录 ID 或 JSON 路径",
+    )
+    report_comparison.add_argument(
+        "--dir",
+        type=Path,
+        metavar="报告目录",
+        help="从本地报告目录中按记录 ID 或 JSON 路径选择两条研究记录",
     )
     report_comparison.add_argument(
         "--output",
@@ -2976,14 +2987,43 @@ def _compare(args: argparse.Namespace) -> int:
 
 
 def _compare_reports(args: argparse.Namespace) -> int:
-    if args.out and args.out.resolve() in {
-        args.before_report.resolve(),
-        args.after_report.resolve(),
-    }:
-        raise ValueError("Markdown 输出路径不能覆盖任一输入报告")
+    if args.dir is None:
+        before_path, after_path = Path(args.before_report), Path(args.after_report)
+    else:
+        from .saved_report_search import load_saved_reports
+
+        before_path, after_path = (
+            load_saved_reports(args.dir, run=selector)[0].path
+            for selector in (args.before_report, args.after_report)
+        )
+
+    if args.out:
+        try:
+            output_path = args.out.resolve()
+            output_exists = args.out.exists()
+            overwrites_input = any(
+                output_path == path.resolve()
+                or (output_exists and path.exists() and args.out.samefile(path))
+                for path in (before_path, after_path)
+            )
+        except (OSError, RuntimeError) as error:
+            raise ValueError("无法确认输出路径安全，请检查文件路径和权限") from error
+        if overwrites_input:
+            raise ValueError("Markdown 输出路径不能覆盖任一输入报告")
 
     try:
-        comparison = compare_reports(args.before_report, args.after_report)
+        if args.dir is None:
+            comparison = compare_reports(before_path, after_path)
+        else:
+            from .report_export import compose_report, render_markdown
+
+            before_text, after_text = (
+                render_markdown(replace(compose_report(load_saved_run(path)), project_id=""))
+                for path in (before_path, after_path)
+            )
+            comparison = compare_report_texts(
+                before_text, after_text, before=before_path, after=after_path
+            )
     except FileNotFoundError as error:
         raise ValueError(f"未找到报告文件：{error.filename}") from error
     except UnicodeDecodeError as error:
