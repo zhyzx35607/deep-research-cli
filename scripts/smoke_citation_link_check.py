@@ -121,6 +121,7 @@ def _run_link_check(
     )
     output = completed.stdout + completed.stderr
     print(output, end="" if output.endswith("\n") else "\n", flush=True)
+    print(f"正式 CLI 退出码：{completed.returncode}", flush=True)
     if completed.returncode != 0:
         raise RuntimeError(
             f"citation-link-check 退出码为 {completed.returncode}：\n{output}"
@@ -133,6 +134,7 @@ def _expect_result(
     markdown: str,
     path: str,
     line_number: int,
+    column_number: int,
     classification: str,
     evidence: str,
 ) -> None:
@@ -140,17 +142,20 @@ def _expect_result(
         heading = block.split("\n", 1)[0]
         if not heading.startswith("- **") or path not in heading:
             continue
-        if f"：第 {line_number} 行，第 " not in block:
+        if f"：第 {line_number} 行，第 {column_number} 列；" not in block:
             continue
         if not heading.startswith(f"- **{classification}** [打开链接](<"):
             raise AssertionError(f"{path!r} 的分类应为“{classification}”：\n{block}")
         if evidence not in heading:
             raise AssertionError(f"{path!r} 缺少检查依据 {evidence!r}：\n{block}")
         return
-    raise AssertionError(f"未找到 {path!r} 在报告第 {line_number} 行的检查结果：\n{markdown}")
+    raise AssertionError(
+        f"未找到 {path!r} 在报告第 {line_number} 行、第 {column_number} 列的检查结果：\n"
+        f"{markdown}"
+    )
 
 
-def _verify_results(markdown: str, line_numbers: dict[str, int]) -> None:
+def _verify_results(markdown: str, locations: dict[str, tuple[int, int]]) -> None:
     for name, classification, evidence in (
         ("success", "可访问", "HTTP 200"),
         ("redirect", "可访问", "HTTP 200"),
@@ -164,7 +169,8 @@ def _verify_results(markdown: str, line_numbers: dict[str, int]) -> None:
         ("duplicate", "可访问", "重复链接"),
     ):
         path = "/success" if name == "duplicate" else f"/{name}"
-        _expect_result(markdown, path, line_numbers[name], classification, evidence)
+        line_number, column_number = locations[name]
+        _expect_result(markdown, path, line_number, column_number, classification, evidence)
     for secret in (USERNAME, PASSWORD, API_KEY):
         if secret in markdown:
             raise AssertionError("生成的检查结果泄露了凭据")
@@ -265,10 +271,10 @@ def main() -> None:
             "",
             "## 引用链接",
         ]
-        line_numbers: dict[str, int] = {}
+        locations: dict[str, tuple[int, int]] = {}
         for name, entry in report_entries:
-            report_lines.append(entry)
-            line_numbers[name] = len(report_lines)
+            report_lines.append(f"来源 {name}：{entry}")
+            locations[name] = (len(report_lines), report_lines[-1].index("[") + 1)
         report_text = "\n".join(report_lines) + "\n"
         report_path.write_text(report_text, encoding="utf-8")
 
@@ -295,12 +301,16 @@ def main() -> None:
             raise RuntimeError("本地 HTTP 服务未停止")
         if project_path.read_bytes() != project_bytes:
             raise AssertionError("citation-link-check 修改了项目 JSON")
-        if report_path.read_text(encoding="utf-8") != report_text:
+        if report_path.read_bytes() != report_text.encode("utf-8"):
             raise AssertionError("citation-link-check 修改了 Markdown 报告")
 
         markdown = output_path.read_text(encoding="utf-8")
-        _verify_results(markdown, line_numbers)
+        _verify_results(markdown, locations)
         _verify_requests(LinkCheckHandler.requests)
+        print("Markdown 核验通过：中文分类、HTTP 依据及精确引用行列均正确", flush=True)
+        print("输入核验通过：项目 JSON 与原 Markdown 报告逐字节不变", flush=True)
+        print("本地 HTTP 服务已停止；以下为实际导出的 Markdown：", flush=True)
+        print(markdown, end="" if markdown.endswith("\n") else "\n", flush=True)
 
     print(
         "citation-link-check 冒烟验证通过：成功、重定向、HEAD 回退、404/410、401/403/429、"
