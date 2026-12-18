@@ -2,6 +2,5 @@
 
 from smoke_research_markdown_export import main as smoke_markdown_export
 
-
 if __name__ == "__main__":
     smoke_markdown_export()
