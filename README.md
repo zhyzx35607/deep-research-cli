@@ -135,6 +135,19 @@ deep-research report-html-export runs/研究.md \
   --out runs/研究.html
 ```
 
+若来源保存在本地目录，先通过正式 `import` 命令导入，再用导出的项目 JSON 为已有 Markdown 提供来源。将以下来源目录和报告路径替换为自己的实际路径；报告引用编号须与导入 JSON 的 `sources` 顺序对应：
+
+```sh
+mkdir -p runs
+deep-research import ./本地来源目录 --name "本地研究" \
+  --output runs/本地来源.json
+deep-research report-html-export ./已有报告.md \
+  --sources runs/本地来源.json \
+  --out runs/离线报告.html
+```
+
+双击 `runs/离线报告.html` 即可断网阅读正文和已保存的来源摘录，点击引用进入来源卡片，再通过回链返回对应引用；只需传递这个 HTML，无需服务器，也不会改写原 Markdown。
+
 手写报告时，可在正文中用 `[1]` 标注引用，或用 `[@liu2024report](#ref-liu2024report)` 这种键名锚点引用；文末在 `## 参考文献` 或 `## 引用文献` 下写上 `[1] [来源标题](https://example.org/report)`，或用 `<a id="ref-liu2024report"></a>` 后接键名来源条目。导出会把引用跳转到对应来源，重复引用逐次生成独立回链；找不到对应来源的编号会保留为文本并标注“缺失来源”，不生成跳转链接。
 
 也可以离线导出仓库中的[文献综述](examples/literature_review/review.md)：
@@ -148,6 +161,23 @@ deep-research report-html-export examples/literature_review/review.md --out repo
 ```sh
 python scripts/smoke_report_html.py
 ```
+
+验证“本地导入 → 已有 Markdown → 单文件 HTML”的离线引用链路，需要项目依赖、`playwright` Python 包和与其版本匹配的 Chromium；新 Python 环境可先用 `python -m pip install -e . playwright` 准备依赖。仅尚未安装 Chromium 的新环境需要首次联网安装浏览器：
+
+```sh
+python -m playwright install chromium
+```
+
+若 `PLAYWRIGHT_BROWSERS_PATH` 中已有匹配版本的 Chromium，跳过浏览器安装，保留该变量的现有值直接复用，不要重复下载。依赖准备好后，在仓库根目录运行烟测：
+
+```sh
+export TMPDIR="${TMPDIR:-/tmp}"
+python scripts/smoke_offline_citation_html.py
+```
+
+脚本通过禁网的正式 CLI 导入三份本地来源，分别将有引用和无引用的 Markdown 导出为 HTML，再用断网 Chromium 以 `file://` 打开。检查包括已引用/未引用来源的混合分区、保存的摘录、逐次引用与目录跳转、表格和代码呈现及原始 HTML 转义，并确认导入 JSON 与两份 Markdown 均字节不变，外部请求、`pageerror` 和 `console.error` 均为零。
+
+产物位于 `$TMPDIR/offline-citation-html-smoke/`：`cited-report.png` 和 `no-citations-report.png` 分别是两份网页截图，`navigation-verification.json` 记录跳转与检查结果；同目录还保留导入 JSON、两份 Markdown 和生成的 HTML，可双击 HTML 复查。
 
 可在临时虚拟环境中通过正式 CLI 验证报告比较示例；脚本会检查生成的 Markdown、引用编号重排行为，并确认输入报告未被修改：
 

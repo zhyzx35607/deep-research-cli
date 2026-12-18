@@ -324,9 +324,27 @@ def render_html(data: dict[str, Any]) -> str:
     references = ""
     if references_title and not sources_in_sections:
         toc_items.append(f'<li><a href="#references">{references_title}</a></li>')
-        sources = "".join(
-            _source_html(source, show_excerpts=show_excerpts) for source in data["sources"]
-        )
+        source_groups = []
+        for group_id, group_title, cited in (
+            ("cited-sources", "正文已引用的来源", True),
+            ("uncited-sources", "未在正文引用的来源", False),
+        ):
+            cards = "".join(
+                _source_html(source, show_excerpts=show_excerpts)
+                for source in data["sources"]
+                if bool(source["backlinks"]) == cited
+            )
+            if cards:
+                note = (
+                    "<p class=\"source-meta\">仅保存了来源信息，未建立正文引用关系。</p>"
+                    if not cited
+                    else ""
+                )
+                source_groups.append(
+                    f'<section id="{group_id}" aria-label="{group_title}">'
+                    f"<h3>{group_title}</h3>{note}{cards}</section>"
+                )
+        sources = "".join(source_groups)
         if not sources:
             sources = "<p>此研究项目没有已保存的来源。</p>"
         references = f"""<section id="references" tabindex="-1" aria-labelledby="sources-heading">

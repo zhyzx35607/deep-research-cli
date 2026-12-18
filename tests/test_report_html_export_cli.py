@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import sys
+from html import escape
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -27,6 +28,7 @@ class _ReportLinks(HTMLParser):
         self.toc_titles: list[str] = []
         self.citations: list[tuple[str, str, str]] = []
         self.sources: dict[str, str] = {}
+        self.source_sections: dict[str, str] = {}
         self.backlinks: list[tuple[str, str]] = []
         self.external_links: set[str] = set()
         self.resources: list[tuple[str, str]] = []
@@ -36,6 +38,7 @@ class _ReportLinks(HTMLParser):
         self._in_executable_script = False
         self._source = ""
         self._source_tag = ""
+        self._sections: list[str] = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         values = dict(attrs)
@@ -44,9 +47,12 @@ class _ReportLinks(HTMLParser):
             self.all_ids.append(values["id"] or "")
         if tag == "nav" and values.get("aria-label") in {"目录", "章节目录"}:
             self._in_toc = True
+        if tag == "section":
+            self._sections.append(values.get("id") or "")
         if tag in {"article", "li"} and (values.get("id") or "").startswith("source-"):
             self._source = values["id"] or ""
             self._source_tag = tag
+            self.source_sections[self._source] = self._sections[-1] if self._sections else ""
         if tag == "script":
             self._in_executable_script = values.get("type") != "application/json"
         if tag == "a":
@@ -71,6 +77,8 @@ class _ReportLinks(HTMLParser):
         if tag == self._source_tag:
             self._source = ""
             self._source_tag = ""
+        if tag == "section":
+            self._sections.pop()
         if tag == "script":
             self._in_executable_script = False
         if tag == "a":
@@ -206,6 +214,12 @@ def test_markdown_sources_option_preserves_report_citations_and_saved_excerpts(t
                 "url": "https://example.org/city-notice",
                 "text": "开放时段调整为每周五晚间。",
             },
+            {
+                "id": "unused-record",
+                "title": "尚未引用的访谈记录",
+                "url": "https://example.org/unused-record",
+                "text": "访谈尚未纳入报告正文。",
+            },
         ],
     }
     project_path = tmp_path / "来源项目.json"
@@ -230,15 +244,96 @@ def test_markdown_sources_option_preserves_report_citations_and_saved_excerpts(t
         "source-1",
         "source-2",
     ]
-    assert set(document.sources) == {"source-1", "source-2"}
+    assert document.source_sections == {
+        "source-1": "cited-sources",
+        "source-2": "cited-sources",
+        "source-3": "uncited-sources",
+    }
     assert "夜间入馆记录" in document.sources["source-1"]
     assert "闭馆时间延长后，晚间入馆人数增加。" in document.sources["source-1"]
     assert "社区开放通知" in document.sources["source-2"]
     assert "开放时段调整为每周五晚间。" in document.sources["source-2"]
+    assert "访谈尚未纳入报告正文。" in document.sources["source-3"]
+    assert "此来源未在所选章节中引用。" in document.sources["source-3"]
     assert document.external_links == {source["url"] for source in project["sources"]}
-    assert len(document.backlinks) == len(document.citations)
+    assert set(document.backlinks) == {
+        (target, anchor) for _, target, anchor in document.citations
+    }
     assert "[99]（缺失来源：报告未提供对应条目）" in visible_text
     assert "已导出离线 HTML 研究报告" in result.stdout
+    assert document.fragments <= document.ids
+
+
+def test_markdown_sources_cli_preserves_rich_content_and_input_bytes(tmp_path: Path):
+    project = {
+        "sources": [
+            {
+                "id": "local-record",
+                "title": "本地记录",
+                "url": "https://example.org/local-record",
+                "text": "已保存的本地证据。",
+            }
+        ]
+    }
+    project_path = tmp_path / "来源.json"
+    project_path.write_text(json.dumps(project, ensure_ascii=False, indent=2), encoding="utf-8")
+    code = "## 代码内标题[1]\n| 不应成表 | [1] |\n| --- | --- |\n<script>代码示例</script>"
+    raw_html = '<img src="https://example.org/probe.png" onerror="window.offlineProbe = true">'
+    raw_html += "</script><script>window.offlineProbe = true</script>"
+    markdown = (
+        "# 富文本报告\n\n## 结果\n\n"
+        "| 指标 | 数值 | 来源 |\n| :--- | ---: | :---: |\n"
+        "| **夜间开放** | `a|b` | [1] |\n\n"
+        "- 复核清单\n- 保留本地摘录\n\n"
+        "1. 核对数据\n2. 保存记录\n\n"
+        f"```markdown\n{code}\n```\n\n{raw_html}\n"
+    )
+    report = tmp_path / "富文本报告.md"
+    report.write_bytes(markdown.replace("\n", "\r\n").encode("utf-8"))
+    original_project, original_report = project_path.read_bytes(), report.read_bytes()
+    output = tmp_path / "富文本报告.html"
+
+    _run_cli("report-html-export", report, "--sources", project_path, "--out", output)
+    html = output.read_text(encoding="utf-8")
+    document = _ReportLinks()
+    document.feed(html)
+
+    assert project_path.read_bytes() == original_project
+    assert report.read_bytes() == original_report
+    assert html.count("<table>") == 1
+    for heading, alignment in (("指标", "left"), ("数值", "right"), ("来源", "center")):
+        assert f'<th style="text-align: {alignment}">{heading}</th>' in html
+    assert '<td style="text-align: left"><strong>夜间开放</strong></td>' in html
+    assert '<td style="text-align: right"><code>a|b</code></td>' in html
+    assert "<ul><li>复核清单</li><li>保留本地摘录</li></ul>" in html
+    assert "<ol><li>核对数据</li><li>保存记录</li></ol>" in html
+    assert f"<pre><code>{escape(code)}</code></pre>" in html
+    assert escape(raw_html, quote=False) in html
+    assert raw_html in "".join(document.text)
+    assert "window.offlineProbe" not in "".join(document.executable_scripts)
+    assert not document.resources
+    assert [target for _, target, _ in document.citations] == ["source-1"]
+    assert document.fragments <= document.ids
+
+
+def test_markdown_without_citations_keeps_all_sources_in_uncited_section(tmp_path: Path):
+    project_path = tmp_path / "来源.json"
+    project_path.write_bytes(PROJECT.read_bytes())
+    report = tmp_path / "无引用报告.md"
+    report.write_text("# 无引用报告\n\n## 研究方法\n\n本稿尚未建立来源引用。\n", encoding="utf-8")
+    output = tmp_path / "无引用报告.html"
+
+    _run_cli("report-html-export", report, "--sources", project_path, "--out", output)
+    document = _ReportLinks()
+    document.feed(output.read_text(encoding="utf-8"))
+
+    assert document.sources
+    assert set(document.source_sections) == set(document.sources)
+    assert set(document.source_sections.values()) == {"uncited-sources"}
+    assert "cited-sources" not in document.ids
+    assert not document.citations
+    assert not document.backlinks
+    assert all("此来源未在所选章节中引用。" in text for text in document.sources.values())
     assert document.fragments <= document.ids
 
 

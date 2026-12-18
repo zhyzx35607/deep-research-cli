@@ -117,6 +117,65 @@ def _fenced_code_ranges(markdown: str) -> list[tuple[int, int]]:
     return ranges
 
 
+def _split_table_row(line: str) -> list[str]:
+    value = line.strip().removeprefix("|")
+    if value.endswith("|"):
+        before_pipe = value[:-1]
+        backslashes = len(before_pipe) - len(before_pipe.rstrip("\\"))
+        if backslashes % 2 == 0:
+            value = before_pipe
+
+    cells: list[str] = []
+    cell: list[str] = []
+    code_ticks = 0
+    index = 0
+    while index < len(value):
+        character = value[index]
+        if character == "\\" and index + 1 < len(value):
+            if value[index + 1] == "|":
+                cell.append("|")
+                index += 2
+                continue
+            cell.append(value[index : index + 2])
+            index += 2
+            continue
+        if character == "`":
+            end = index + 1
+            while end < len(value) and value[end] == "`":
+                end += 1
+            ticks = end - index
+            if not code_ticks:
+                code_ticks = ticks
+            elif code_ticks == ticks:
+                code_ticks = 0
+            cell.append(value[index:end])
+            index = end
+            continue
+        if character == "|" and not code_ticks:
+            cells.append("".join(cell).strip())
+            cell.clear()
+        else:
+            cell.append(character)
+        index += 1
+    cells.append("".join(cell).strip())
+    return cells
+
+
+def _table_alignments(line: str) -> list[str] | None:
+    cells = _split_table_row(line)
+    if not all(re.fullmatch(r":?-{3,}:?", cell) for cell in cells):
+        return None
+    alignments = []
+    for cell in cells:
+        if cell.startswith(":") and cell.endswith(":"):
+            alignments.append("center")
+        elif cell.endswith(":"):
+            alignments.append("right")
+        else:
+            alignments.append("left")
+    return alignments
+
+
 def _markdown_html(
     markdown: str,
     *,
@@ -237,7 +296,10 @@ def _markdown_html(
     fence_char = ""
     fence_size = 0
     code_lines: list[str] = []
-    for line in lines:
+    line_index = 0
+    while line_index < len(lines):
+        line = lines[line_index]
+        line_index += 1
         stripped = line.strip()
         fence = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", line)
         if not fence_char and fence:
@@ -260,6 +322,40 @@ def _markdown_html(
         anchor_match = re.fullmatch(r'<a\s+id=["\']([^"\']+)["\']\s*>\s*</a>', stripped, re.IGNORECASE)
         if anchor_match:
             continue
+        if line_index < len(lines) and "|" in line:
+            header_cells = _split_table_row(line)
+            alignments = _table_alignments(lines[line_index])
+            if len(header_cells) >= 2 and alignments and len(header_cells) == len(alignments):
+                flush_paragraph()
+                flush_list()
+                flush_quote()
+                width = len(header_cells)
+
+                def table_cells(
+                    cells: list[str], tag: str, table_width: int = width,
+                    table_alignments: list[str] = alignments,
+                ) -> str:
+                    normalized = (cells + [""] * table_width)[:table_width]
+                    return "".join(
+                        f'<{tag} style="text-align: {alignment}">{inline(cell)}</{tag}>'
+                        for cell, alignment in zip(normalized, table_alignments, strict=True)
+                    )
+
+                table_rows = [f"<thead><tr>{table_cells(header_cells, 'th')}</tr></thead><tbody>"]
+                line_index += 1
+                while line_index < len(lines):
+                    row = lines[line_index]
+                    if (
+                        not row.strip()
+                        or "|" not in row
+                        or re.match(r"^ {0,3}(`{3,}|~{3,})", row)
+                    ):
+                        break
+                    table_rows.append(f"<tr>{table_cells(_split_table_row(row), 'td')}</tr>")
+                    line_index += 1
+                table_rows.append("</tbody>")
+                output.append("<table>" + "".join(table_rows) + "</table>")
+                continue
         heading = re.match(r"^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$", line)
         item = re.match(r"^\s{0,3}([-*+] |\d+\. )(.*)$", line)
         quote = re.match(r"^\s{0,3}>\s?(.*)$", line)
@@ -379,6 +475,8 @@ def _custom_sections(
     used_ids = {
         "report-content", "toc", "search-input",
         "search-index", "search-results", "search-status", "search-clear",
+        "cited-sources", "cited-sources-heading",
+        "uncited-sources", "uncited-sources-heading",
     }
     if references_title:
         used_ids.update(("references", "sources-heading"))
