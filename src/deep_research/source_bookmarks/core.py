@@ -71,7 +71,7 @@ def _validated_url(value: str) -> str:
     try:
         parsed = urlsplit(url)
         hostname = parsed.hostname
-        parsed.port
+        _ = parsed.port
     except ValueError:
         return ""
     if parsed.scheme.lower() not in {"http", "https"} or not parsed.netloc or not hostname:
