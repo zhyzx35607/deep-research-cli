@@ -119,6 +119,7 @@ def _run_cli(env: dict[str, str], *args: str | Path) -> subprocess.CompletedProc
         text=True,
         encoding="utf-8",
         timeout=30,
+        check=False,
     )
     if result.stdout.strip():
         print(result.stdout.strip())

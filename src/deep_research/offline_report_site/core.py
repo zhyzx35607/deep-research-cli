@@ -118,9 +118,7 @@ def _fenced_code_ranges(markdown: str) -> list[tuple[int, int]]:
 
 
 def _split_table_row(line: str) -> list[str]:
-    value = line.strip()
-    if value.startswith("|"):
-        value = value[1:]
+    value = line.strip().removeprefix("|")
     if value.endswith("|"):
         before_pipe = value[:-1]
         backslashes = len(before_pipe) - len(before_pipe.rstrip("\\"))
@@ -333,11 +331,14 @@ def _markdown_html(
                 flush_quote()
                 width = len(header_cells)
 
-                def table_cells(cells: list[str], tag: str) -> str:
-                    normalized = (cells + [""] * width)[:width]
+                def table_cells(
+                    cells: list[str], tag: str, table_width: int = width,
+                    table_alignments: list[str] = alignments,
+                ) -> str:
+                    normalized = (cells + [""] * table_width)[:table_width]
                     return "".join(
                         f'<{tag} style="text-align: {alignment}">{inline(cell)}</{tag}>'
-                        for cell, alignment in zip(normalized, alignments, strict=True)
+                        for cell, alignment in zip(normalized, table_alignments, strict=True)
                     )
 
                 table_rows = [f"<thead><tr>{table_cells(header_cells, 'th')}</tr></thead><tbody>"]
