@@ -66,3 +66,24 @@ jobs:
       - run: python scripts/smoke_citation_link_check.py
 
 远端核验退出码：0
+
+后续推送提交远端核验（公开 HTML，非 API 响应）
+记录时间（UTC）：2026-12-18T07:51:44Z
+
+$ git ls-remote origin refs/heads/ai/auto-20261218-research-ruff-ci-recovery
+9e9a850ec7a163f4167b1e5ecf60facc4b69216f	refs/heads/ai/auto-20261218-research-ruff-ci-recovery
+
+$ curl --location --silent --show-error --fail --connect-timeout 10 --max-time 30 https://github.com/zhyzx35607/deep-research-cli/actions/runs/50251278947 --output /tmp/ruff-ci-50251278947.html --write-out "HTTP %{http_code}\n"
+HTTP 200
+2eb0cd3f27b287a35c6ba8db34cfaf67bf381a2e4817becb8cccceb30e14d522  /tmp/ruff-ci-50251278947.html
+<title>docs: 补齐 Ruff 修复复现与验收证据 · zhyzx35607/deep-research-cli@9e9a850 · GitHub</title>
+Status: Success
+checks: completed successfully
+
+$ curl --location --silent --show-error --fail --connect-timeout 10 --max-time 30 https://github.com/zhyzx35607/deep-research-cli/actions/runs/50251278947/workflow --output /tmp/ruff-ci-50251278947-workflow.html --write-out "HTTP %{http_code}\n"
+HTTP 200
+dec8ce680f34fba024a755b0d606a5615c7f554b863e5151b5a17ed423a95302  /tmp/ruff-ci-50251278947-workflow.html
+<a href="/zhyzx35607/deep-research-cli/blob/9e9a850ec7a163f4167b1e5ecf60facc4b69216f/.github/workflows/ci.yml">Workflow file for this run</a>
+<a href="/zhyzx35607/deep-research-cli/commit/9e9a850ec7a163f4167b1e5ecf60facc4b69216f">9e9a850</a>
+
+Run 50251278947 passed for full commit 9e9a850ec7a163f4167b1e5ecf60facc4b69216f. This is not evidence for any later commit.

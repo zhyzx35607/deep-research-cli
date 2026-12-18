@@ -1,0 +1,7 @@
+研究报告 CLI 独立烟测实跑记录
+时间（UTC）：2026-12-18T07:57:33Z
+解释器：/tmp/ruff-ci-recovery-venv/bin/python
+
+$ /tmp/ruff-ci-recovery-venv/bin/python scripts/smoke_report_evidence.py
+/bin/bash: line 9: /tmp/ruff-ci-recovery-venv/bin/python: No such file or directory
+脚本退出码：127
