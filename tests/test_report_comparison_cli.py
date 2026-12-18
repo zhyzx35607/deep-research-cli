@@ -104,6 +104,7 @@ The estimate was 25 percent.
     markdown = output.read_text(encoding="utf-8")
     assert "## 段落变化" in markdown
     assert "### 修改 · Findings" in markdown
+    assert "正文位置：对比前第5行；对比后第5行" in markdown
     assert "> The estimate was 20 percent." in markdown
     assert "> The estimate was 25 percent." in markdown
     assert "比较方向：对比前（较早版本） → 对比后（较新版本）" in markdown
@@ -173,6 +174,7 @@ def test_report_compare_saved_run_ids_ignores_only_project_id_metadata(
     assert "未发现文本或来源变化。" in markdown
     assert "## 段落变化" not in markdown
     assert "## 来源变化" not in markdown
+    assert "## 共同段落" in markdown
     assert before.read_bytes() == before_bytes
     assert after.read_bytes() == after_bytes
 
