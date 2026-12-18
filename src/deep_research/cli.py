@@ -88,6 +88,7 @@ from .reading_list import (
     update_theme as update_reading_theme,
 )
 from .report_comparison import compare_report_texts, compare_reports, format_comparison_markdown
+from .report_matrix import generate_report_matrix
 from .report_outline import generate_outline, load_outline, render_outline_markdown, save_outline
 from .resume_session import (
     create_session,
@@ -1284,6 +1285,26 @@ def _parser() -> argparse.ArgumentParser:
         type=Path,
         metavar="Markdown路径",
         help="Markdown 比较结果输出路径（默认显示在终端；--out 为兼容写法）",
+    )
+
+    report_matrix = commands.add_parser(
+        "report-matrix",
+        help="将多份 Markdown 报告汇总为对照表",
+        description="读取一份或多份 Markdown 报告，生成便于横向查看的报告矩阵。",
+    )
+    report_matrix.add_argument(
+        "reports",
+        nargs="+",
+        type=Path,
+        metavar="报告.md",
+        help="要汇总的 Markdown 报告路径（至少一份）",
+    )
+    report_matrix.add_argument(
+        "--out",
+        type=Path,
+        required=True,
+        metavar="输出.md",
+        help="报告矩阵 Markdown 输出路径",
     )
 
     run_comparison = commands.add_parser(
@@ -3075,6 +3096,27 @@ def _compare_reports(args: argparse.Namespace) -> int:
     return 0
 
 
+def _report_matrix(args: argparse.Namespace) -> int:
+    try:
+        output_path = args.out.resolve()
+        output_exists = args.out.exists()
+        overwrites_input = any(
+            output_path == report_path.resolve()
+            or (output_exists and report_path.exists() and args.out.samefile(report_path))
+            for report_path in args.reports
+        )
+    except (OSError, RuntimeError) as error:
+        raise ValueError("无法确认输出路径安全，请检查文件路径和权限") from error
+    if overwrites_input:
+        raise ValueError("Markdown 输出路径不能覆盖输入报告")
+
+    rendered = generate_report_matrix(args.reports)
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(rendered, encoding="utf-8")
+    print(f"已生成报告矩阵：{args.out}")
+    return 0
+
+
 def _compare_saved_runs(args: argparse.Namespace) -> int:
     input_paths = (args.before_run, args.after_run)
     runs = []
@@ -4648,6 +4690,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _compare(args)
         if args.command in {"report-compare", "compare-reports"}:
             return _compare_reports(args)
+        if args.command == "report-matrix":
+            return _report_matrix(args)
         if args.command == "run-compare":
             return _compare_saved_runs(args)
         if args.command in {"来源对照", "source-compare"}:
