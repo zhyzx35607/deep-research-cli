@@ -382,6 +382,43 @@ def test_searches_markdown_with_sections_lines_path_filter_and_without_modifying
     assert {path: path.read_bytes() for path in (first, second)} == before
 
 
+def test_markdown_horizontal_rule_after_blank_line_does_not_change_section(tmp_path):
+    report = tmp_path / "report.md"
+    report.write_text(
+        "# 城市观察\n\n背景说明\n\n---\n目标词出现在正文。\n",
+        encoding="utf-8",
+    )
+
+    match = search_saved_reports(tmp_path, "目标词")[0]
+
+    assert match.report_title == "城市观察"
+    assert match.section == "城市观察"
+    assert match.line_number == 6
+
+
+def test_markdown_fence_closes_only_with_a_long_enough_delimiter_line(tmp_path):
+    report = tmp_path / "report.md"
+    report.write_text(
+        "# 城市观察\n"
+        "````python\n"
+        "# 代码标题\n"
+        "```\n"
+        "## 仍在代码块\n"
+        "```` trailing text\n"
+        "```\n"
+        "````\n"
+        "## 结论\n"
+        "目标词出现在结论。\n",
+        encoding="utf-8",
+    )
+
+    match = search_saved_reports(tmp_path, "目标词")[0]
+
+    assert match.report_title == "城市观察"
+    assert match.section == "结论"
+    assert match.line_number == 10
+
+
 def test_search_limit_applies_after_json_and_markdown_matches_are_combined(tmp_path):
     reports = tmp_path / "reports"
     report = reports / "report.json"

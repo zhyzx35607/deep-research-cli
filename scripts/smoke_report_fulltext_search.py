@@ -16,8 +16,18 @@ from urllib.parse import unquote, urlsplit
 ROOT = Path(__file__).resolve().parents[1]
 KEYWORD = "树荫"
 MATCHES = (
-    (Path("报告甲.json"), 6, "午后树荫让步行街地表更凉爽，呈现甲报告的现场观察。"),
-    (Path("研读") / "报告乙.md", 6, "记录显示午后树荫能缓和商业街热感，形成乙报告的独立观察。"),
+    (
+        Path("报告甲.json"),
+        "结论",
+        6,
+        "午后树荫让步行街地表更凉爽，呈现甲报告的现场观察。",
+    ),
+    (
+        Path("研读") / "报告乙.md",
+        "现场记录",
+        6,
+        "记录显示午后树荫能缓和商业街热感，形成乙报告的独立观察。",
+    ),
 )
 _MARKDOWN_LINK = re.compile(r"\[[^\]]+\]\((?:<([^>]+)>|([^)]*))\)")
 
@@ -43,10 +53,11 @@ def _line_is_present(block: str, line_number: int) -> bool:
 
 
 def _assert_stdout_matches(output: str) -> None:
-    for relative_path, line_number, context in MATCHES:
-        blocks = output.strip().split("\n\n")
+    blocks = output.strip().split("\n\n")
+    for relative_path, section, line_number, context in MATCHES:
         if not any(
             str(relative_path) in block
+            and section in block
             and context in block
             and _line_is_present(block, line_number)
             for block in blocks
@@ -63,30 +74,32 @@ def _assert_markdown_export(export_path: Path, report_directory: Path) -> None:
         raise AssertionError("report-search 没有生成 --out 指定的 Markdown 文件")
 
     markdown = export_path.read_text(encoding="utf-8")
-    parsed_links = []
-    for match in _MARKDOWN_LINK.finditer(markdown):
-        target = match.group(1) or match.group(2)
-        parsed = urlsplit(target)
-        if parsed.scheme or parsed.netloc:
-            continue
-        linked_path = (export_path.parent / unquote(parsed.path)).resolve()
-        for relative_path, line_number, context in MATCHES:
-            expected_path = (report_directory / relative_path).resolve()
-            if linked_path != expected_path:
-                continue
-            if parsed.fragment not in {
-                f"L{line_number}",
-                f"line-{line_number}",
-                str(line_number),
-            }:
-                continue
-            if context not in markdown:
-                raise AssertionError(f"Markdown 导出缺少命中上下文：{relative_path}")
-            parsed_links.append((relative_path, line_number))
-
-    expected_links = {MATCHES[index][:2] for index in range(len(MATCHES))}
-    if not expected_links.issubset(set(parsed_links)):
-        raise AssertionError("Markdown 导出缺少指向本地报告实际行号的链接")
+    blocks = markdown.strip().split("\n\n")
+    for relative_path, section, line_number, context in MATCHES:
+        expected_path = (report_directory / relative_path).resolve()
+        matching_block = False
+        for block in blocks:
+            for match in _MARKDOWN_LINK.finditer(block):
+                target = match.group(1) or match.group(2)
+                parsed = urlsplit(target)
+                if parsed.scheme or parsed.netloc:
+                    continue
+                linked_path = (export_path.parent / unquote(parsed.path)).resolve()
+                if (
+                    linked_path == expected_path
+                    and parsed.fragment == f"L{line_number}"
+                    and f"- 章节：{section}" in block
+                    and f"- 行号：{line_number}" in block
+                    and context in block
+                ):
+                    matching_block = True
+                    break
+            if matching_block:
+                break
+        if not matching_block:
+            raise AssertionError(
+                f"Markdown 导出没有将路径、章节、行号和命中上下文关联起来：{relative_path}"
+            )
     if KEYWORD not in markdown:
         raise AssertionError("Markdown 导出缺少中文搜索关键词")
 
@@ -121,7 +134,7 @@ def main() -> None:
                 {
                     "run_id": "smoke-report-a",
                     "question": "城市步行环境报告甲",
-                    "conclusions": [{"text": MATCHES[0][2]}],
+                    "conclusions": [{"text": MATCHES[0][3]}],
                     "sources": [],
                 },
                 ensure_ascii=False,
@@ -132,7 +145,7 @@ def main() -> None:
         )
         source_reports[1].write_text(
             "# 商业街热感观察报告乙\n\n## 现场记录\n\n非命中的独立背景说明。\n"
-            f"{MATCHES[1][2]}\n",
+            f"{MATCHES[1][3]}\n",
             encoding="utf-8",
         )
 

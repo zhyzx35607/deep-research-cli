@@ -872,14 +872,17 @@ deep-research report-site examples/renewables-run.json \
 
 `report-search` 递归搜索 `--dir` 目录及其子目录中的研究报告 JSON 和 Markdown 文件：JSON 可检索标题、结论、发现、来源摘录和已保存发现关联的证据摘录（包括本地 PDF 引文），Markdown 可检索正文并显示最近的章节标题。结果包含相对文件路径、命中章节与条目编号（JSON）、匹配行和上下文；`--limit` 可限制结果条数，必须为正整数。用 `--run` 可按记录 ID 或 JSON/Markdown 路径限定单份报告。搜索完全离线，不调用模型或发送外部请求，也不会修改来源报告。
 
-在仓库根目录安装依赖后，复制脱敏示例到临时目录并进行首次搜索。命令递归搜索子目录，使用中文关键词，最多导出 3 条结果；Markdown 中的报告路径是可点击的本地相对链接：
+在仓库根目录运行以下命令创建虚拟环境并安装依赖，然后复制脱敏示例到临时目录进行首次搜索。首次安装通常需要联网下载依赖；搜索过程离线运行。命令递归搜索子目录，使用中文关键词，最多导出 4 条结果；Markdown 中的报告路径是可点击的本地相对链接：
 
 ```sh
-SEARCH_DIR="$(mktemp -d "${TMPDIR:-/tmp}/report-search.XXXXXX")"
-SEARCH_OUT_DIR="$(mktemp -d "${TMPDIR:-/tmp}/report-search-output.XXXXXX")"
-export UV_PROJECT_ENVIRONMENT="$SEARCH_DIR/venv"
-export UV_CACHE_DIR="$SEARCH_DIR/uv-cache"
-uv sync
+test -n "${TMPDIR:-}"
+export SEARCH_ENV="$(mktemp -d "$TMPDIR/deep-research-search-env.XXXXXX")"
+python3 -m venv "$SEARCH_ENV/venv"
+. "$SEARCH_ENV/venv/bin/activate"
+python -m pip install -e .
+
+SEARCH_DIR="$(mktemp -d "$TMPDIR/report-search.XXXXXX")"
+SEARCH_OUT_DIR="$(mktemp -d "$TMPDIR/report-search-output.XXXXXX")"
 mkdir -p "$SEARCH_DIR/子目录"
 cp examples/report_evidence_reader/报告甲.json "$SEARCH_DIR/报告甲.json"
 cp examples/report_evidence_reader/报告乙.json "$SEARCH_DIR/子目录/报告乙.json"
@@ -888,8 +891,8 @@ cat > "$SEARCH_DIR/子目录/现场记录.md" <<'EOF'
 
 遮阳棚下的午后体感温度较低。
 EOF
-uv run deep-research report-search "遮阳棚" --dir "$SEARCH_DIR" \
-  --limit 3 --out "$SEARCH_OUT_DIR/搜索结果.md"
+deep-research report-search "遮阳棚" --dir "$SEARCH_DIR" \
+  --limit 4 --out "$SEARCH_OUT_DIR/搜索结果.md"
 ```
 
 `--out` 将结果写入 Markdown 文件，省略时显示在终端。打开清单中的本地链接可回到相应报告；需要查看完整结论、发现或引用摘录时，可根据结果中的路径和编号运行 `deep-research report-evidence`。示例链接使用 `example.org`，搜索不会访问它们；导出目录与报告目录分开，原报告保持不变。
@@ -1343,9 +1346,9 @@ python -m deep_research.number_evidence --run /tmp/数字示例.json --out /tmp/
 
 ## 开发检查
 
-`.github/workflows/ci.yml` 使用 Python 3.12 安装开发依赖，然后运行 Ruff、报告导出、版本对照、来源检查、本地记录搜索、证据读取、引用链接检查和离线报告网页的定向测试，以及相应烟测。下面在仓库根目录创建全新临时虚拟环境；请先将 `TMPDIR` 设为可写的临时目录。标注的 CI 检查与工作流一致，其后是全量测试和额外报告烟测。首次安装依赖通常需要联网；安装完成后的本地记录搜索不联网，也不需要模型或 API 密钥。
+`.github/workflows/ci.yml` 使用 Python 3.12 安装开发依赖，然后运行 Ruff、报告导出、版本对照、来源检查、本地记录搜索、历史报告全文搜索、双报告比较、证据读取、引用链接检查和离线报告网页的定向测试，以及相应烟测。下面在仓库根目录创建全新临时虚拟环境；请先将 `TMPDIR` 设为可写的临时目录。标注的 CI 检查与工作流一致，其后是全量测试和额外报告烟测。首次安装依赖通常需要联网；安装完成后的本地记录搜索不联网，也不需要模型或 API 密钥。
 
-遇到 `Run ruff check .` 红灯时，先保存失败运行的完整提交号和 runner 原始诊断；如果权限或匿名访问限制导致无法读取日志，须明确记录限制，并把同一提交上的本地复现标记为本地证据，不能称为 runner 原始输出。然后用 Python 3.12 按以下安装方式复现；不要通过忽略规则、排除文件或跳过测试恢复绿灯。重新安装依赖后，应依次完成 Ruff、定向测试和八项烟测；放行前还须核对远端检查的 `head_sha` 与 `git rev-parse HEAD` 完全一致，且所有必需检查均为 `completed / success`。其他提交的绿灯、缺失状态或等待状态都不代表恢复。本轮失败及本地复验的证据边界见 [Ruff 红灯与研究报告入口复验记录](reports/2026-12-18-ruff-cli-followup.md)；前次恢复记录见 [CI 恢复验收记录](reports/2026-12-18-ruff-ci-recovery.md)。
+遇到 `Run ruff check .` 红灯时，先保存失败运行的完整提交号和 runner 原始诊断；如果权限或匿名访问限制导致无法读取日志，须明确记录限制，并把同一提交上的本地复现标记为本地证据，不能称为 runner 原始输出。然后用 Python 3.12 按以下安装方式复现；不要通过忽略规则、排除文件或跳过测试恢复绿灯。重新安装依赖后，应依次完成 Ruff、定向测试和十项烟测；放行前还须核对远端检查的 `head_sha` 与 `git rev-parse HEAD` 完全一致，且所有必需检查均为 `completed / success`。其他提交的绿灯、缺失状态或等待状态都不代表恢复。本轮失败及本地复验的证据边界见 [Ruff 红灯与研究报告入口复验记录](reports/2026-12-18-ruff-cli-followup.md)；前次恢复记录见 [CI 恢复验收记录](reports/2026-12-18-ruff-ci-recovery.md)。
 
 ```sh
 test -n "${TMPDIR:-}"
@@ -1363,7 +1366,9 @@ python scripts/smoke_research_run_compare.py
 python scripts/smoke_research_source_check.py
 python scripts/smoke_local_report_search.py
 python scripts/smoke_search_saved_reports.py
+python scripts/smoke_report_fulltext_search.py
 python scripts/smoke_report_comparison.py
+python scripts/smoke_compare_saved_reports.py
 python scripts/smoke_citation_link_check.py
 python scripts/smoke_research_report_matrix.py
 
@@ -1390,6 +1395,8 @@ python scripts/smoke_evidence_table_export.py
 只验收本地记录搜索时，完成上面的临时虚拟环境创建、激活和安装三步后，运行 `python scripts/smoke_local_report_search.py` 即可。烟测使用脱敏临时记录，清除模型相关环境变量、阻断联网，并校验原记录未被改写。
 
 只验收已保存报告的关键词搜索时，运行 `python scripts/smoke_search_saved_reports.py`。脚本创建临时中文报告文件，通过真实 CLI 检查命中片段与报告路径、无匹配提示和中文结果，并确认原文件未被修改、网络请求被阻断。
+
+只验收历史研究报告全文搜索时，运行 `python scripts/smoke_report_fulltext_search.py`。脚本在临时目录创建 JSON 与 Markdown 报告，通过真实 CLI 检查跨文件中文命中、章节、行号、上下文、无结果提示和 Markdown 本地链接导出，并在搜索前后比较源报告哈希。
 
 以下已有本地烟测也继续保留，作为 CI 工作流之外的辅助验收：
 

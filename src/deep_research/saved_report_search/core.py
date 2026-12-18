@@ -146,9 +146,7 @@ def _markdown_source_matches(path: Path, keyword: str) -> tuple[SavedReportMatch
     for index, line in enumerate(lines):
         if re.fullmatch(r" {0,3}(?:=+|-+)\s*", line) and index:
             previous = index - 1
-            while previous >= 0 and not lines[previous].strip():
-                previous -= 1
-            if previous >= 0 and _markdown_heading(lines[previous]) is None:
+            if lines[previous].strip() and _markdown_heading(lines[previous]) is None:
                 setext_headings[previous] = lines[previous].strip()
 
     current_heading = "正文"
@@ -156,15 +154,24 @@ def _markdown_source_matches(path: Path, keyword: str) -> tuple[SavedReportMatch
     matches = []
     fenced = False
     fence_marker = ""
+    fence_length = 0
     for index, line in enumerate(lines):
-        fence = re.match(r"^ {0,3}(```+|~~~+)", line)
-        if fence:
-            marker = fence.group(1)
-            if not fenced:
-                fenced = True
-                fence_marker = marker[0]
-            elif marker[0] == fence_marker:
+        fence = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", line)
+        if fenced:
+            if (
+                fence is not None
+                and fence.group(1)[0] == fence_marker
+                and len(fence.group(1)) >= fence_length
+                and not fence.group(2).strip()
+            ):
                 fenced = False
+            continue
+        if fence is not None and not (
+            fence.group(1)[0] == "`" and "`" in fence.group(2)
+        ):
+            fenced = True
+            fence_marker = fence.group(1)[0]
+            fence_length = len(fence.group(1))
             continue
 
         heading = None if fenced else _markdown_heading(line)
