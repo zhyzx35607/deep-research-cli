@@ -93,6 +93,7 @@ deep-research report-export runs/海上风电研究.json \
 | 打包项目、报告和来源为可搜索网页 | `deep-research report-site runs/研究.json --out runs/研究.site.html` |
 | 按记录 ID 比较两份已保存报告 | `deep-research report-compare 旧记录ID 新记录ID --dir reports --output 变化.md` |
 | 比较两份 Markdown 报告 | `deep-research report-compare 旧版.md 新版.md --out 变化.md` |
+| 按主题对照两份 Markdown 报告 | `deep-research report-matrix 报告A.md 报告B.md --out 对照表.md` |
 | 比较两次已保存研究结果 | `deep-research run-compare 旧记录.json 新记录.json --out 对照.md` |
 | 检查研究记录中的来源网页 | `deep-research source-check runs/研究.json --timeout 5` |
 | 检查引用链接并定位正文 | `deep-research citation-link-check runs/研究.json --report runs/报告.md --out runs/引用链接检查.md --timeout 5` |
@@ -1198,6 +1199,12 @@ deep-research report-compare examples/report-compare/旧版.md examples/report-c
 ```
 
 Markdown 样例展示了正文改写、章节和引用来源的新增与删除，以及同一来源的引用编号重排。见[报告比较示例](examples/report-compare/README.md)。
+
+`report-matrix` 直接读取 Markdown 报告，按章节主题生成横向对照表，每一列对应一份报告，每个单元格保留该主题的正文和引用来源线索。主题缺失时会标明“本报告未设此主题”；正文未标引用或引用没有对应参考文献条目时也会明确提示。命令只整理报告原文，不推断或补写结论，也不访问网络。
+
+```sh
+deep-research report-matrix reports/方案甲.md reports/方案乙.md --out reports/主题对照.md
+```
 
 ## 比较两次已保存研究结果
 
