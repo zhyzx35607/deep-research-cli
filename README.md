@@ -1169,9 +1169,9 @@ deep-research 来源对照 examples/renewables-run.json \
 
 ## 比较两份研究报告
 
-`report-compare` 可以按记录 ID 离线比较两份已保存的研究报告。用 `--dir` 指定存放 JSON 记录的目录，位置参数依次填写较早版本和较新版本的 ID。比较以 `report-export` 能从记录生成的 Markdown 内容为准，列出报告文字和引用来源的变化，并忽略同一来源的引用编号重排。指定 `--output` 或 `--out` 可保存 Markdown，省略时在终端显示。`compare-reports` 是同一命令的别名。
+`report-compare` 可以按记录 ID 离线比较两份已保存的研究报告，也可以直接读取两份 UTF-8 Markdown 文件。按记录 ID 比较时，用 `--dir` 指定存放 JSON 记录的目录，位置参数依次填写较早版本和较新版本的 ID；比较以 `report-export` 能从记录生成的 Markdown 内容为准。直接比较文件时，位置参数依次填写旧版和新版报告的路径，无需 `--dir`。命令列出新增、删除、修改及共同段落，显示正文行号和引用来源条目的行号，并忽略同一来源的引用编号重排。指定 `--output` 或 `--out` 可保存 Markdown，省略时在终端显示。`compare-reports` 是同一命令的别名。
 
-比较只读取本地文件，不调用模型、不访问来源网页，也不判断结论真伪。有标题时按章节组织差异，无标题时按段落对照；改动项保留新旧原文，来源保留各自的原始引用编号。相同报告明确显示“未发现文本或来源变化。”，不会改写输入文件。
+比较只读取本地文件，不调用模型、不访问来源网页，也不判断结论真伪。有标题时按章节组织差异，无标题时按段落对照；改动项保留新旧原文，共同段落并列显示两份报告中的文本和位置，来源保留各自的原始引用编号及位置。相同报告明确显示“未发现文本或来源变化。”并列出共同段落，不会改写输入文件。
 
 安装并激活虚拟环境后，在仓库根目录运行以下命令。示例记录虚构的社区图书馆到馆人数，`import --name` 为每个版本设置记录 ID，JSON 文件名通过 `--output` 指定。
 
@@ -1196,6 +1196,12 @@ cat "$COMPARE_DIR/版本变化.md"
 ```sh
 deep-research report-compare examples/report-compare/旧版.md examples/report-compare/新版.md \
   --output reports/社区图书馆报告比较.md
+```
+
+运行真实 CLI 冒烟流程，可在 `$TMPDIR` 中生成临时报告、核对差异和来源行号，并确认输入文件字节未变：
+
+```sh
+python scripts/smoke_compare_saved_reports.py
 ```
 
 Markdown 样例展示了正文改写、章节和引用来源的新增与删除，以及同一来源的引用编号重排。见[报告比较示例](examples/report-compare/README.md)。
