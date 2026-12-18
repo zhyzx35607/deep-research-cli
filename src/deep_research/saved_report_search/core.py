@@ -163,14 +163,22 @@ def search_saved_reports(
                     )
 
         for source in report.sources:
-            match = _first_match(source.excerpt, keyword)
-            if match is not None:
+            matching_excerpt = next(
+                (
+                    (excerpt, match)
+                    for excerpt in (source.excerpt, *(item.text for item in source.saved_evidence))
+                    if (match := _first_match(excerpt, keyword)) is not None
+                ),
+                None,
+            )
+            if matching_excerpt is not None:
+                excerpt, match = matching_excerpt
                 matches.append(
                     SavedReportMatch(
                         path=report.path,
                         section="引用",
                         number=source.number,
-                        context=_context(source.excerpt, *match),
+                        context=_context(excerpt, *match),
                         title=source.title,
                         run_id=report.run_id,
                         report_title=report.title,

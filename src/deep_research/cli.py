@@ -3698,7 +3698,21 @@ def _format_report_evidence_source(source: Any) -> str:
         location = f"第 {source.physical_page} 页"
     if location:
         lines.append(f"已保存位置：{location}")
-    lines.extend(("原文：", source.excerpt or NO_SAVED_EXCERPT))
+    if source.excerpt:
+        lines.extend(("原文：", source.excerpt))
+    if source.saved_evidence:
+        lines.append("已保存证据摘录：")
+        for evidence in source.saved_evidence:
+            evidence_location = ""
+            if evidence.filename and evidence.physical_page is not None:
+                evidence_location = f"（{evidence.filename}，第 {evidence.physical_page} 页）"
+            elif evidence.filename:
+                evidence_location = f"（{evidence.filename}）"
+            elif evidence.physical_page is not None:
+                evidence_location = f"（第 {evidence.physical_page} 页）"
+            lines.append(f"{evidence_location}{evidence.text}")
+    if not source.excerpt and not source.saved_evidence:
+        lines.extend(("原文：", NO_SAVED_EXCERPT))
     return "\n".join(lines)
 
 
