@@ -1371,6 +1371,27 @@ def _parser() -> argparse.ArgumentParser:
         help="仅用于 JSON 项目：包含或省略原始证据摘录（默认：include）",
     )
 
+    report_bookmarks = commands.add_parser(
+        "report-bookmarks",
+        help="将 Markdown 报告中的网页来源导出为浏览器书签",
+        description=(
+            "从本地 Markdown 报告提取有效 HTTP(S) 链接，按首次出现顺序去重，"
+            "并导出为可导入浏览器的 Netscape Bookmark HTML；不会修改原报告。"
+        ),
+    )
+    report_bookmarks.add_argument(
+        "report", type=Path, metavar="报告.md", help="本地 Markdown 报告路径"
+    )
+    report_bookmarks.add_argument(
+        "--out",
+        type=Path,
+        metavar="书签.html",
+        help="书签 HTML 输出路径（默认：<报告名>.bookmarks.html）",
+    )
+    report_bookmarks.add_argument(
+        "--title", metavar="标题", default="Bookmarks", help="书签文档标题（默认：Bookmarks）"
+    )
+
     report_pdf_export = commands.add_parser(
         "report-pdf-export",
         help="将研究项目导出为适合打印和分享的中文 PDF 报告",
@@ -4022,6 +4043,38 @@ def _report_html_export(args: argparse.Namespace) -> int:
     return 0
 
 
+def _report_bookmarks(args: argparse.Namespace) -> int:
+    from .source_bookmarks import extract_markdown_bookmarks, render_netscape_html
+
+    report = args.report
+    output = args.out or report.with_name(f"{report.stem}.bookmarks.html")
+    try:
+        overwrites_report = output.resolve() == report.resolve() or (
+            output.exists() and report.exists() and output.samefile(report)
+        )
+    except (OSError, RuntimeError) as error:
+        raise ValueError("无法确认书签输出路径安全，请检查文件路径和权限") from error
+    if overwrites_report:
+        raise ValueError("书签输出路径不能覆盖原始 Markdown 报告")
+
+    try:
+        markdown = report.read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeDecodeError) as error:
+        raise ValueError(f"无法读取 Markdown 报告：{report}；请检查路径和 UTF-8 编码") from error
+
+    rendered = render_netscape_html(
+        extract_markdown_bookmarks(markdown),
+        title=args.title,
+    )
+    try:
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(rendered, encoding="utf-8")
+    except OSError as error:
+        raise ValueError(f"无法写入书签 HTML：{output}；请检查路径和写入权限") from error
+    print(f"已导出浏览器来源书签：{output}")
+    return 0
+
+
 def _report_pdf_export(args: argparse.Namespace) -> int:
     from .report_export import compose_report, missing_source_fields
     from .report_pdf_export import export_pdf
@@ -4860,6 +4913,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _report_search(args)
         if args.command in {"导出网页报告", "report-html-export"}:
             return _report_html_export(args)
+        if args.command == "report-bookmarks":
+            return _report_bookmarks(args)
         if args.command == "report-pdf-export":
             return _report_pdf_export(args)
         if args.command == "report-site":

@@ -90,6 +90,7 @@ deep-research report-export runs/海上风电研究.json \
 | 从研究项目生成 Markdown 报告 | `deep-research report-export runs/研究项目.json --format markdown --out runs/报告.md` |
 | 列出报告引用并阅读已保存原文 | `deep-research citation-read runs/报告.md --run runs/研究.json --list` |
 | 将 Markdown 转成单文件离线 HTML | `deep-research report-html-export runs/报告.md --out runs/报告.html` |
+| 将 Markdown 来源导出为浏览器书签 | `deep-research report-bookmarks runs/报告.md --out runs/来源书签.html` |
 | 打包项目、报告和来源为可搜索网页 | `deep-research report-site runs/研究.json --out runs/研究.site.html` |
 | 按记录 ID 比较两份已保存报告 | `deep-research report-compare 旧记录ID 新记录ID --dir reports --output 变化.md` |
 | 比较两份 Markdown 报告 | `deep-research report-compare 旧版.md 新版.md --out 变化.md` |
@@ -105,7 +106,7 @@ deep-research report-export runs/海上风电研究.json \
 
 ## 安装与离线一键体验
 
-首次安装可能需要联网下载依赖；安装后，导出已有的 Markdown 报告无需联网、模型或 API 密钥，也不会修改原报告。在仓库根目录运行以下命令，使用临时目录创建虚拟环境，导出并打开[社区图书馆脱敏示例](examples/html_export/report.md)：
+首次安装可能需要联网下载依赖；安装后，导出已有的 Markdown 报告无需联网、模型或 API 密钥，也不会修改原报告。已有本地资料时，也可离线运行 `import` 导入资料目录，再用 `report-html-export --sources` 生成网页。导出的单文件 HTML 可断网打开；其中指向原网页的 HTTP(S) 链接仍需联网。在仓库根目录运行以下命令，使用临时目录创建虚拟环境，导出并打开[社区图书馆脱敏示例](examples/html_export/report.md)：
 
 ```sh
 export DEMO_DIR="$(mktemp -d)"
@@ -128,6 +129,14 @@ python -c 'import os, webbrowser; from pathlib import Path; webbrowser.open((Pat
 
 `report-html-export`（中文命令：`导出网页报告`）可直接读取 UTF-8 编码的 `.md` 或 `.markdown` 文件，无需项目 JSON。省略 `--out` 时，网页保存在报告旁，扩展名改为 `.html`；可用 `--title` 自定义网页标题。
 
+`report-bookmarks` 可从 Markdown 报告提取首次出现的有效 HTTP(S) 链接，忽略代码片段和非网页协议，并去重后导出为可导入浏览器的 Netscape Bookmark HTML。省略 `--out` 时，书签文件保存在报告旁，文件名增加 `.bookmarks.html`；可用 `--title` 设置书签文档标题。原报告不会被修改。
+
+```sh
+deep-research report-bookmarks runs/研究.md \
+  --title "研究来源书签" \
+  --out runs/研究来源.html
+```
+
 若要让正文引用跳转到研究项目中保存的来源卡片，并保留来源摘录和原文链接，可用 `--sources` 指定来源项目 JSON。引用编号按该 JSON 的 `sources` 列表顺序对应；`research` 默认生成的 `<报告路径>.sources.json` 可直接使用。编号找不到对应来源时，HTML 会明确标出“缺失来源”；来源未保存摘录时，HTML 会显示提示，CLI 也会给出警告。
 
 ```sh
@@ -149,7 +158,7 @@ deep-research report-html-export ./已有报告.md \
 
 双击 `runs/离线报告.html` 即可断网阅读正文和已保存的来源摘录，点击引用进入来源卡片，再通过回链返回对应引用；只需传递这个 HTML，无需服务器，也不会改写原 Markdown。
 
-手写报告时，可在正文中用 `[1]` 标注引用，或用 `[@liu2024report](#ref-liu2024report)` 这种键名锚点引用；文末在 `## 参考文献` 或 `## 引用文献` 下写上 `[1] [来源标题](https://example.org/report)`，或用 `<a id="ref-liu2024report"></a>` 后接键名来源条目。导出会把引用跳转到对应来源，重复引用逐次生成独立回链；找不到对应来源的编号会保留为文本并标注“缺失来源”，不生成跳转链接。
+手写报告时，可在正文中用 `[1]` 标注引用，或用 `[@liu2024report](#ref-liu2024report)` 这种键名锚点引用；文末在 `## 参考文献` 或 `## 引用文献` 下写上 `[1] [来源标题](https://example.org/report)`，或用 `<a id="ref-liu2024report"></a>` 后接键名来源条目。导出会把引用跳转到对应来源，重复引用逐次生成独立回链；找不到对应来源的编号会保留为文本并标注“缺失来源”，不生成跳转链接。常见参考文献标题还包括 `References`、`Sources`、`Bibliography`、`Works Cited` 和 `来源`。指定 `--sources` 时，数字引用按 JSON 的 `sources` 列表顺序映射；正文中的 HTTP(S) 地址会作为可点击网页链接处理，本地路径和其他协议不会作为网页链接处理。
 
 也可以离线导出仓库中的[文献综述](examples/literature_review/review.md)：
 
@@ -204,7 +213,7 @@ deep-research report-html-export runs/完整报告.md --title "海上风电研�
 
 两次网页导出分别生成 `runs/研究.html` 和 `runs/完整报告.html`。第一条命令将简报编号与 `.sources.json` 中的来源顺序关联，HTML 保留已保存摘录和原文链接；第二条命令则从示例研究项目生成正式 Markdown 报告。如果已有自己的研究项目，可将示例路径替换为项目 JSON，再[直接从 JSON 导出网页](#导出完整研究报告)。
 
-`research` 也可以指定一个或多个网页：
+`research` 是联网检索命令，不是离线命令：省略 `--source` 时会检索并抓取 Wikipedia，指定 `--source` 时会抓取对应网页；未设置 `OPENAI_API_KEY` 只会跳过模型综合，不会关闭联网抓取。`research` 也可以指定一个或多个网页：
 
 ```sh
 deep-research research "热泵市场动态" \
