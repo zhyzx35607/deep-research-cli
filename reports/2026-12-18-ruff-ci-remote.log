@@ -1,0 +1,68 @@
+GitHub Actions 远端核验（公开 HTML，不是 runner 原始日志或 API JSON）
+记录时间（UTC）：2026-12-18T07:29:17Z
+
+$ curl --location --silent --show-error --fail --connect-timeout 10 --max-time 60 https://github.com/zhyzx35607/deep-research-cli/actions/runs/50244061411 --output /tmp/ruff-ci-50244061411-summary.html --write-out "HTTP %{http_code}\n"
+HTTP 200
+a0c9fc8551a828c362dc72c7feaee53a79d29fd7c21fc1b32848ada224da7d56  /tmp/ruff-ci-50244061411-summary.html
+
+$ curl --location --silent --show-error --fail --connect-timeout 10 --max-time 60 https://github.com/zhyzx35607/deep-research-cli/actions/runs/50244061411/workflow --output /tmp/ruff-ci-50244061411-workflow.html --write-out "HTTP %{http_code}\n"
+HTTP 200
+8e8b97ca4b83141b4f0ad4f0284271d09c74dccba168d4ffb52bfd1b05b29f57  /tmp/ruff-ci-50244061411-workflow.html
+
+原始 HTML 的必要字段（省略页面追踪字段和会话字段）：
+  <title>[CI全绿修复与深度重规划] 修复 Ruff 红灯并恢复研究报告命令验收 · zhyzx35607/deep-research-cli@f7e4793 · GitHub</title>
+          Triggered via pull request
+            <relative-time tense="past" datetime="2026-12-18T06:56:55Z" data-view-component="true">December 18, 2026 06:56</relative-time>
+        <span class="h4 color-fg-default">Success</span>
+      data-concluded="true"
+      href="/zhyzx35607/deep-research-cli/actions/runs/50244061411/job/154963310708"
+      <h4>Workflow file for this run</h4>
+        <a href="/zhyzx35607/deep-research-cli/blob/f7e479326ce9291fb4b6f1bc265e457512de9084/.github/workflows/ci.yml"
+        <a href="/zhyzx35607/deep-research-cli/commit/f7e479326ce9291fb4b6f1bc265e457512de9084" class="text-mono Link--secondary Link--inTextBlock">f7e4793</a>
+
+$ python - （解析公开页面，断言运行、成功状态、完整 SHA 与工作流内容一致）
+PASS run_id=50244061411；公开摘要 Status=Success；checks 已结束且 completed successfully
+PASS 运行专属 workflow 页面完整提交号=f7e479326ce9291fb4b6f1bc265e457512de9084
+PASS 页面内工作流与此提交逐字节相同；blob=b7cf7805c2848d08b5eaa0e2eadad2584e4e06b4
+工作流提交内容 SHA-256：7352866fa77fdaf78441e013b7b242390d2784e8b425ffb2a4c07696369e297a
+已核对工作流：
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      EXPECTED_SHA: ${{ github.event_name == 'push' && github.sha || github.event.pull_request.head.sha }}
+    steps:
+      - name: 确认事件提供了完整提交号
+        run: '[[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]'
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.EXPECTED_SHA }}
+          persist-credentials: false
+      - name: 核对待测提交
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -e ".[dev]"
+      - run: ruff check .
+      - run: python -m pytest -q tests/test_report_export_cli.py tests/test_run_compare.py tests/test_source_check_cli.py tests/test_saved_report_search.py tests/test_saved_report_search_cli.py tests/test_report_evidence_reader.py tests/test_report_evidence_cli.py tests/test_report_comparison.py tests/test_report_comparison_cli.py tests/test_citation_link_check.py tests/test_citation_link_check_cli.py tests/test_report_html_export_cli.py tests/test_offline_report_site_cli.py
+      - run: python scripts/smoke_research_markdown_export.py
+      - run: python scripts/smoke_research_run_compare.py
+      - run: python scripts/smoke_research_source_check.py
+      - run: python scripts/smoke_local_report_search.py
+      - run: python scripts/smoke_report_comparison.py
+      - run: python scripts/smoke_citation_link_check.py
+
+远端核验退出码：0
