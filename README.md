@@ -1331,22 +1331,30 @@ python -m deep_research.number_evidence --run /tmp/数字示例.json --out /tmp/
 
 ## 开发检查
 
-`.github/workflows/ci.yml` 使用 Python 3.12 安装开发依赖，然后运行 Ruff、报告导出与版本对照、来源检查、本地记录搜索与证据读取的定向测试，以及相应烟测。下面在仓库根目录创建全新临时虚拟环境；标注的 CI 检查与工作流一致，其后是全量测试和额外报告烟测。首次安装依赖通常需要联网；安装完成后的本地记录搜索不联网，也不需要模型或 API 密钥。
+`.github/workflows/ci.yml` 使用 Python 3.12 安装开发依赖，然后运行 Ruff、报告导出、版本对照、来源检查、本地记录搜索、证据读取、引用链接检查和离线报告网页的定向测试，以及相应烟测。下面在仓库根目录创建全新临时虚拟环境；请先将 `TMPDIR` 设为可写的临时目录。标注的 CI 检查与工作流一致，其后是全量测试和额外报告烟测。首次安装依赖通常需要联网；安装完成后的本地记录搜索不联网，也不需要模型或 API 密钥。
+
+遇到 `Run ruff check .` 红灯时，先保存失败运行的完整提交号、原始诊断规则和文件位置，再用 Python 3.12 按以下安装方式复现；不要通过忽略规则、排除文件或跳过测试恢复绿灯。重新安装依赖后，应依次完成 Ruff、定向测试和六项烟测；放行前还须核对远端检查的 `head_sha` 与 `git rev-parse HEAD` 完全一致，且所有必需检查均为 `completed / success`。其他提交的绿灯、缺失状态或等待状态都不代表恢复。本次历史失败与本地复验的证据边界见 [CI 恢复验收记录](reports/2026-12-18-ruff-ci-recovery.md)。
 
 ```sh
-CHECK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/deep-research-check.XXXXXX")"
+test -n "${TMPDIR:-}"
+CHECK_DIR="$(mktemp -d "$TMPDIR/deep-research-check.XXXXXX")"
+export PIP_CACHE_DIR="$CHECK_DIR/pip-cache"
 python3.12 -m venv "$CHECK_DIR/venv"
 . "$CHECK_DIR/venv/bin/activate"
 python -m pip install -e ".[dev]"
 
 # 与当前 CI 一致的检查
 ruff check .
-python -m pytest -q tests/test_report_export_cli.py tests/test_run_compare.py tests/test_source_check_cli.py tests/test_saved_report_search.py tests/test_saved_report_search_cli.py tests/test_report_evidence_reader.py tests/test_report_evidence_cli.py tests/test_report_comparison.py tests/test_report_comparison_cli.py
+python -m pytest -q tests/test_report_export_cli.py tests/test_run_compare.py tests/test_source_check_cli.py tests/test_saved_report_search.py tests/test_saved_report_search_cli.py tests/test_report_evidence_reader.py tests/test_report_evidence_cli.py tests/test_report_comparison.py tests/test_report_comparison_cli.py tests/test_citation_link_check.py tests/test_citation_link_check_cli.py tests/test_report_html_export_cli.py tests/test_offline_report_site_cli.py
 python scripts/smoke_research_markdown_export.py
 python scripts/smoke_research_run_compare.py
 python scripts/smoke_research_source_check.py
 python scripts/smoke_local_report_search.py
 python scripts/smoke_report_comparison.py
+python scripts/smoke_citation_link_check.py
+
+# 使用模块入口再次确认同一套 Ruff 规则
+python -m ruff check .
 
 # CI 之外的全量测试及额外报告烟测
 python -m pytest -q
@@ -1360,6 +1368,8 @@ python scripts/smoke_citation_reader.py
 python scripts/smoke_evidence_table_export.py
 python scripts/smoke_saved_report_search.py
 ```
+
+只验收引用链接检查时，完成临时环境创建、激活和安装后，运行 `python scripts/smoke_citation_link_check.py`。脚本启动本地 HTTP 服务，通过真实 `python -m deep_research citation-link-check` 检查正常、重定向和失效链接，打印中文结果、CLI 退出码及实际导出的 Markdown，并核对精确引用行列、URL 去重和输入文件逐字节不变；结束后关闭服务并清理临时文件，不需要模型或外网引用站点。
 
 只验收本地记录搜索时，完成上面的临时虚拟环境创建、激活和安装三步后，运行 `python scripts/smoke_local_report_search.py` 即可。烟测使用脱敏临时记录，清除模型相关环境变量、阻断联网，并校验原记录未被改写。
 

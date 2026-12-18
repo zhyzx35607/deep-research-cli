@@ -1,0 +1,97 @@
+Ruff failed-commit reproduction and repair verification
+记录时间（UTC）：2026-12-18
+Ruff：
+ruff 0.17.7
+
+$ git -C /tmp/ruff-repro-4d79e9b rev-parse HEAD
+4d79e9b2306b21ce7cfa8e5b91a2e79930d213ed
+
+$ cd /tmp/ruff-repro-4d79e9b && ruff check .
+PLW1510 `subprocess.run` without explicit `check` argument
+   --> scripts/smoke_offline_citation_html.py:114:14
+    |
+112 |     ready.unlink(missing_ok=True)
+113 |     print(f"执行正式 CLI：{shlex.join(command)}", flush=True)
+114 |     result = subprocess.run(
+    |              ^^^^^^^^^^^^^^
+115 |         command,
+116 |         cwd=WORKSPACE,
+    |
+help: Add explicit `check=False`
+    |
+115 |         command,
+    -         cwd=WORKSPACE,
+116 +         check=False, cwd=WORKSPACE,
+117 |         env=env,
+    |
+note: This suggestion may be incorrect or produce invalid syntax. It requires manual review and cannot be applied automatically
+
+FURB188 [*] Prefer `str.removeprefix()` over conditionally replacing with slice.
+   --> src/deep_research/offline_report_site/core.py:122:5
+    |
+120 |   def _split_table_row(line: str) -> list[str]:
+121 |       value = line.strip()
+122 | /     if value.startswith("|"):
+123 | |         value = value[1:]
+    | |_________________________^
+124 |       if value.endswith("|"):
+125 |           before_pipe = value[:-1]
+    |
+help: Use removeprefix instead of assignment conditional upon startswith.
+    |
+121 |     value = line.strip()
+    -     if value.startswith("|"):
+    -         value = value[1:]
+122 +     value = value.removeprefix("|")
+123 |     if value.endswith("|"):
+    |
+
+B023 Function definition does not bind loop variable `width`
+   --> src/deep_research/offline_report_site/core.py:337:50
+    |
+336 |                 def table_cells(cells: list[str], tag: str) -> str:
+337 |                     normalized = (cells + [""] * width)[:width]
+    |                                                  ^^^^^
+338 |                     return "".join(
+339 |                         f'<{tag} style="text-align: {alignment}">{inline(cell)}</{tag}>'
+    |
+
+B023 Function definition does not bind loop variable `width`
+   --> src/deep_research/offline_report_site/core.py:337:58
+    |
+336 |                 def table_cells(cells: list[str], tag: str) -> str:
+337 |                     normalized = (cells + [""] * width)[:width]
+    |                                                          ^^^^^
+338 |                     return "".join(
+339 |                         f'<{tag} style="text-align: {alignment}">{inline(cell)}</{tag}>'
+    |
+
+B023 Function definition does not bind loop variable `alignments`
+   --> src/deep_research/offline_report_site/core.py:340:64
+    |
+338 |                     return "".join(
+339 |                         f'<{tag} style="text-align: {alignment}">{inline(cell)}</{tag}>'
+340 |                         for cell, alignment in zip(normalized, alignments, strict=True)
+    |                                                                ^^^^^^^^^^
+341 |                     )
+    |
+
+Found 5 errors.
+[*] 1 fixable with `--fix`.
+退出码：1
+
+$ git -C /tmp/ruff-repro-843e6c9 rev-parse HEAD
+843e6c97d98e64cc3ca1342ecfea1e1e63995c4c
+
+$ cd /tmp/ruff-repro-843e6c9 && ruff check .
+All checks passed!
+退出码：0
+
+$ ruff check . (current f7e479326ce9291fb4b6f1bc265e457512de9084)
+All checks passed!
+退出码：0
+
+--- 修复文件 blob 对照 ---
+4d79e9b2306b21ce7cfa8e5b91a2e79930d213ed b4d1ce4a0bd92e5f5e698cefd3783af568782f24 5241fe4e8a939ce893d1c6d2d53d3c9e8c3b14ba
+843e6c97d98e64cc3ca1342ecfea1e1e63995c4c d0285a63f9aab48be9c8c12555317bddea7c6b92 09cdeddf5b692fb8e6ca5d3740e005b0641e176b
+f7e479326ce9291fb4b6f1bc265e457512de9084 d0285a63f9aab48be9c8c12555317bddea7c6b92 09cdeddf5b692fb8e6ca5d3740e005b0641e176b
