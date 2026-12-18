@@ -1362,6 +1362,9 @@ python scripts/smoke_report_comparison.py
 python scripts/smoke_citation_link_check.py
 python scripts/smoke_research_report_matrix.py
 
+# CI 之外：通过真实 CLI 离线读取研究项目并输出 Markdown 报告
+python scripts/smoke_research_cli_ci_recovery.py
+
 # 使用模块入口再次确认同一套 Ruff 规则
 python -m ruff check .
 
