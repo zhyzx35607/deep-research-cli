@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from ..report_export import compose_report
+from ..report_export import ReportEvidence, compose_report
 from ..saved_runs import load_saved_run
 from ..source_search.search import _run_id
 
@@ -26,6 +26,7 @@ class EvidenceSource:
     status: str
     filename: str = ""
     physical_page: int | None = None
+    saved_evidence: tuple[ReportEvidence, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -175,10 +176,19 @@ def load_report_evidence(path: str | Path) -> ReportEvidenceReader:
     all_finding_evidence = tuple(
         evidence for finding in report.findings for evidence in finding.evidence
     )
+    evidence_by_source: dict[str, list[ReportEvidence]] = {}
+    seen_evidence: set[tuple[str, str, int | None]] = set()
+    for evidence in all_finding_evidence:
+        key = (evidence.source_id, evidence.text, evidence.physical_page)
+        if evidence.source_id not in number_by_id or key in seen_evidence:
+            continue
+        seen_evidence.add(key)
+        evidence_by_source.setdefault(evidence.source_id, []).append(evidence)
 
     sources = []
     for source in report.sources:
         excerpt = _saved_excerpt(raw_by_id[source.id])
+        saved_evidence = tuple(evidence_by_source.get(source.id, ()))
         filename, physical_page = _source_position(source.id, all_finding_evidence)
         sources.append(
             EvidenceSource(
@@ -187,9 +197,10 @@ def load_report_evidence(path: str | Path) -> ReportEvidenceReader:
                 title=source.title,
                 url=source.url,
                 excerpt=excerpt,
-                status="saved" if excerpt.strip() else NO_SAVED_EXCERPT,
+                status="saved" if excerpt.strip() or saved_evidence else NO_SAVED_EXCERPT,
                 filename=filename,
                 physical_page=physical_page,
+                saved_evidence=saved_evidence,
             )
         )
 
