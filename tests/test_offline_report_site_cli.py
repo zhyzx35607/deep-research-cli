@@ -203,6 +203,116 @@ def test_chinese_report_section_filter_keeps_original_citation_number_and_escape
     assert any("[2]" in part for part in document.text)
 
 
+def test_markdown_report_tables_render_cells_with_safe_inline_content():
+    report = """# 表格报告
+
+## 指标
+| Metric | Estimate | Source |
+| :--- | ---: | :---: |
+| **Solar** | `a|b` | [2](#source-irena-statistics-2024) |
+| Storage | <img src=x onerror=alert(1)> | [unsafe](javascript:alert(1)) |
+
+```markdown
+| Not a table | Still code |
+| --- | --- |
+```
+"""
+    with TemporaryDirectory(prefix=".report-site-test-", dir=ROOT) as directory:
+        project = Path(directory) / "研究项目.json"
+        report_path = Path(directory) / "表格报告.md"
+        output = Path(directory) / "表格报告.html"
+        project.write_bytes(PROJECT.read_bytes())
+        report_path.write_text(report, encoding="utf-8")
+        _run_cli("report-site", project, "--report", report_path, "--out", output)
+        html, document = _read_site(output)
+
+    assert html.count("<table>") == 1
+    assert '<th style="text-align: left">Metric</th>' in html
+    assert '<th style="text-align: right">Estimate</th>' in html
+    assert '<th style="text-align: center">Source</th>' in html
+    assert "<code>a|b</code>" in html
+    assert "&lt;img src=x onerror=alert(1)&gt;" in html
+    assert '<img src="x"' not in html
+    assert 'href="javascript:' not in html
+    assert "Not a table" in html
+    assert {href for _, href in document.citations} == {"#source-2"}
+
+
+def test_markdown_tables_preserve_escaped_pipes_code_spans_and_adjacent_fences():
+    report = r"""# 表格边界报告
+
+## 指标
+| Scenario | Value |
+| --- | --- |
+| escaped | left\|right |
+| terminal | value\|
+| even\\| split |
+| odd\\\|pipe | kept |
+| code | `single|pipe[1]` |
+| code-run | ``double|pipe[2]`` |
+```markdown|example
+| Fenced | [1] |
+| --- | --- |
+```
+~~~text|example
+| Tilde | [3] |
+| --- | --- |
+~~~
+| Final | Value |
+| --- | --- |
+| after | normal |
+"""
+    with TemporaryDirectory(prefix=".report-site-test-", dir=ROOT) as directory:
+        project = Path(directory) / "研究项目.json"
+        report_path = Path(directory) / "表格边界报告.md"
+        output = Path(directory) / "表格边界报告.html"
+        project.write_bytes(PROJECT.read_bytes())
+        report_path.write_text(report, encoding="utf-8")
+        _run_cli("report-site", project, "--report", report_path, "--out", output)
+        html, document = _read_site(output)
+
+    assert html.count("<table>") == 2
+    assert '<td style="text-align: left">left|right</td>' in html
+    assert '<td style="text-align: left">value|</td>' in html
+    assert r'<td style="text-align: left">even\\</td>' in html
+    assert '<td style="text-align: left">split</td>' in html
+    assert r'<td style="text-align: left">odd\\|pipe</td>' in html
+    assert '<td style="text-align: left">kept</td>' in html
+    assert "<code>single|pipe[1]</code>" in html
+    assert "<code>double|pipe[2]</code>" in html
+    assert "<pre><code>| Fenced | [1] |\n| --- | --- |</code></pre>" in html
+    assert "<pre><code>| Tilde | [3] |\n| --- | --- |</code></pre>" in html
+    assert '<td style="text-align: left">normal</td>' in html
+    assert not document.citations
+
+
+def test_report_section_anchors_do_not_collide_with_source_group_ids():
+    source_group_ids = (
+        "cited-sources",
+        "cited-sources-heading",
+        "uncited-sources",
+        "uncited-sources-heading",
+    )
+    report = "# 来源分区锚点报告\n" + "".join(
+        f'\n<a id="{anchor}"></a>\n## {anchor}\n\n[跳转](#{anchor})\n'
+        for anchor in source_group_ids
+    )
+    with TemporaryDirectory(prefix=".report-site-test-", dir=ROOT) as directory:
+        project = Path(directory) / "研究项目.json"
+        report_path = Path(directory) / "来源分区锚点报告.md"
+        output = Path(directory) / "来源分区锚点报告.html"
+        project.write_bytes(PROJECT.read_bytes())
+        report_path.write_text(report, encoding="utf-8")
+        _run_cli("report-site", project, "--report", report_path, "--out", output)
+        html, document = _read_site(output)
+
+    for anchor in source_group_ids:
+        assert f"{anchor}-2" in document.ids
+        assert f'href="#{anchor}-2"' in html
+        assert html.count(f'id="{anchor}"') <= 1
+    assert document.fragments <= document.ids
+
+
 def test_saved_markdown_export_retains_citations_when_source_anchors_collide():
     run = json.loads(PROJECT.read_text(encoding="utf-8"))
     run["sources"][0]["id"] = "renewables_key"
