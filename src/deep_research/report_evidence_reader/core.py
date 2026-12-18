@@ -9,6 +9,7 @@ from typing import Any
 
 from ..report_export import compose_report
 from ..saved_runs import load_saved_run
+from ..source_search.search import _run_id
 
 NO_SAVED_EXCERPT = "未保存原文，仅可查看来源链接"
 
@@ -46,6 +47,8 @@ class ReportEvidenceReader:
     conclusions: tuple[ReportItem, ...]
     findings: tuple[ReportItem, ...]
     sources: tuple[EvidenceSource, ...]
+    title: str = ""
+    run_id: str = ""
 
     def conclusion(self, number: int) -> ReportItem:
         return _numbered_item(self.conclusions, number, "结论")
@@ -158,6 +161,14 @@ def load_report_evidence(path: str | Path) -> ReportEvidenceReader:
     project_path = Path(path)
     project = load_saved_run(project_path)
     report = compose_report(project)
+    report_title = next(
+        (
+            project[key].strip()
+            for key in ("question", "topic", "query", "name", "title")
+            if isinstance(project.get(key), str) and project[key].strip()
+        ),
+        "",
+    )
 
     number_by_id = {source.id: source.number for source in report.sources}
     raw_by_id = {source["id"]: source for source in project["sources"]}
@@ -221,4 +232,6 @@ def load_report_evidence(path: str | Path) -> ReportEvidenceReader:
         conclusions=tuple(conclusions),
         findings=tuple(findings),
         sources=tuple(sources),
+        title=report_title,
+        run_id=_run_id(project, project_path),
     )

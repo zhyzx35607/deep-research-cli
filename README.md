@@ -38,15 +38,16 @@
 
 ```sh
 python3 --version
-python3 -m venv .venv
-. .venv/bin/activate
+export RESEARCH_ENV="$(mktemp -d "${TMPDIR:-/tmp}/deep-research-env.XXXXXX")"
+python3 -m venv "$RESEARCH_ENV/venv"
+. "$RESEARCH_ENV/venv/bin/activate"
 python -m pip install -e .
 deep-research --help
 # 也可以用模块方式调用同一个 CLI
 python -m deep_research --help
 ```
 
-新开终端后，先进入仓库根目录并运行 `. .venv/bin/activate`，再使用已安装的命令。
+请保留 `RESEARCH_ENV` 的实际临时目录路径；新开终端后，先进入仓库根目录，将 `RESEARCH_ENV` 重新设为该路径，再运行 `. "$RESEARCH_ENV/venv/bin/activate"`，即可使用已安装的命令。
 
 ## 开始研究
 
@@ -835,18 +836,30 @@ deep-research report-site examples/renewables-run.json \
 
 ## 从研究结论查看已保存的引用原文
 
-`report-search` 在 `--dir` 指定目录中搜索已保存的研究报告 JSON，结果显示报告文件路径、命中上下文及对应的结论、发现或引用编号。搜索完全离线，不调用模型或发送外部请求，也只搜索指定目录中的报告。
+`report-search` 在 `--dir` 指定目录及其子目录中搜索已保存的研究报告 JSON，结果显示研究标题、记录 ID、文件路径、命中章节、匹配原文和上下文。用 `--run` 指定记录 ID 或 JSON 路径，可限定单份记录；`--limit` 限制返回条数，必须为正整数。搜索完全离线，不调用模型或发送外部请求，也不修改原记录。
+
+空库会提示“报告目录中没有可搜索的研究记录。”；已有记录但关键词未命中时提示“未找到匹配内容。”。
+
+下面复制仓库内的两份脱敏记录到临时目录，使用中文关键词搜索，再复核报告甲的结论及来源；示例链接使用 `example.org`，命令不会访问它们：
 
 ```sh
-# 搜索 reports/ 中已保存的报告
-deep-research report-search "无障碍入口" --dir reports
+SEARCH_DIR="$(mktemp -d "${TMPDIR:-/tmp}/report-search.XXXXXX")"
+cp examples/report_evidence_reader/报告甲.json "$SEARCH_DIR/报告甲.json"
+cp examples/report_evidence_reader/报告乙.json "$SEARCH_DIR/报告乙.json"
 
-# 根据搜索结果中的报告路径和编号，查看完整结论或引用
-deep-research report-evidence reports/图书馆.json --conclusion 1
-deep-research report-evidence reports/图书馆.json --citation 1
+# 搜索目录内的中文原文，最多显示 3 条命中
+deep-research report-search "遮阳棚" --dir "$SEARCH_DIR" --limit 3
+
+# 只搜索报告甲；也可将 JSON 路径替换为结果中的记录 ID
+deep-research report-search "遮阳棚" --dir "$SEARCH_DIR" \
+  --run "$SEARCH_DIR/报告甲.json" --limit 1
+
+# 根据命中结果的路径与编号，查看完整结论及对应的本地来源摘录
+deep-research report-evidence "$SEARCH_DIR/报告甲.json" --conclusion 1
+deep-research report-evidence "$SEARCH_DIR/报告甲.json" --citation 1
 ```
 
-将示例路径和编号替换为搜索结果中显示的值。`report-evidence` 也可使用 `--finding` 查看发现。
+处理自己的记录时，将示例路径和编号替换为搜索结果中显示的值。`report-evidence` 也可使用 `--finding` 查看发现。结论或发现只列出该条目明确关联的引用，标题命中不附带来源；若命中片段没有引用，不能把整份报告的来源清单当作该片段的直接证据。显示来源链接或已保存摘录，也不代表已核实来源真实性或报告结论。
 
 `report-evidence` 从单个本地研究项目读取结论、发现、引用和已保存的来源摘录。使用 `--conclusion` 或 `--finding` 按编号查看内容及其关联来源，使用 `--citation` 直接查看该项目中的引用。引用编号只在当前项目内解析；同为 `[1]` 的其他报告不会参与查找。命令不会联网、调用模型或修改项目文件。若项目未保存来源原文，命令会明确提示“未保存原文，仅可查看来源链接”，并保留来源 URL。
 
@@ -1236,13 +1249,23 @@ python -m deep_research.number_evidence --run /tmp/数字示例.json --out /tmp/
 
 ## 开发检查
 
-`.github/workflows/ci.yml` 使用 Python 3.12 安装开发依赖，然后运行 Ruff、测试和报告烟测。在仓库根目录使用同一 Python 版本和命令，可检查本地代码与 CI 的结果：
+`.github/workflows/ci.yml` 使用 Python 3.12 安装开发依赖，然后运行 Ruff、报告导出与版本对照、来源检查、本地记录搜索与证据读取的定向测试，以及相应烟测。下面在仓库根目录创建全新临时虚拟环境；标注的 CI 检查与工作流一致，其后是全量测试和额外报告烟测。首次安装依赖通常需要联网；安装完成后的本地记录搜索不联网，也不需要模型或 API 密钥。
 
 ```sh
-python3.12 -m venv .venv
-. .venv/bin/activate
+CHECK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/deep-research-check.XXXXXX")"
+python3.12 -m venv "$CHECK_DIR/venv"
+. "$CHECK_DIR/venv/bin/activate"
 python -m pip install -e ".[dev]"
+
+# 与当前 CI 一致的检查
 ruff check .
+python -m pytest -q tests/test_report_export_cli.py tests/test_run_compare.py tests/test_source_check_cli.py tests/test_saved_report_search.py tests/test_saved_report_search_cli.py tests/test_report_evidence_reader.py tests/test_report_evidence_cli.py
+python scripts/smoke_research_markdown_export.py
+python scripts/smoke_research_run_compare.py
+python scripts/smoke_research_source_check.py
+python scripts/smoke_local_report_search.py
+
+# CI 之外的全量测试及额外报告烟测
 python -m pytest -q
 python scripts/smoke_html_report_export.py
 python scripts/smoke_html_export.py
@@ -1254,6 +1277,8 @@ python scripts/smoke_citation_reader.py
 python scripts/smoke_evidence_table_export.py
 python scripts/smoke_saved_report_search.py
 ```
+
+只验收本地记录搜索时，完成上面的临时虚拟环境创建、激活和安装三步后，运行 `python scripts/smoke_local_report_search.py` 即可。烟测使用脱敏临时记录，清除模型相关环境变量、阻断联网，并校验原记录未被改写。
 
 以下已有本地烟测也继续保留，作为 CI 工作流之外的辅助验收：
 
