@@ -274,3 +274,89 @@ def test_report_compare_saved_run_id_rejects_output_symlink_to_input(tmp_path, c
 
     assert "输出路径不能覆盖任一输入报告" in capsys.readouterr().err
     assert before.read_bytes() == before_bytes
+
+
+@pytest.mark.parametrize("output_option", ("--output", "--out", None))
+def test_compare_reports_alias_compares_markdown_files_without_changing_inputs(
+    tmp_path, capsys, output_option
+):
+    before = _write_report(
+        tmp_path / "旧版.md",
+        """# 社区图书馆报告
+
+## 发现
+
+初稿估计每周志愿者维护 6 小时。[1]
+
+## 参考文献
+
+[1] 初稿维护日志 (https://example.org/old-maintenance)
+""",
+    )
+    after = _write_report(
+        tmp_path / "新版.md",
+        """# 社区图书馆报告
+
+## 发现
+
+复核估计每周志愿者维护 4 小时。[1]
+
+## 参考文献
+
+[1] 新版维护日志 (https://example.org/new-maintenance)
+""",
+    )
+    original_bytes = {path: path.read_bytes() for path in (before, after)}
+    output = tmp_path / "比较结果" / "变化.md"
+    command = ["compare-reports", str(before), str(after)]
+    if output_option is not None:
+        command.extend((output_option, str(output)))
+
+    assert cli.main(command) == 0
+
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    if output_option is None:
+        markdown = captured.out
+        assert not output.parent.exists()
+    else:
+        assert captured.out == f"已导出双报告比较 Markdown：{output}\n"
+        markdown = output.read_text(encoding="utf-8")
+    assert markdown.startswith("# 报告文本比较\n")
+    assert markdown.endswith("\n")
+    assert "### 修改 · 发现" in markdown
+    assert "> 初稿估计每周志愿者维护 6 小时。[1]" in markdown
+    assert "> 复核估计每周志愿者维护 4 小时。[1]" in markdown
+    assert "### 删除 · `url:https://example.org/old-maintenance`" in markdown
+    assert "### 新增 · `url:https://example.org/new-maintenance`" in markdown
+    assert {path: path.read_bytes() for path in original_bytes} == original_bytes
+
+
+@pytest.mark.parametrize("protected_name", ("before.md", "after.md"))
+@pytest.mark.parametrize("output_kind", ("direct", "symlink", "hardlink"))
+def test_compare_reports_alias_rejects_output_aliases_to_either_input(
+    tmp_path, capsys, protected_name, output_kind
+):
+    before = _write_report(tmp_path / "before.md", "# 报告\n\n旧版内容。\n")
+    after = _write_report(tmp_path / "after.md", "# 报告\n\n新版内容。\n")
+    original_bytes = {path: path.read_bytes() for path in (before, after)}
+    protected_report = tmp_path / protected_name
+    output = tmp_path / "output-alias.md"
+    if output_kind == "direct":
+        output = protected_report
+    elif output_kind == "symlink":
+        output.symlink_to(protected_report)
+    else:
+        output.hardlink_to(protected_report)
+
+    assert (
+        cli.main(
+            ["compare-reports", str(before), str(after), "--output", str(output)]
+        )
+        == 1
+    )
+
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "Markdown 输出路径不能覆盖任一输入报告" in captured.err
+    assert {path: path.read_bytes() for path in original_bytes} == original_bytes

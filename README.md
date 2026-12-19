@@ -94,7 +94,7 @@ deep-research report-export runs/海上风电研究.json \
 | 将 Markdown 来源导出为浏览器书签 | `deep-research report-bookmarks runs/报告.md --out runs/来源书签.html` |
 | 打包项目、报告和来源为可搜索网页 | `deep-research report-site runs/研究.json --out runs/研究.site.html` |
 | 按记录 ID 比较两份已保存报告 | `deep-research report-compare 旧记录ID 新记录ID --dir reports --output 变化.md` |
-| 比较两份 Markdown 报告 | `deep-research report-compare 旧版.md 新版.md --out 变化.md` |
+| 比较两份 Markdown 报告 | `deep-research compare-reports 旧版.md 新版.md --out 变化.md` |
 | 按主题对照两份 Markdown 报告 | `deep-research report-matrix 报告A.md 报告B.md --out 对照表.md` |
 | 将多份 Markdown 报告整理为阅读资料包 | `deep-research research-reading-pack 报告甲.md 报告乙.md --out 阅读包.md` |
 | 比较两次已保存研究结果 | `deep-research run-compare 旧记录.json 新记录.json --out 对照.md` |
@@ -1197,7 +1197,7 @@ deep-research 来源对照 examples/renewables-run.json \
 
 `report-compare` 可以按记录 ID 离线比较两份已保存的研究报告，也可以直接读取两份 UTF-8 Markdown 文件。按记录 ID 比较时，用 `--dir` 指定存放 JSON 记录的目录，位置参数依次填写较早版本和较新版本的 ID；比较以 `report-export` 能从记录生成的 Markdown 内容为准。直接比较文件时，位置参数依次填写旧版和新版报告的路径，无需 `--dir`。命令列出新增、删除、修改及共同段落，显示正文行号和引用来源条目的行号，并忽略同一来源的引用编号重排。指定 `--output` 或 `--out` 可保存 Markdown，省略时在终端显示。`compare-reports` 是同一命令的别名。
 
-比较只读取本地文件，不调用模型、不访问来源网页，也不判断结论真伪。有标题时按章节组织差异，无标题时按段落对照；改动项保留新旧原文，共同段落并列显示两份报告中的文本和位置，来源保留各自的原始引用编号及位置。相同报告明确显示“未发现文本或来源变化。”并列出共同段落，不会改写输入文件。
+比较只读取本地文件，不联网、不调用模型，也无需 API 密钥；它只对照文本和来源变化，不判断事实或结论真伪。有标题时按章节组织差异，同名章节按出现顺序逐一对照，无标题时按段落对照；改动项保留新旧原文，共同段落并列显示两份报告中的文本和位置，来源保留各自的原始引用编号及位置。相同报告明确显示“未发现文本或来源变化。”并列出共同段落，不会改写输入文件。
 
 安装并激活虚拟环境后，在仓库根目录运行以下命令。示例记录虚构的社区图书馆到馆人数，`import --name` 为每个版本设置记录 ID，JSON 文件名通过 `--output` 指定。
 
@@ -1217,17 +1217,28 @@ deep-research report-compare library-before library-after --dir "$COMPARE_DIR/�
 cat "$COMPARE_DIR/版本变化.md"
 ```
 
-在输出的“段落变化”中可对照初稿的 42 人和复核后的 47 人。已有记录可直接使用各自的记录 ID。对独立保存的 UTF-8 Markdown 成稿，直接传入两个文件路径即可。
+在输出的“段落变化”中可对照初稿的 42 人和复核后的 47 人。已有记录可直接使用各自的记录 ID。对独立保存的 UTF-8 Markdown 成稿，直接传入两个文件路径即可，先旧版、后新版。
+
+下面的完整示例可单独复制到终端，在仓库根目录创建临时虚拟环境、安装工具、比较两份示例 Markdown 并查看结果。首次安装可能需要联网下载依赖；安装完成后的比较无需联网、模型或 API 密钥。
 
 ```sh
-deep-research report-compare examples/report-compare/旧版.md examples/report-compare/新版.md \
-  --output reports/社区图书馆报告比较.md
+export TMPDIR="${TMPDIR:-/tmp}"
+COMPARE_DEMO_DIR="$(mktemp -d "$TMPDIR/research-report-compare.XXXXXX")"
+python3 -m venv "$COMPARE_DEMO_DIR/venv"
+. "$COMPARE_DEMO_DIR/venv/bin/activate"
+python -m pip install -e .
+deep-research compare-reports \
+  examples/report_comparison/old.md \
+  examples/report_comparison/new.md \
+  --out "$COMPARE_DEMO_DIR/changes.md"
+cat "$COMPARE_DEMO_DIR/changes.md"
 ```
 
 运行真实 CLI 冒烟流程，可在 `$TMPDIR` 中生成临时报告、核对差异和来源行号，并确认输入文件字节未变：
 
 ```sh
 python scripts/smoke_compare_saved_reports.py
+python scripts/smoke_research_report_compare.py
 ```
 
 Markdown 样例展示了正文改写、章节和引用来源的新增与删除，以及同一来源的引用编号重排。见[报告比较示例](examples/report-compare/README.md)。
@@ -1384,9 +1395,9 @@ python -m deep_research.number_evidence --run /tmp/数字示例.json --out /tmp/
 
 ## 开发检查
 
-`.github/workflows/ci.yml` 使用 Python 3.12 安装开发依赖，然后运行 Ruff、报告导出、版本对照、来源检查、本地记录搜索、历史报告全文搜索、双报告比较、证据读取、引用链接检查和离线报告网页的定向测试，以及相应烟测。下面在仓库根目录创建全新临时虚拟环境；请先将 `TMPDIR` 设为可写的临时目录。标注的 CI 检查与工作流一致，其后是全量测试和额外报告烟测。首次安装依赖通常需要联网；安装完成后的本地记录搜索不联网，也不需要模型或 API 密钥。
+`.github/workflows/ci.yml` 使用 Python 3.12 安装开发依赖，然后运行 Ruff、报告导出、版本对照、来源检查、本地记录搜索、历史报告全文搜索、双报告比较、报告主题对照、阅读资料包、来源核对、证据读取、引用链接检查和离线报告网页的定向测试，以及相应烟测。下面在仓库根目录创建全新临时虚拟环境；请先将 `TMPDIR` 设为可写的临时目录。标注的 CI 检查与工作流一致，其后是全量测试和额外报告烟测。首次安装依赖通常需要联网；安装完成后的本地记录搜索不联网，也不需要模型或 API 密钥。
 
-遇到 `Run ruff check .` 红灯时，先保存失败运行的完整提交号和 runner 原始诊断；如果权限或匿名访问限制导致无法读取日志，须明确记录限制，并把同一提交上的本地复现标记为本地证据，不能称为 runner 原始输出。然后用 Python 3.12 按以下安装方式复现；不要通过忽略规则、排除文件或跳过测试恢复绿灯。重新安装依赖后，应依次完成 Ruff、定向测试和十项烟测；放行前还须核对远端检查的 `head_sha` 与 `git rev-parse HEAD` 完全一致，且所有必需检查均为 `completed / success`。其他提交的绿灯、缺失状态或等待状态都不代表恢复。本轮失败及本地复验的证据边界见 [Ruff 红灯与研究报告入口复验记录](reports/2026-12-18-ruff-cli-followup.md)；前次恢复记录见 [CI 恢复验收记录](reports/2026-12-18-ruff-ci-recovery.md)。
+遇到 `Run ruff check .` 红灯时，先保存失败运行的完整提交号和 runner 原始诊断；如果权限或匿名访问限制导致无法读取日志，须明确记录限制，并把同一提交上的本地复现标记为本地证据，不能称为 runner 原始输出。然后用 Python 3.12 按以下安装方式复现；不要通过忽略规则、排除文件或跳过测试恢复绿灯。重新安装依赖后，应依次完成 Ruff、定向测试和十三项烟测；放行前还须核对远端检查的 `head_sha` 与 `git rev-parse HEAD` 完全一致，且所有必需检查均为 `completed / success`。其他提交的绿灯、缺失状态或等待状态都不代表恢复。本轮失败及本地复验的证据边界见 [Ruff 红灯与研究报告入口复验记录](reports/2026-12-18-ruff-cli-followup.md)；前次恢复记录见 [CI 恢复验收记录](reports/2026-12-18-ruff-ci-recovery.md)。
 
 ```sh
 test -n "${TMPDIR:-}"
@@ -1398,7 +1409,7 @@ python -m pip install -e ".[dev]"
 
 # 与当前 CI 一致的检查
 ruff check .
-python -m pytest -q tests/test_report_export_cli.py tests/test_run_compare.py tests/test_source_check_cli.py tests/test_saved_report_search.py tests/test_saved_report_search_cli.py tests/test_report_evidence_reader.py tests/test_report_evidence_cli.py tests/test_report_comparison.py tests/test_report_comparison_cli.py tests/test_citation_link_check.py tests/test_citation_link_check_cli.py tests/test_report_html_export_cli.py tests/test_offline_report_site_cli.py tests/test_report_matrix_core.py tests/test_report_matrix_cli.py
+python -m pytest -q tests/test_report_export_cli.py tests/test_run_compare.py tests/test_source_check_cli.py tests/test_saved_report_search.py tests/test_saved_report_search_cli.py tests/test_report_evidence_reader.py tests/test_report_evidence_cli.py tests/test_report_comparison.py tests/test_report_comparison_cli.py tests/test_citation_link_check.py tests/test_citation_link_check_cli.py tests/test_report_html_export_cli.py tests/test_offline_report_site_cli.py tests/test_report_matrix_core.py tests/test_report_matrix_cli.py tests/test_research_reading_pack_cli.py tests/test_research_source_audit.py tests/test_research_source_audit_cli.py
 python scripts/smoke_research_markdown_export.py
 python scripts/smoke_research_run_compare.py
 python scripts/smoke_research_source_check.py
@@ -1407,8 +1418,11 @@ python scripts/smoke_search_saved_reports.py
 python scripts/smoke_report_fulltext_search.py
 python scripts/smoke_report_comparison.py
 python scripts/smoke_compare_saved_reports.py
+python scripts/smoke_research_report_compare.py
 python scripts/smoke_citation_link_check.py
 python scripts/smoke_research_report_matrix.py
+python scripts/smoke_research_reading_pack.py
+python scripts/smoke_research_source_audit.py
 
 # CI 之外：通过真实 CLI 离线读取研究项目并输出 Markdown 报告
 python scripts/smoke_research_cli_ci_recovery.py

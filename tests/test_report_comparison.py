@@ -419,3 +419,162 @@ The finding [1](#source-local-1).
     )
 
     assert not comparison.has_changes
+
+
+def test_repeated_sections_match_paragraphs_by_heading_occurrence(tmp_path):
+    before_text = (
+        "# Report\n\n## Findings\n\nShared finding.\n\n"
+        "## Findings\n\nOriginal second finding.\n"
+    )
+    after_text = (
+        "# Report\n\n## Findings\n\nUpdated first finding.\n\n"
+        "## Findings\n\nShared finding.\n"
+    )
+
+    comparison = compare_report_texts(
+        before_text,
+        after_text,
+        before=tmp_path / "before.md",
+        after=tmp_path / "after.md",
+    )
+
+    assert [
+        (change.kind, change.before, change.after) for change in comparison.paragraph_changes
+    ] == [
+        ("modified", "Shared finding.", "Updated first finding."),
+        ("modified", "Original second finding.", "Shared finding."),
+    ]
+    assert comparison.common_paragraphs == ()
+    assert comparison.has_changes
+
+
+@pytest.mark.parametrize("kind", ["added", "removed"])
+def test_empty_repeated_heading_addition_and_removal_are_reported(tmp_path, kind):
+    single_section = "# Report\n\n## Findings\n\nSame finding.\n"
+    repeated_section = single_section + "\n## Findings\n"
+    before_text, after_text = (
+        (single_section, repeated_section)
+        if kind == "added"
+        else (repeated_section, single_section)
+    )
+
+    comparison = compare_report_texts(
+        before_text,
+        after_text,
+        before=tmp_path / "before.md",
+        after=tmp_path / "after.md",
+    )
+
+    assert [change.kind for change in comparison.section_changes] == [kind]
+    assert comparison.paragraph_changes == ()
+    assert [paragraph.before for paragraph in comparison.common_paragraphs] == ["Same finding."]
+    assert comparison.has_changes
+
+
+def test_section_order_swap_is_not_reported_as_unchanged(tmp_path):
+    before_text = "# Report\n\n## Alpha\n\nFirst finding.\n\n## Beta\n\nSecond finding.\n"
+    after_text = "# Report\n\n## Beta\n\nSecond finding.\n\n## Alpha\n\nFirst finding.\n"
+
+    comparison = compare_report_texts(
+        before_text,
+        after_text,
+        before=tmp_path / "before.md",
+        after=tmp_path / "after.md",
+    )
+
+    assert comparison.has_changes
+    assert comparison.section_changes
+
+
+@pytest.mark.parametrize("second_heading", ["Alpha", "Beta"])
+def test_paragraph_moved_between_section_occurrences_is_not_unchanged(tmp_path, second_heading):
+    before_text = f"# Report\n\n## Alpha\n\nMoved finding.\n\n## {second_heading}\n"
+    after_text = f"# Report\n\n## Alpha\n\n## {second_heading}\n\nMoved finding.\n"
+
+    comparison = compare_report_texts(
+        before_text,
+        after_text,
+        before=tmp_path / "before.md",
+        after=tmp_path / "after.md",
+    )
+
+    assert {(change.kind, change.before, change.after) for change in comparison.paragraph_changes} == {
+        ("removed", "Moved finding.", ""),
+        ("added", "", "Moved finding."),
+    }
+    assert comparison.common_paragraphs == ()
+    assert comparison.has_changes
+
+
+@pytest.mark.parametrize("source_line", ["- [Study]({url})", "- {url}"])
+def test_unnumbered_reference_url_changes_are_added_and_removed(tmp_path, source_line):
+    report_template = "# Report\n\n## Findings\n\nSame finding.\n\n## References\n\n{source}\n"
+    before_text = report_template.format(
+        source=source_line.format(url="https://example.org/old")
+    )
+    after_text = report_template.format(
+        source=source_line.format(url="https://example.org/new")
+    )
+
+    comparison = compare_report_texts(
+        before_text,
+        after_text,
+        before=tmp_path / "before.md",
+        after=tmp_path / "after.md",
+    )
+
+    assert {(change.kind, change.identity) for change in comparison.source_changes} == {
+        ("removed", "url:https://example.org/old"),
+        ("added", "url:https://example.org/new"),
+    }
+    assert comparison.paragraph_changes == ()
+    assert comparison.has_changes
+
+
+@pytest.mark.parametrize(
+    "body_template",
+    [
+        "See [Study]({url}).\n",
+        "See [Study][study].\n\n[study]: {url}\n",
+    ],
+)
+def test_body_link_and_named_reference_url_changes_are_added_and_removed(tmp_path, body_template):
+    prefix = "# Report\n\n## Findings\n\n"
+    before_text = prefix + body_template.format(url="https://example.org/old")
+    after_text = prefix + body_template.format(url="https://example.org/new")
+
+    comparison = compare_report_texts(
+        before_text,
+        after_text,
+        before=tmp_path / "before.md",
+        after=tmp_path / "after.md",
+    )
+
+    assert {(change.kind, change.identity) for change in comparison.source_changes} == {
+        ("removed", "url:https://example.org/old"),
+        ("added", "url:https://example.org/new"),
+    }
+    assert comparison.has_changes
+
+
+def test_comparison_and_formatting_preserve_input_bytes_offline(tmp_path, monkeypatch):
+    before = tmp_path / "before.md"
+    after = tmp_path / "after.md"
+    before_bytes = "# 报告\r\n\r\n## 发现\r\n\r\n参见[研究](https://example.org/old)。\r\n".encode()
+    after_bytes = "# 报告\r\n\r\n## 发现\r\n\r\n参见[研究](https://example.org/new)。\r\n".encode()
+    before.write_bytes(before_bytes)
+    after.write_bytes(after_bytes)
+
+    def fail_if_network_is_used(*args, **kwargs):
+        raise AssertionError("report comparison must remain offline")
+
+    monkeypatch.setattr("socket.create_connection", fail_if_network_is_used)
+    monkeypatch.setattr("urllib.request.urlopen", fail_if_network_is_used)
+    monkeypatch.setattr("deep_research.citation_check.core.urlopen", fail_if_network_is_used)
+
+    markdown = format_comparison_markdown(compare_reports(before, after))
+
+    assert "https://example.org/old" in markdown
+    assert "https://example.org/new" in markdown
+    assert before.read_bytes() == before_bytes
+    assert after.read_bytes() == after_bytes

@@ -12,6 +12,7 @@ from urllib.parse import urlsplit, urlunsplit
 from .citation_check.core import (
     _ANCHOR,
     _HEADING,
+    _MARKDOWN_LINK,
     _MARKDOWN_REFERENCE_DEFINITION,
     _REFERENCE_HEADINGS,
     _heading_name,
@@ -34,7 +35,13 @@ _CITATION_LINK = re.compile(
 )
 _BRACKET_CITATION = re.compile(r"\[(@?[\w][\w:.-]*(?:\s*[,;，、]\s*@?[\w][\w:.-]*)*)\]")
 _NUMBERED_SOURCE = re.compile(r"^\s*(?:[-*]\s*)?(?:\[\d+\]\s*|\d+[.)、:：]\s+|\[\d+\]:\s*)")
-_FILE_URL = re.compile(r"file://[^\s<>]+", re.IGNORECASE)
+_NAMED_REFERENCE_DEFINITION = re.compile(
+    r'^ {0,3}\[([^\]]+)\]:\s*(?:<([^>]+)>|(\S+))'
+    r'(?:\s+(?:"[^"]*"|\'[^\']*\'|\([^)]*\)))?\s*$'
+)
+_SOURCE_URL = re.compile(r"(?:https?://|file://)[^\s<>\"']+", re.IGNORECASE)
+_INLINE_CODE = re.compile(r"(`+).*?\1")
+_SECTION_OCCURRENCE = re.compile(r"\s*[（(]第\s*\d+\s*次[）)]$")
 
 
 @dataclass(frozen=True)
@@ -171,6 +178,7 @@ def _report_text(text: str) -> _ReportText:
         title_section = "未分节"
     sections: dict[str, list[str]] = {}
     paragraph_locations: dict[str, list[tuple[int, int]]] = {}
+    section_occurrences: dict[str, int] = {}
     current_section = "未分节"
     base_section = current_section
     nested_sections: dict[int, str] = {}
@@ -178,6 +186,15 @@ def _report_text(text: str) -> _ReportText:
     current_paragraph_lines: list[int] = []
     skip_level = 0
     fence = ""
+
+    def unique_section(base: str) -> str:
+        occurrence = section_occurrences.get(base, 0) + 1
+        section_occurrences[base] = occurrence
+        if occurrence == 1:
+            return base
+        components = base.split(" / ")
+        components[-1] = f"{components[-1]}（第 {occurrence} 次）"
+        return " / ".join(components)
 
     def flush() -> None:
         if current_paragraph:
@@ -219,7 +236,7 @@ def _report_text(text: str) -> _ReportText:
             if name in _CONTENTS_HEADINGS or name in _REFERENCE_HEADINGS:
                 skip_level = level
                 if primary_level is None or level <= primary_level:
-                    current_section = "未分节"
+                    current_section = unique_section("未分节")
                     base_section = current_section
                     nested_sections.clear()
                 continue
@@ -228,13 +245,17 @@ def _report_text(text: str) -> _ReportText:
             if skip_level:
                 continue
             if primary_level is not None and level <= primary_level:
-                current_section = heading_title if level == primary_level else "未分节"
+                current_section = (
+                    unique_section(heading_title)
+                    if level == primary_level
+                    else "未分节"
+                )
                 base_section = current_section
                 nested_sections.clear()
                 if level == primary_level:
                     sections.setdefault(current_section, [])
             elif primary_level is None:
-                current_section = heading_title
+                current_section = unique_section(heading_title)
                 base_section = current_section
                 sections.setdefault(current_section, [])
             else:
@@ -242,7 +263,9 @@ def _report_text(text: str) -> _ReportText:
                     depth: title for depth, title in nested_sections.items() if depth < level
                 }
                 nested_sections[level] = heading_title
-                current_section = " / ".join((base_section, *nested_sections.values()))
+                current_section = unique_section(
+                    " / ".join((base_section, *nested_sections.values()))
+                )
                 sections.setdefault(current_section, [])
             continue
 
@@ -300,7 +323,7 @@ def _report_sources(text: str) -> list[_SourceEntry]:
             else reference.title
         )
         source_url = reference.url
-        if not source_url and (file_url := _FILE_URL.search(source_line)):
+        if not source_url and (file_url := _SOURCE_URL.search(source_line)):
             source_url = file_url[0].rstrip(".,;:，。；]})")
         identity = _source_identity(source_url, reference.anchor, reference.title)
         if identity is None:
@@ -315,6 +338,61 @@ def _report_sources(text: str) -> list[_SourceEntry]:
                 line=reference.line,
             )
         )
+
+    known_line_identities = {(entry.line, entry.identity) for entry in entries}
+    fence = ""
+    for line_number, line in enumerate(lines, start=1):
+        marker = _FENCE.match(line)
+        if fence:
+            if marker and marker[1].startswith(fence) and not line[marker.end() :].strip():
+                fence = ""
+            continue
+        if marker:
+            fence = marker[1]
+            continue
+
+        definition = _NAMED_REFERENCE_DEFINITION.match(line)
+        searchable = _INLINE_CODE.sub(lambda match: " " * len(match[0]), line)
+        line_urls: set[str] = set()
+
+        def add_url(raw_url: str, current_line: int, urls: set[str]) -> None:
+            source_url = raw_url.rstrip(".,;:!?，。；：！？、]})")
+            try:
+                scheme = urlsplit(source_url).scheme.casefold()
+            except ValueError:
+                return
+            if scheme not in {"http", "https", "file"}:
+                return
+            identity = _source_identity(source_url, "", "")
+            if identity is None or (current_line, identity) in known_line_identities:
+                return
+            urls.add(source_url)
+
+        if definition:
+            add_url(definition[2] or definition[3] or "", line_number, line_urls)
+        else:
+            for link in _MARKDOWN_LINK.finditer(searchable):
+                if link[0].startswith("!"):
+                    continue
+                add_url(link[2] or link[3] or "", line_number, line_urls)
+            for match in _SOURCE_URL.finditer(searchable):
+                add_url(match[0], line_number, line_urls)
+
+        for source_url in sorted(line_urls):
+            identity = _source_identity(source_url, "", "")
+            if identity is None:
+                continue
+            known_line_identities.add((line_number, identity))
+            entries.append(
+                _SourceEntry(
+                    identity=identity,
+                    key="",
+                    anchor="",
+                    url=source_url,
+                    display=_source_display(line),
+                    line=line_number,
+                )
+            )
     return entries
 
 
@@ -334,7 +412,8 @@ def _source_groups(
         reference = f"[{source.key}] {source.display}" if source.key else source.display
         grouped.setdefault(source.identity, {}).setdefault(source.display, set()).add(reference)
         locations.setdefault(source.identity, set()).add(source.line)
-        key_to_identity[source.key] = source.identity
+        if source.key:
+            key_to_identity[source.key] = source.identity
         if source.anchor:
             anchor_to_identity[source.anchor.casefold()] = source.identity
     return (
@@ -458,8 +537,12 @@ def _paragraph_changes(
 
 
 def _section_name_key(title: str) -> str:
-    normalized = " ".join(title.casefold().split())
-    return re.sub(r"^\d+[.)、:：]\s*", "", normalized)
+    components = []
+    for component in title.casefold().split(" / "):
+        component = _SECTION_OCCURRENCE.sub("", component)
+        component = re.sub(r"^\d+[.)、:：]\s*", "", component)
+        components.append(" ".join(component.split()))
+    return " / ".join(components)
 
 
 def _match_sections(
@@ -470,25 +553,28 @@ def _match_sections(
 ) -> tuple[list[tuple[str | None, str | None, str]], tuple[SectionChange, ...]]:
     before_names = list(before_sections)
     after_names = list(after_sections)
-    after_by_key: dict[str, list[str]] = {}
-    for name in after_names:
-        after_by_key.setdefault(_section_name_key(name), []).append(name)
+    before_title_section, after_title_section = title_sections
 
+    def section_key(name: str, title_section: str | None) -> tuple[str, str]:
+        if name == title_section and title_section is not None:
+            return ("title", "")
+        return ("section", _section_name_key(name))
+
+    matcher = SequenceMatcher(
+        None,
+        [section_key(name, before_title_section) for name in before_names],
+        [section_key(name, after_title_section) for name in after_names],
+        autojunk=False,
+    )
     matches: list[tuple[str, str]] = []
     matched_before: set[str] = set()
     matched_after: set[str] = set()
-    before_title_section, after_title_section = title_sections
-    for before_name in before_names:
-        if (
-            before_name == before_title_section
-            and after_title_section is not None
-            and after_title_section in after_sections
-        ):
-            candidates = [after_title_section]
-        else:
-            candidates = after_by_key.get(_section_name_key(before_name), [])
-        after_name = next((name for name in candidates if name not in matched_after), None)
-        if after_name is not None:
+    for operation, before_start, before_end, after_start, after_end in matcher.get_opcodes():
+        if operation != "equal":
+            continue
+        for offset in range(before_end - before_start):
+            before_name = before_names[before_start + offset]
+            after_name = after_names[after_start + offset]
             matches.append((before_name, after_name))
             matched_before.add(before_name)
             matched_after.add(after_name)
