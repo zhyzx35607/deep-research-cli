@@ -1,32 +1,35 @@
 # 报告比较验收记录
 
-验收日期为 2026 年 12 月 15 日。输入是仓库内两份 UTF-8 本地演示报告，仅包含虚构场景和 `example.org` 占位来源。
+验收日期为 2026 年 12 月 19 日。验证提交为 `a0990de37505103812a41d2331efdff70309d576`，任务前基线为 `288f559d6ca845a69a22b71c51dd6aa237a0fd71`。输入是仓库内烟测脚本生成的两份 UTF-8 本地演示报告，仅包含虚构场景和 `example.org` 占位来源。
 
 ## 前置放行记录
 
-1. **报告已脱敏并核验。** `旧版.md` SHA256 为 `2d75260ab0c4a1ded8610725957a9a70179b053d19fa6f72bbbff1404c191c70`；`新版.md` SHA256 为 `f622a4348d77bf4df7ea8b83e13689c285e1c4a17ad8c74fe6d7e56ac3f90e41`。烟测校验 UTF-8、常见密钥/凭据模式及来源主机，密钥模式命中 0 项，所有来源链接均为 `example.org`，链接不含凭据。
-2. **CLI 已隔离模型配置并启用网络守卫。** 烟测为每个真实 CLI 子进程清除模型服务商环境配置和密钥，并通过 `sitecustomize.py` 拦截 DNS、连接及 socket 发送操作。验收要求三次 CLI 调用均加载守卫，网络事件计数为 0；任一模型环境变量残留或网络操作都会令烟测失败。
+1. **报告已脱敏并核验。** 烟测输入只包含虚构中文内容和 `example.org` 链接；脚本隔离模型服务商前缀、包含 `API_KEY` 的变量、`PYTHONHOME` 与 `PYTHONPATH`，并将临时目录、缓存和编码显式设为本地值。
+2. **脚本使用正式 CLI。** 每个场景都通过 `shutil.which("deep-research")` 找到已安装的命令，直接启动 `deep-research compare-reports` 子进程；未模拟比较结果，也未声明安装 `sitecustomize.py` 或拦截网络。比较器本身只读取本地报告，不访问来源网页。
 
 ## 真实 CLI 验收
 
 从仓库根目录运行：
 
 ```sh
-python scripts/smoke_report_compare.py
+env -u TMPDIR python scripts/smoke_research_report_compare.py
 ```
 
-脚本在临时虚拟环境中安装当前项目，然后以真实 `deep-research report-compare <对比前> <对比后> --output <Markdown路径>` 命令处理复制后的本地报告，不使用模拟比较结果。依次运行正向、反向和同报告三次比较，并检查输入字节保持不变。
+脚本在受控临时目录中写入 `旧版.md`、`新版.md` 和内容相同但路径不同的 `旧版副本.md`，然后对每个场景各执行两次正式 CLI：一次不带 `--out` 检查终端 Markdown，一次带 `--out` 检查导出 Markdown。四次调用均要求退出码为 `0`，且终端结果必须与导出文件逐字一致。
 
-- 正向比较确认到馆人数从 42 人变为 47 人、正文章节变化，以及“末班接驳”来源新增、“读者反馈”来源删除。
-- 反向比较确认章节变化及来源新增/删除方向反转。
-- 相同报告确认输出“未发现文本或来源变化”，且不生成来源变化章节。
-- “夜间值守”正文和来源地址相同，仅引用编号从 `[2]` 变为 `[3]`，不误报为正文修改。
-- 终检确认网络守卫初始化 3 次、网络事件 0 次；模型环境已清除，全程不访问外部模型。
+- **有变化：** 正文到馆人数由 42 人变为 47 人；“共同发现”章节修改；“新版计划”章节新增；“旧版风险”章节删除；来源 `url:https://example.org/new-maintenance` 新增、`url:https://example.org/old-maintenance` 删除。
+- **共同来源：** `url:https://example.org/library-visits` 在两版中相同，不得出现在来源变化中。
+- **无变化：** 不同路径的同一报告必须输出“未发现文本或来源变化。”和“## 共同段落”，不得生成标题、章节、段落或来源变化章节。
+- **只读性：** 每次正式 CLI 调用后都检查三份输入文件的原始字节；每个场景还计算并打印三份输入的 SHA-256，调用前后必须完全一致。
+
+完整的四次正式 CLI 输出、命令、退出码、每次调用前后 SHA-256 及断言结果见 [`../../reports/research-report-compare-round3/cli.log`](../../reports/research-report-compare-round3/cli.log)。
 
 ## 脱敏与秘密检查
 
-`smoke_report_compare.py` 对两份报告执行 UTF-8、常见 API/云凭据/私钥模式和 URL 主机校验。另对示例目录运行以下秘密模式扫描；无匹配结果表示未发现命中：
+对示例目录运行以下扫描；无匹配结果表示未发现命中：
 
 ```sh
 rg -n -i --pcre2 -- '-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|\bsk-[A-Za-z0-9]{20,}\b|\bAIza[0-9A-Za-z_-]{20,}\b|\bAKIA[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9_]{20,}\b|\bgithub_pat_[A-Za-z0-9_]{20,}\b|\bxox[baprs]-[A-Za-z0-9-]{10,}\b|\b(?:api[_ -]?key|access[_ -]?token|secret|password)\s*[:=]\s*\S+' examples/report-compare
 ```
+
+CI 全部 `run` 命令的本地重放记录见 [`../../reports/research-report-compare-round3/ci.log`](../../reports/research-report-compare-round3/ci.log)。
