@@ -1,0 +1,154 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index a595d2f..b0e69bd 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -37,7 +37,7 @@ jobs:
+       - run: python scripts/smoke_search_saved_reports.py
+       - run: python scripts/smoke_report_fulltext_search.py
+       - run: python scripts/smoke_report_comparison.py
+-      - run: python scripts/smoke_research_report_compare.py
++      - run: env -u TMPDIR python scripts/smoke_research_report_compare.py
+       - run: python scripts/smoke_compare_saved_reports.py
+       - run: python scripts/smoke_citation_link_check.py
+       - run: python scripts/smoke_research_report_matrix.py
+diff --git a/README.md b/README.md
+index 93ff706..92bf15d 100644
+--- a/README.md
++++ b/README.md
+@@ -1234,13 +1234,20 @@ deep-research compare-reports \
+ cat "$COMPARE_DEMO_DIR/changes.md"
+ ```
+ 
+-运行真实 CLI 冒烟流程，可在 `$TMPDIR` 中生成临时报告、核对差异和来源行号，并确认输入文件字节未变：
++在仓库根目录复制运行以下命令，可创建临时虚拟环境并安装 CLI；冒烟脚本会取消外层 `TMPDIR`，通过正式 CLI 子进程比较正文和来源，打印完整对比结果，并核验输入报告 SHA-256 前后不变。首次安装需要联网下载依赖：
+ 
+ ```sh
+-python scripts/smoke_compare_saved_reports.py
+-python scripts/smoke_research_report_compare.py
++set -eu
++COMPARE_SMOKE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/research-report-compare-smoke.XXXXXX")"
++trap 'rm -rf "$COMPARE_SMOKE_DIR"' EXIT
++python3 -m venv "$COMPARE_SMOKE_DIR/venv"
++. "$COMPARE_SMOKE_DIR/venv/bin/activate"
++python -m pip install -e .
++env -u TMPDIR python scripts/smoke_research_report_compare.py
+ ```
+ 
++在 CI 开发检查清单中，另有 `smoke_compare_saved_reports.py` 用于验证已保存记录的比较流程。
++
+ Markdown 样例展示了正文改写、章节和引用来源的新增与删除，以及同一来源的引用编号重排。见[报告比较示例](examples/report-compare/README.md)。
+ 
+ `report-matrix` 直接读取 Markdown 报告，按章节主题生成横向对照表，每一列对应一份报告，每个单元格保留该主题的正文和引用来源线索。主题缺失时会标明“本报告未设此主题”；正文未标引用或引用没有对应参考文献条目时也会明确提示。命令只整理报告原文，不推断或补写结论，也不访问网络。
+@@ -1418,7 +1425,7 @@ python scripts/smoke_search_saved_reports.py
+ python scripts/smoke_report_fulltext_search.py
+ python scripts/smoke_report_comparison.py
+ python scripts/smoke_compare_saved_reports.py
+-python scripts/smoke_research_report_compare.py
++env -u TMPDIR python scripts/smoke_research_report_compare.py
+ python scripts/smoke_citation_link_check.py
+ python scripts/smoke_research_report_matrix.py
+ python scripts/smoke_research_reading_pack.py
+diff --git a/scripts/smoke_research_report_compare.py b/scripts/smoke_research_report_compare.py
+index c6d82f2..ef63557 100644
+--- a/scripts/smoke_research_report_compare.py
++++ b/scripts/smoke_research_report_compare.py
+@@ -2,13 +2,14 @@
+ 
+ from __future__ import annotations
+ 
++import hashlib
+ import os
+ import shlex
+ import shutil
+ import subprocess
+ import sys
+ from pathlib import Path
+-from tempfile import TemporaryDirectory
++from tempfile import TemporaryDirectory, gettempdir
+ 
+ BEFORE_REPORT = """# 社区图书馆夜间开放报告
+ 
+@@ -81,36 +82,61 @@ def compare(
+     originals: dict[Path, bytes],
+     environment: dict[str, str],
+ ) -> str:
+-    command = [str(executable), "compare-reports", str(before), str(after), "--out", str(output)]
+-    print(f"执行正式 CLI：{shlex.join(command)}", flush=True)
+-    try:
+-        result = subprocess.run(
+-            command,
+-            cwd=output.parent,
+-            env=environment,
+-            capture_output=True,
+-            text=True,
+-            encoding="utf-8",
+-            timeout=30,
+-            check=False,
+-        )
+-    finally:
+-        for report, content in originals.items():
+-            if not report.is_file() or report.read_bytes() != content:
+-                raise AssertionError(f"比较命令改变了输入报告的原始字节：{report.name}")
+-    if result.returncode:
+-        raise RuntimeError(f"比较命令退出码 {result.returncode}：{result.stderr or result.stdout}")
+-    require_values(result.stdout, ("已导出双报告比较 Markdown", str(output)))
++    input_hashes = {
++        report: hashlib.sha256(content).hexdigest() for report, content in originals.items()
++    }
++
++    def run(arguments: list[str]) -> str:
++        command = [str(executable), *arguments]
++        print(f"执行正式 CLI：{shlex.join(command)}", flush=True)
++        try:
++            result = subprocess.run(
++                command,
++                cwd=output.parent,
++                env=environment,
++                capture_output=True,
++                text=True,
++                encoding="utf-8",
++                timeout=30,
++                check=False,
++            )
++        finally:
++            for report, content in originals.items():
++                if not report.is_file() or report.read_bytes() != content:
++                    raise AssertionError(f"比较命令改变了输入报告的原始字节：{report.name}")
++        if result.stdout:
++            print(result.stdout, end="", flush=True)
++        if result.stderr:
++            print(result.stderr, end="", file=sys.stderr, flush=True)
++        if result.returncode:
++            raise RuntimeError(
++                f"比较命令退出码 {result.returncode}：{result.stderr or result.stdout}"
++            )
++        return result.stdout
++
++    terminal_markdown = run(["compare-reports", str(before), str(after)])
++    run(["compare-reports", str(before), str(after), "--out", str(output)])
+     if not output.is_file():
+         raise AssertionError("正式 CLI 没有生成比较 Markdown 文件")
+-    return output.read_text(encoding="utf-8")
++    exported_markdown = output.read_text(encoding="utf-8")
++    if terminal_markdown != exported_markdown:
++        raise AssertionError("正式 CLI 终端对比输出与导出 Markdown 不一致")
++    unchanged_hashes = [
++        f"{report.name}={digest}"
++        for report, digest in input_hashes.items()
++        if hashlib.sha256(report.read_bytes()).hexdigest() == digest
++    ]
++    if len(unchanged_hashes) != len(input_hashes):
++        raise AssertionError("报告输入 SHA-256 在比较后发生变化")
++    print(f"输入报告 SHA-256（调用前后完全一致）：{'；'.join(unchanged_hashes)}")
++    return exported_markdown
+ 
+ 
+ def main() -> None:
+     executable = shutil.which("deep-research")
+     if executable is None:
+         raise RuntimeError("未找到已安装的 deep-research，请先安装并加入 PATH")
+-    temporary_root = os.environ.get("TMPDIR") or None
++    temporary_root = os.environ.get("TMPDIR") or gettempdir()
+     with TemporaryDirectory(prefix="research-report-compare-", dir=temporary_root) as directory:
+         workspace = Path(directory).resolve()
+         before, after, identical = (workspace / name for name in ("旧版.md", "新版.md", "旧版副本.md"))

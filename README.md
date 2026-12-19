@@ -1234,12 +1234,19 @@ deep-research compare-reports \
 cat "$COMPARE_DEMO_DIR/changes.md"
 ```
 
-运行真实 CLI 冒烟流程，可在 `$TMPDIR` 中生成临时报告、核对差异和来源行号，并确认输入文件字节未变：
+在仓库根目录复制运行以下命令，可创建临时虚拟环境并安装 CLI；冒烟脚本会取消外层 `TMPDIR`，通过正式 CLI 子进程比较正文和来源，打印完整对比结果，并核验输入报告 SHA-256 前后不变。首次安装需要联网下载依赖：
 
 ```sh
-python scripts/smoke_compare_saved_reports.py
-python scripts/smoke_research_report_compare.py
+set -eu
+COMPARE_SMOKE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/research-report-compare-smoke.XXXXXX")"
+trap 'rm -rf "$COMPARE_SMOKE_DIR"' EXIT
+python3 -m venv "$COMPARE_SMOKE_DIR/venv"
+. "$COMPARE_SMOKE_DIR/venv/bin/activate"
+python -m pip install -e .
+env -u TMPDIR python scripts/smoke_research_report_compare.py
 ```
+
+在 CI 开发检查清单中，另有 `smoke_compare_saved_reports.py` 用于验证已保存记录的比较流程。
 
 Markdown 样例展示了正文改写、章节和引用来源的新增与删除，以及同一来源的引用编号重排。见[报告比较示例](examples/report-compare/README.md)。
 
@@ -1418,7 +1425,7 @@ python scripts/smoke_search_saved_reports.py
 python scripts/smoke_report_fulltext_search.py
 python scripts/smoke_report_comparison.py
 python scripts/smoke_compare_saved_reports.py
-python scripts/smoke_research_report_compare.py
+env -u TMPDIR python scripts/smoke_research_report_compare.py
 python scripts/smoke_citation_link_check.py
 python scripts/smoke_research_report_matrix.py
 python scripts/smoke_research_reading_pack.py

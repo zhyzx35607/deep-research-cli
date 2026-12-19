@@ -1,0 +1,199 @@
+# 研究报告 compare-reports 正式 CLI 审计日志
+审计目的：验证有变化、无变化，以及来源新增/删除；每次调用前后核对全部输入文件 SHA-256。
+工作区：/data/factory-tmp/research-report-compare-round3-3ndmgoi6
+可执行文件：/tmp/research-report-compare-round3-venv-269492/bin/deep-research
+输入文件：旧版.md、新版.md、旧版副本.md
+模型环境：已移除名称包含 API_KEY 或模型供应商前缀的环境变量。
+
+## 场景 01：有变化（终端输出；正文变化、章节变化）
+命令：/tmp/research-report-compare-round3-venv-269492/bin/deep-research compare-reports '/data/factory-tmp/research-report-compare-round3-3ndmgoi6/旧版.md' '/data/factory-tmp/research-report-compare-round3-3ndmgoi6/新版.md'
+执行前 SHA-256：
+  旧版.md: 1faa24e2b300c4af200ec8322cf349bc93b1ce1f3fbaa6a2b3af97aead6f52e6
+  新版.md: 5ad0efe8830a1628b35abdb34fd6c1269fb758152a4e5cc43c8e4d50e9b3b2c6
+  旧版副本.md: 1faa24e2b300c4af200ec8322cf349bc93b1ce1f3fbaa6a2b3af97aead6f52e6
+退出码：0
+--- stdout 开始 ---
+# 报告文本比较
+
+- 对比前：`/data/factory-tmp/research-report-compare-round3-3ndmgoi6/旧版.md`
+- 对比后：`/data/factory-tmp/research-report-compare-round3-3ndmgoi6/新版.md`
+- 比较方向：对比前（较早版本） → 对比后（较新版本）
+
+文本变化不自动代表事实已被修正，请结合来源和上下文人工核对。
+
+## 章节变化
+
+### 删除 · 旧版风险
+
+### 新增 · 新版计划
+
+### 修改 · 共同发现
+
+## 段落变化
+
+### 修改 · 共同发现
+
+正文位置：对比前第7行；对比后第7行
+
+**原文**
+
+> 工作日夜间平均每周到馆 42 人。[1]
+
+**新文**
+
+> 工作日夜间平均每周到馆 47 人。[1]
+
+### 删除 · 旧版风险
+
+正文位置：对比前第11行
+
+**原文**
+
+> 初稿指出，周末开放时间仍需核实。[2]
+
+### 新增 · 新版计划
+
+正文位置：对比后第11行
+
+**新文**
+
+> 新版计划增加周末开放时间试点。[2]
+
+## 来源变化
+
+### 新增 · `url:https://example.org/new-maintenance`
+
+来源位置：对比后第16行
+
+**新文**
+
+> [2] 新版维护日志 (https://example.org/new-maintenance)
+
+### 删除 · `url:https://example.org/old-maintenance`
+
+来源位置：对比前第16行
+
+**原文**
+
+> [2] 初稿维护日志 (https://example.org/old-maintenance)
+
+## 共同段落
+
+### 共同发现
+
+正文位置：对比前第5行；对比后第5行
+
+**对比前**
+
+> 报告仅汇总本地记录，不作因果判断。
+--- stdout 结束 ---
+--- stderr 开始 ---
+
+--- stderr 结束 ---
+执行后 SHA-256：
+  旧版.md: 1faa24e2b300c4af200ec8322cf349bc93b1ce1f3fbaa6a2b3af97aead6f52e6
+  新版.md: 5ad0efe8830a1628b35abdb34fd6c1269fb758152a4e5cc43c8e4d50e9b3b2c6
+  旧版副本.md: 1faa24e2b300c4af200ec8322cf349bc93b1ce1f3fbaa6a2b3af97aead6f52e6
+输入文件 SHA-256 核验：PASS（全部一致）
+
+## 场景 02：有变化（--out 导出；来源新增与删除）
+命令：/tmp/research-report-compare-round3-venv-269492/bin/deep-research compare-reports '/data/factory-tmp/research-report-compare-round3-3ndmgoi6/旧版.md' '/data/factory-tmp/research-report-compare-round3-3ndmgoi6/新版.md' --out '/data/factory-tmp/research-report-compare-round3-3ndmgoi6/有变化.md'
+执行前 SHA-256：
+  旧版.md: 1faa24e2b300c4af200ec8322cf349bc93b1ce1f3fbaa6a2b3af97aead6f52e6
+  新版.md: 5ad0efe8830a1628b35abdb34fd6c1269fb758152a4e5cc43c8e4d50e9b3b2c6
+  旧版副本.md: 1faa24e2b300c4af200ec8322cf349bc93b1ce1f3fbaa6a2b3af97aead6f52e6
+退出码：0
+--- stdout 开始 ---
+已导出双报告比较 Markdown：/data/factory-tmp/research-report-compare-round3-3ndmgoi6/有变化.md
+--- stdout 结束 ---
+--- stderr 开始 ---
+
+--- stderr 结束 ---
+执行后 SHA-256：
+  旧版.md: 1faa24e2b300c4af200ec8322cf349bc93b1ce1f3fbaa6a2b3af97aead6f52e6
+  新版.md: 5ad0efe8830a1628b35abdb34fd6c1269fb758152a4e5cc43c8e4d50e9b3b2c6
+  旧版副本.md: 1faa24e2b300c4af200ec8322cf349bc93b1ce1f3fbaa6a2b3af97aead6f52e6
+输入文件 SHA-256 核验：PASS（全部一致）
+导出文件：/data/factory-tmp/research-report-compare-round3-3ndmgoi6/有变化.md
+导出文件 SHA-256：53c31a22cd60c28e19c7cf8345462079cc3fbd336a1bfcf2fa5380bf4a211ca2
+有变化断言：PASS（正文 42→47；章节修改/新增/删除；来源 new-maintenance 新增、old-maintenance 删除；共同来源不误报）。
+
+## 场景 03：无变化（不同路径的相同内容；终端输出）
+命令：/tmp/research-report-compare-round3-venv-269492/bin/deep-research compare-reports '/data/factory-tmp/research-report-compare-round3-3ndmgoi6/旧版.md' '/data/factory-tmp/research-report-compare-round3-3ndmgoi6/旧版副本.md'
+执行前 SHA-256：
+  旧版.md: 1faa24e2b300c4af200ec8322cf349bc93b1ce1f3fbaa6a2b3af97aead6f52e6
+  新版.md: 5ad0efe8830a1628b35abdb34fd6c1269fb758152a4e5cc43c8e4d50e9b3b2c6
+  旧版副本.md: 1faa24e2b300c4af200ec8322cf349bc93b1ce1f3fbaa6a2b3af97aead6f52e6
+退出码：0
+--- stdout 开始 ---
+# 报告文本比较
+
+- 对比前：`/data/factory-tmp/research-report-compare-round3-3ndmgoi6/旧版.md`
+- 对比后：`/data/factory-tmp/research-report-compare-round3-3ndmgoi6/旧版副本.md`
+- 比较方向：对比前（较早版本） → 对比后（较新版本）
+
+文本变化不自动代表事实已被修正，请结合来源和上下文人工核对。
+
+未发现文本或来源变化。
+
+## 共同段落
+
+### 共同发现
+
+正文位置：对比前第5行；对比后第5行
+
+**对比前**
+
+> 报告仅汇总本地记录，不作因果判断。
+
+### 共同发现
+
+正文位置：对比前第7行；对比后第7行
+
+**对比前**
+
+> 工作日夜间平均每周到馆 42 人。[1]
+
+### 旧版风险
+
+正文位置：对比前第11行；对比后第11行
+
+**对比前**
+
+> 初稿指出，周末开放时间仍需核实。[2]
+--- stdout 结束 ---
+--- stderr 开始 ---
+
+--- stderr 结束 ---
+执行后 SHA-256：
+  旧版.md: 1faa24e2b300c4af200ec8322cf349bc93b1ce1f3fbaa6a2b3af97aead6f52e6
+  新版.md: 5ad0efe8830a1628b35abdb34fd6c1269fb758152a4e5cc43c8e4d50e9b3b2c6
+  旧版副本.md: 1faa24e2b300c4af200ec8322cf349bc93b1ce1f3fbaa6a2b3af97aead6f52e6
+输入文件 SHA-256 核验：PASS（全部一致）
+
+## 场景 04：无变化（不同路径的相同内容；--out 导出）
+命令：/tmp/research-report-compare-round3-venv-269492/bin/deep-research compare-reports '/data/factory-tmp/research-report-compare-round3-3ndmgoi6/旧版.md' '/data/factory-tmp/research-report-compare-round3-3ndmgoi6/旧版副本.md' --out '/data/factory-tmp/research-report-compare-round3-3ndmgoi6/无变化.md'
+执行前 SHA-256：
+  旧版.md: 1faa24e2b300c4af200ec8322cf349bc93b1ce1f3fbaa6a2b3af97aead6f52e6
+  新版.md: 5ad0efe8830a1628b35abdb34fd6c1269fb758152a4e5cc43c8e4d50e9b3b2c6
+  旧版副本.md: 1faa24e2b300c4af200ec8322cf349bc93b1ce1f3fbaa6a2b3af97aead6f52e6
+退出码：0
+--- stdout 开始 ---
+已导出双报告比较 Markdown：/data/factory-tmp/research-report-compare-round3-3ndmgoi6/无变化.md
+--- stdout 结束 ---
+--- stderr 开始 ---
+
+--- stderr 结束 ---
+执行后 SHA-256：
+  旧版.md: 1faa24e2b300c4af200ec8322cf349bc93b1ce1f3fbaa6a2b3af97aead6f52e6
+  新版.md: 5ad0efe8830a1628b35abdb34fd6c1269fb758152a4e5cc43c8e4d50e9b3b2c6
+  旧版副本.md: 1faa24e2b300c4af200ec8322cf349bc93b1ce1f3fbaa6a2b3af97aead6f52e6
+输入文件 SHA-256 核验：PASS（全部一致）
+导出文件：/data/factory-tmp/research-report-compare-round3-3ndmgoi6/无变化.md
+导出文件 SHA-256：e6ae49ecdcb1e381c000b4f05d353d63a5a9f995db1fec5a1f730803b7cbf028
+无变化断言：PASS（明确无变化与共同段落；未生成标题/章节/段落/来源变化章节）。
+
+# 审计结论
+PASS：4 次正式 compare-reports 调用全部退出码 0。
+PASS：每次调用前后 3 个输入文件的 SHA-256 均完全一致。
+PASS：有变化场景覆盖正文、章节、来源新增与删除；无变化场景保持无变化语义。
