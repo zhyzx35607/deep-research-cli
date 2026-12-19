@@ -49,6 +49,32 @@ def saved_report(tmp_path):
     return path
 
 
+@pytest.fixture
+def markdown_reports_with_local_sources(tmp_path):
+    reports_directory = tmp_path / "reports"
+    reports = []
+    for label, slug in (("甲", "first"), ("乙", "second")):
+        report = reports_directory / label / "同名报告.md"
+        report.parent.mkdir(parents=True)
+        source_title = f"{label}独立来源"
+        source_url = f"https://example.org/{slug}"
+        report.write_text(
+            "# 相同研究标题\n\n"
+            "## 相同章节\n\n"
+            f"跨报告目标：{label}的观察。[1](#source-shared)\n\n"
+            "无引文目标：仅为本地说明。\n\n"
+            "失效引文目标：无法定位。[9](#source-missing)\n\n"
+            "## 参考文献\n\n"
+            '<a id="source-shared"></a>\n'
+            f"[1]. [{source_title}](<{source_url}>)\n"
+            '<a id="source-decoy"></a>\n'
+            "[2]. [诱饵来源](<https://example.org/decoy>)\n",
+            encoding="utf-8",
+        )
+        reports.append((report, source_title, source_url))
+    return reports_directory, tuple(reports)
+
+
 def test_report_search_help_is_chinese(capsys):
     with pytest.raises(SystemExit) as error:
         cli.main(["report-search", "--help"])
@@ -199,6 +225,183 @@ def test_report_search_displays_real_report_metadata_and_only_explicit_citations
     assert f"{command} --conclusion 1\n" in output
     assert "--citation 1" not in output
     assert saved_report.read_bytes() == before
+
+
+@pytest.mark.parametrize("export_results", (False, True))
+def test_report_search_displays_only_explicitly_linked_json_source_metadata(
+    saved_report, tmp_path, capsys, export_results
+):
+    arguments = ["report-search", "显式关联片段", "--dir", str(saved_report.parent)]
+    output_path = tmp_path / "exports" / "JSON搜索结果.md"
+    if export_results:
+        arguments.extend(("--out", str(output_path)))
+
+    assert cli.main(arguments) == 0
+
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    rendered_results = [captured.out]
+    if export_results:
+        markdown = output_path.read_text(encoding="utf-8")
+        assert (
+            "](https://example.org/second)" in markdown
+            or "](<https://example.org/second>)" in markdown
+        )
+        rendered_results.append(markdown)
+    for rendered in rendered_results:
+        assert "显式关联片段只使用第二来源。" in rendered
+        assert "现场记录来源" in rendered
+        assert "https://example.org/second" in rendered
+        assert "无关来源" not in rendered
+        assert "https://example.org/first" not in rendered
+
+
+@pytest.mark.parametrize("export_results", (False, True))
+def test_report_search_keeps_markdown_source_links_local_to_each_report(
+    markdown_reports_with_local_sources, tmp_path, capsys, export_results
+):
+    reports_directory, reports = markdown_reports_with_local_sources
+    before = {report: report.read_bytes() for report, _, _ in reports}
+    arguments = ["report-search", "跨报告目标", "--dir", str(reports_directory)]
+    output_path = tmp_path / "exports" / "Markdown搜索结果.md"
+    if export_results:
+        arguments.extend(("--out", str(output_path)))
+
+    assert cli.main(arguments) == 0
+
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    output_blocks = captured.out.split("研究标题：")[1:]
+    assert len(output_blocks) == 2
+    rendered_blocks = [output_blocks]
+    if export_results:
+        markdown = output_path.read_text(encoding="utf-8")
+        exported_blocks = markdown.split("## 命中 ")[1:]
+        assert len(exported_blocks) == 2
+        for _, _, source_url in reports:
+            assert (
+                f"]({source_url})" in markdown
+                or f"](<{source_url}>)" in markdown
+            )
+        rendered_blocks.append(exported_blocks)
+    for blocks in rendered_blocks:
+        for report, source_title, source_url in reports:
+            block = next(
+                block for block in blocks if f"路径：{report.resolve()}\n" in block
+            )
+            assert "章节：相同章节\n" in block
+            assert "跨报告目标" in block
+            assert source_title in block
+            assert source_url in block
+            assert "诱饵来源" not in block
+            assert "https://example.org/decoy" not in block
+            for other_report, other_title, other_url in reports:
+                if other_report != report:
+                    assert other_title not in block
+                    assert other_url not in block
+    assert {report: report.read_bytes() for report, _, _ in reports} == before
+
+
+@pytest.mark.parametrize("export_results", (False, True))
+@pytest.mark.parametrize(
+    ("keyword", "explanation"),
+    (
+        ("无引文目标", "来源：该片段未关联来源链接。"),
+        ("失效引文目标", "引用 [9] 未找到对应来源"),
+    ),
+)
+def test_report_search_explains_unresolved_markdown_sources_without_borrowing_links(
+    markdown_reports_with_local_sources,
+    tmp_path,
+    capsys,
+    keyword,
+    explanation,
+    export_results,
+):
+    reports_directory, reports = markdown_reports_with_local_sources
+    arguments = ["report-search", keyword, "--dir", str(reports_directory)]
+    output_path = tmp_path / "exports" / "无来源搜索结果.md"
+    if export_results:
+        arguments.extend(("--out", str(output_path)))
+
+    assert cli.main(arguments) == 0
+
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    output_blocks = captured.out.split("研究标题：")[1:]
+    assert len(output_blocks) == 2
+    rendered_blocks = [output_blocks]
+    if export_results:
+        exported_blocks = output_path.read_text(encoding="utf-8").split("## 命中 ")[1:]
+        assert len(exported_blocks) == 2
+        rendered_blocks.append(exported_blocks)
+    for blocks in rendered_blocks:
+        for block in blocks:
+            assert keyword in block
+            assert explanation in block
+            assert "诱饵来源" not in block
+            assert "https://example.org/decoy" not in block
+            for _, source_title, source_url in reports:
+                assert source_title not in block
+                assert source_url not in block
+
+
+@pytest.mark.parametrize("export_results", (False, True))
+@pytest.mark.parametrize("ambiguous", (False, True))
+def test_report_search_resolves_multiline_markdown_only_for_unambiguous_references(
+    tmp_path, capsys, ambiguous, export_results
+):
+    reports = tmp_path / "reports"
+    reports.mkdir()
+    report = reports / "多行引用.md"
+    references = (
+        '<a id="source-shared"></a>\n'
+        "[1]. [同段来源](<https://example.org/local>)\n"
+    )
+    if ambiguous:
+        references += (
+            '<a id="source-shared"></a>\n'
+            "[2]. [冲突来源](<https://example.org/conflicting>)\n"
+        )
+    report.write_text(
+        "# 多行引用\n\n段落目标：引用写在下一行。\n"
+        "同段出处。[1](#source-shared)\n\n"
+        f"## 参考文献\n\n{references}",
+        encoding="utf-8",
+    )
+    before = report.read_bytes()
+    arguments = ["report-search", "段落目标", "--dir", str(reports)]
+    output_path = tmp_path / "exports" / "多行引用搜索结果.md"
+    if export_results:
+        arguments.extend(("--out", str(output_path)))
+
+    assert cli.main(arguments) == 0
+
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    rendered_results = [captured.out]
+    if export_results:
+        markdown = output_path.read_text(encoding="utf-8")
+        rendered_results.append(markdown)
+        if not ambiguous:
+            assert (
+                "](https://example.org/local)" in markdown
+                or "](<https://example.org/local>)" in markdown
+            )
+    for rendered in rendered_results:
+        assert "段落目标：引用写在下一行。" in rendered
+        assert "行号：3" in rendered
+        assert "冲突来源" not in rendered
+        assert "https://example.org/conflicting" not in rendered
+        if ambiguous:
+            assert "引用 [1] 存在冲突" in rendered
+            assert "无法唯一关联来源链接" in rendered
+            assert "同段来源" not in rendered
+            assert "https://example.org/local" not in rendered
+        else:
+            assert "同段来源" in rendered
+            assert "https://example.org/local" in rendered
+    assert report.read_bytes() == before
 
 
 @pytest.mark.parametrize(

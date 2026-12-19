@@ -1231,6 +1231,7 @@ def _parser() -> argparse.ArgumentParser:
         description=(
             "在 --dir 指定的本地报告目录中搜索关键词，覆盖研究标题、结论、发现、已保存引用原文和 Markdown 正文，"
             "不联网或调用模型。结果仅显示命中片段明确关联的引用。"
+            "终端与 Markdown 导出均直接显示来源链接，无关联时明确提示。"
         ),
     )
     report_search.add_argument("keyword", metavar="关键词", help="要搜索的关键词")
@@ -1253,7 +1254,7 @@ def _parser() -> argparse.ArgumentParser:
         help="最多返回的命中条数，必须为正整数（默认：不限制）",
     )
     report_search.add_argument(
-        "--out", type=Path, metavar="Markdown路径", help="将命中清单导出为 Markdown"
+        "--out", type=Path, metavar="Markdown路径", help="将命中清单和来源链接导出为 Markdown"
     )
 
     report_comparison = commands.add_parser(
@@ -4075,6 +4076,10 @@ def _report_search_markdown(
             )
         )
         lines.extend(f"  > {context_line}" for context_line in (match.context.splitlines() or [""]))
+        lines.extend(
+            f"- 来源：{clue}"
+            for clue in (match.source_clues or ("该片段未关联来源链接。",))
+        )
     return "\n".join(lines) + "\n"
 
 
@@ -4144,6 +4149,8 @@ def _report_search(args: argparse.Namespace) -> int:
             position = section if section == "标题" else f"{section} [编号 {match.number}]"
             print(f"位置：{position}")
         print(f"原文：{match.context}")
+        for clue in match.source_clues or ("该片段未关联来源链接。",):
+            print(f"来源：{clue}")
         if not match.is_markdown and citation_numbers:
             print("条目引用：" + "、".join(f"[{number}]" for number in citation_numbers))
             for citation_number in citation_numbers:

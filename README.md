@@ -23,7 +23,7 @@
 - 从研究结论创建行动项，记录负责人、截止日期、优先级和来源引用；支持编辑、按状态筛选、标记完成及导出 Markdown。
 - 将已有研究来源按主题整理成阅读简报，显示标题、摘要和原始链接，并可按主题筛选后导出 Markdown。
 - 跨项目离线搜索研究报告和来源原文，按项目和内容类型筛选，按编号查看上下文并导出 Markdown 清单。
-- 在指定目录中离线搜索已保存的研究报告 JSON，显示命中路径和上下文，并可继续查看对应结论、发现或引用。
+- 在指定目录中离线搜索已保存的研究报告 JSON 和 Markdown，显示相对路径、物理行号、章节与上下文，并保留已保存的来源链接。
 - 对已保存研究进行引用核对和后续问答；还可将来源整理为逐项带链接与原文摘录的事件时间线，并导出文献、决策矩阵等成果。
 - 按需检查报告引用链接的可访问性，区分明确失效、需要身份验证、访问受限和请求失败，并定位全部关联引用的章节及正文行列。
 - 从研究项目、报告章节或指定来源导出 BibTeX 与 CSL JSON，保留来源编号、原始链接和可用的书目信息。
@@ -889,12 +889,12 @@ deep-research report-site examples/renewables-run.json \
 
 ## 离线搜索已保存报告
 
-`report-search` 递归搜索 `--dir` 目录及其子目录中的研究报告 JSON 和 Markdown 文件：JSON 可检索标题、结论、发现、来源摘录和已保存发现关联的证据摘录（包括本地 PDF 引文），Markdown 可检索正文并显示最近的章节标题。结果包含相对文件路径、命中章节与条目编号（JSON）、匹配行和上下文；`--limit` 可限制结果条数，必须为正整数。用 `--run` 可按记录 ID 或 JSON/Markdown 路径限定单份报告。搜索完全离线，不调用模型或发送外部请求，也不会修改来源报告。
+`report-search` 递归搜索 `--dir` 目录及其子目录中的研究报告 JSON 和 Markdown 文件：JSON 可检索标题、结论、发现、来源摘录和已保存发现关联的证据摘录（包括本地 PDF 引文），Markdown 可检索正文并显示最近的章节标题。结果包含相对文件路径、物理行号、命中章节或条目编号、匹配原文和上下文；`--limit` 可限制结果条数，必须为正整数。用 `--run` 可按记录 ID 或 JSON/Markdown 路径进一步限定单份报告，不能扩大到 `--dir` 之外。搜索完全离线，不调用模型或发送外部请求，也不会修改来源报告。
 
-在仓库根目录运行以下命令创建虚拟环境并安装依赖，然后复制脱敏示例到临时目录进行首次搜索。首次安装通常需要联网下载依赖；搜索过程离线运行。命令递归搜索子目录，使用中文关键词，最多导出 4 条结果；Markdown 中的报告路径是可点击的本地相对链接：
+在仓库根目录运行以下命令创建虚拟环境并安装依赖，然后复制脱敏示例到临时目录进行首次搜索。首次安装通常需要联网下载依赖；搜索过程离线运行。未设置 `TMPDIR` 时使用 `/tmp`。示例在两个子目录中放置同名报告，两个 Markdown 报告还含有同名章节和各自独立的引用 `[1]`；使用中文关键词递归搜索，最多导出 12 条结果：
 
 ```sh
-test -n "${TMPDIR:-}"
+export TMPDIR="${TMPDIR:-/tmp}"
 export SEARCH_ENV="$(mktemp -d "$TMPDIR/deep-research-search-env.XXXXXX")"
 python3 -m venv "$SEARCH_ENV/venv"
 . "$SEARCH_ENV/venv/bin/activate"
@@ -902,19 +902,53 @@ python -m pip install -e .
 
 SEARCH_DIR="$(mktemp -d "$TMPDIR/report-search.XXXXXX")"
 SEARCH_OUT_DIR="$(mktemp -d "$TMPDIR/report-search-output.XXXXXX")"
-mkdir -p "$SEARCH_DIR/子目录"
-cp examples/report_evidence_reader/报告甲.json "$SEARCH_DIR/报告甲.json"
-cp examples/report_evidence_reader/报告乙.json "$SEARCH_DIR/子目录/报告乙.json"
-cat > "$SEARCH_DIR/子目录/现场记录.md" <<'EOF'
+mkdir -p "$SEARCH_DIR/甲组" "$SEARCH_DIR/乙组"
+cp examples/report_evidence_reader/报告甲.json "$SEARCH_DIR/甲组/报告.json"
+cp examples/report_evidence_reader/报告乙.json "$SEARCH_DIR/乙组/报告.json"
+cat > "$SEARCH_DIR/甲组/报告.md" <<'EOF'
 # 社区现场记录
 
-遮阳棚下的午后体感温度较低。
+## 现场观察
+
+甲组观察到遮阳棚下的午后体感温度较低。[1]
+
+## 来源
+
+[1] [甲组现场观察](https://example.org/local-passage/a)
+EOF
+cat > "$SEARCH_DIR/乙组/报告.md" <<'EOF'
+# 社区现场记录
+
+## 现场观察
+
+乙组在遮阳棚旁记录了饮水提示。[1]
+
+## 来源
+
+[1] [乙组现场观察](https://example.org/local-passage/b)
 EOF
 deep-research report-search "遮阳棚" --dir "$SEARCH_DIR" \
-  --limit 4 --out "$SEARCH_OUT_DIR/搜索结果.md"
+  --limit 12 --out "$SEARCH_OUT_DIR/搜索结果.md"
+deep-research report-search "遮阳棚" --dir "$SEARCH_DIR" \
+  --run "甲组/报告.md"
+deep-research report-search "绝无此词-LOCAL-PASSAGE-731" --dir "$SEARCH_DIR" \
+  --out "$SEARCH_OUT_DIR/空结果.md"
 ```
 
-`--out` 将结果写入 Markdown 文件，省略时显示在终端。打开清单中的本地链接可回到相应报告；需要查看完整结论、发现或引用摘录时，可根据结果中的路径和编号运行 `deep-research report-evidence`。示例链接使用 `example.org`，搜索不会访问它们；导出目录与报告目录分开，原报告保持不变。
+结果始终显示在终端，指定 `--out` 时还会写入 Markdown 文件。清单中的报告路径是可点击的本地相对链接，并带有行号定位；编辑器是否跳转到该行取决于其对 `#L行号` 的支持。需要查看 JSON 报告中的完整结论、发现或引用摘录时，可根据结果中的路径和编号运行 `deep-research report-evidence`。示例来源网址使用 `example.org`，搜索只显示已有链接，不会访问它们。
+
+- **定位**：JSON 的行号是原文件中命中文字所在的物理行号，不是条目序号；将 JSON 压成单行后，行号就是 `1`。Markdown 显示命中原文的物理行号及最近的章节标题；首个标题之前的内容归为“正文”。即使文件名和章节名相同，也能通过相对路径和行号区分命中。
+- **来源关联**：JSON 结论或发现只显示已保存的显式关联来源及其链接；Markdown 正文的 `[n]` 仅对应当前报告中明确列出的同编号来源。不会借用另一份报告的 `[1]`、把其他来源自动配给命中条目，或推断未保存的关联。没有标注引用的片段会提示“该片段未标注引用”。
+- **空结果**：目录内有可搜索报告但关键词未命中时，显示“未找到匹配内容。”；没有可搜索报告时，显示“报告目录中没有可搜索的研究记录。”。指定 `--out` 时，相应提示也会写入结果文件。
+- **只读范围**：只读取指定目录及其子目录内的报告；`--run` 只会缩小范围。除显式指定的 `--out` 结果文件外，不会写入文件或改变输入报告。示例将导出目录与报告目录分开，避免结果文件被后续搜索再次读入。
+
+安装项目后，在仓库根目录运行真实 CLI 烟测，可检查中文搜索、不同目录下的同名文件和同名章节、来源编号回读、空结果，以及搜索前后的输入文件哈希：
+
+```sh
+python scripts/smoke_local_passage_search.py
+```
+
+烟测创建的报告、命令清单、标准输出、错误输出和 Markdown 结果工件会保留在 `TMPDIR` 下的 `local-passage-search-*` 目录中，便于复查，不会自动清理；未设置 `TMPDIR` 时使用系统临时目录。脚本会输出报告目录和命令清单的具体路径。上面的手动示例也将虚拟环境、报告和结果保留在 `TMPDIR` 下，可在检查后自行清理。
 
 `report-evidence` 从单个本地研究项目读取结论、发现、引用和已保存的来源摘录。使用 `--conclusion` 或 `--finding` 按编号查看内容及其关联来源，使用 `--citation` 直接查看该项目中的引用。来源保存了发现关联证据但没有来源原文时，也会显示这些证据摘录；若两者都没有，命令会明确提示“未保存原文，仅可查看来源链接”，并保留来源 URL。引用编号只在当前项目内解析；同为 `[1]` 的其他报告不会参与查找。命令不会联网、调用模型或修改项目文件。
 
