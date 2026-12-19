@@ -48,7 +48,7 @@ index 4ba5ef7..bb59cfd 100644
 @@ -1276,6 +1278,58 @@ deep-research research-reading-pack \
    --out runs/社区图书馆阅读包.md
  ```
- 
+
 +## 将多份研究报告导出为专题阅读册
 +
 +`topic-reader-export` 复用已有的本地 UTF-8 Markdown 报告，将它们按命令行指定顺序整理成一个 HTML 专题阅读册，无需转换为新的报告格式或准备研究项目 JSON。命令只读取报告并导出网页，不会重新开展研究、访问来源网页、调用模型或修改原报告，也无需 API 密钥。
@@ -102,7 +102,7 @@ index 4ba5ef7..bb59cfd 100644
 +打开生成的 `阅读册.html`，先从总目录进入两份报告各自的“主要发现 → 服务安排”，再分别点击 `[1]`，可检查它们对应不同的来源条目。只需发送这一个 HTML 文件，收件人即可用浏览器离线阅读正文、目录和报告中已有的来源信息，无需安装 CLI 或启动服务器；外部来源链接只有联网后才能打开，导出不会自动下载链接指向的原文。
 +
  ## 比较两次已保存研究结果
- 
+
  `run-compare` 读取两次已保存的研究结果 JSON，按来源 `id` 配对，列出新增、移除的来源和变化章节，并在 Markdown 中保留两侧原始引用。
 diff --git a/evidence/topic-reader/browser-verification.md b/evidence/topic-reader/browser-verification.md
 new file mode 100644
@@ -4999,11 +4999,11 @@ index fe00f58..799c259 100644
 +++ b/pyproject.toml
 @@ -12,7 +12,7 @@ license = {file = "LICENSE"}
  dependencies = ["pypdf>=5", "reportlab>=4"]
- 
+
  [project.optional-dependencies]
 -dev = ["pytest>=8", "ruff>=0.6"]
 +dev = ["pytest>=8", "ruff>=0.6", "playwright>=1.49"]
- 
+
  [project.scripts]
  deep-research = "deep_research.cli:main"
 diff --git a/scripts/smoke_topic_reader_export.py b/scripts/smoke_topic_reader_export.py
@@ -5516,7 +5516,7 @@ index 220e1ff..88aff5e 100644
 @@ -1331,6 +1331,33 @@ def _parser() -> argparse.ArgumentParser:
          help="阅读资料包 Markdown 输出路径（不能覆盖输入报告）",
      )
- 
+
 +    topic_reader_export = commands.add_parser(
 +        "topic-reader-export",
 +        aliases=["导出专题阅读册"],
@@ -5549,8 +5549,8 @@ index 220e1ff..88aff5e 100644
          aliases=["来源核对"],
 @@ -3247,6 +3274,18 @@ def _research_reading_pack(args: argparse.Namespace) -> int:
      return 0
- 
- 
+
+
 +def _topic_reader_export(args: argparse.Namespace) -> int:
 +    from .topic_reader import export_topic_reader
 +
@@ -5565,7 +5565,7 @@ index 220e1ff..88aff5e 100644
 +
  def _research_source_audit(args: argparse.Namespace) -> int:
      from .research_source_audit import audit_reports, render_markdown
- 
+
 @@ -5015,6 +5054,8 @@ def main(argv: Sequence[str] | None = None) -> int:
              return _report_matrix(args)
          if args.command in {"research-reading-pack", "reading-pack"}:
