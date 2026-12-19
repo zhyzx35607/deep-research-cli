@@ -828,6 +828,12 @@ deep-research report-export examples/renewables-run.json \
 python scripts/smoke_report_markdown_export.py
 ```
 
+可运行以下端到端烟测，调用正式 HTML 导出命令，并读取实际生成的文件，核对报告标题、章节、可点击来源链接及离线单文件资源：
+
+```sh
+python scripts/smoke_report_html_export.py
+```
+
 `导出网页报告`（英文别名：`report-html-export`）也可直接读取项目 JSON，生成带章节目录、正文引用跳转和来源列表的单文件 HTML。项目来源缺少标题、作者、发布日期或网址时，命令会逐项提示；项目没有来源时会报错。
 
 ```sh
@@ -1418,6 +1424,7 @@ python -m pip install -e ".[dev]"
 ruff check .
 python -m pytest -q tests/test_report_export_cli.py tests/test_run_compare.py tests/test_source_check_cli.py tests/test_saved_report_search.py tests/test_saved_report_search_cli.py tests/test_report_evidence_reader.py tests/test_report_evidence_cli.py tests/test_report_comparison.py tests/test_report_comparison_cli.py tests/test_citation_link_check.py tests/test_citation_link_check_cli.py tests/test_report_html_export_cli.py tests/test_offline_report_site_cli.py tests/test_report_matrix_core.py tests/test_report_matrix_cli.py tests/test_research_reading_pack_cli.py tests/test_research_source_audit.py tests/test_research_source_audit_cli.py
 python scripts/smoke_research_markdown_export.py
+python scripts/smoke_report_html_export.py
 python scripts/smoke_research_run_compare.py
 python scripts/smoke_research_source_check.py
 python scripts/smoke_local_report_search.py
