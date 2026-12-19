@@ -1,0 +1,12 @@
+ .github/workflows/ci.yml                           |   5 +-
+ README.md                                          |  54 +++
+ evidence/topic-reader/browser-verification.md      |  29 ++
+ evidence/topic-reader/verification.json            |  95 ++++
+ .../\351\230\205\350\257\273\345\206\214.png"      | Bin 0 -> 264701 bytes
+ pyproject.toml                                     |   2 +-
+ scripts/smoke_topic_reader_export.py               | 497 +++++++++++++++++++++
+ src/deep_research/cli.py                           |  41 ++
+ src/deep_research/topic_reader/__init__.py         |   5 +
+ src/deep_research/topic_reader/core.py             | 404 +++++++++++++++++
+ tests/test_topic_reader_export.py                  | 388 ++++++++++++++++
+ 11 files changed, 1518 insertions(+), 2 deletions(-)

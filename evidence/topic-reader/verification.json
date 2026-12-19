@@ -1,0 +1,95 @@
+{
+  "结果": "通过",
+  "实测时间": "2026-12-19T16:23:07.291173+00:00",
+  "浏览器": "Chromium 160.0.8195.19",
+  "浏览器可执行文件": "$PLAYWRIGHT_CHROMIUM_EXECUTABLE",
+  "Playwright 版本": "1.66.0",
+  "打开方式": "file:// 断网阅读",
+  "浏览器离线": true,
+  "navigator.onLine": false,
+  "正式 CLI 执行": [
+    {
+      "命令": "$PYTHON -m deep_research report-export '$RUN_DIR/项目1.json' --format markdown --title '街道树荫观察报告' --out '$RUN_DIR/报告1.md'",
+      "退出码": 0,
+      "标准输出": "已导出Markdown研究报告：$RUN_DIR/报告1.md",
+      "标准错误": "",
+      "禁网守卫已启用": true,
+      "联网尝试": 0
+    },
+    {
+      "命令": "$PYTHON -m deep_research report-export '$RUN_DIR/项目2.json' --format markdown --title '凉屋顶节能比较报告' --out '$RUN_DIR/报告2.md'",
+      "退出码": 0,
+      "标准输出": "已导出Markdown研究报告：$RUN_DIR/报告2.md",
+      "标准错误": "",
+      "禁网守卫已启用": true,
+      "联网尝试": 0
+    },
+    {
+      "命令": "$PYTHON -m deep_research topic-reader-export '报告1.md' '报告2.md' --title '城市降温专题阅读册' --out '专题阅读册.html'",
+      "退出码": 0,
+      "标准输出": "已导出专题阅读册：专题阅读册.html",
+      "标准错误": "",
+      "禁网守卫已启用": true,
+      "联网尝试": 0
+    }
+  ],
+  "原输入字节不变": true,
+  "输入文件 SHA-256": {
+    "项目2.json": "dda2f0141c5bb2f2125e50818abc782fe83eedd41f3ba2d4a41a6f37f546148e",
+    "项目1.json": "1eb0ba2da6e72bcbd2c3b6cdf421012a72f6ea1f9b7e523a565c69e3eed37a17",
+    "报告1.md": "351aa546e7eaa0cab947a395b6f49782fd024d7a579f4f2a0121148881946053",
+    "报告2.md": "16230663b1750b401e1f47552361c91605648a19c0d2c29812b635f775f08432"
+  },
+  "输出 HTML SHA-256": "f3604e7bce4ba342b4a694f036d97b2369cb805a73577ba0b153c36f1193c4fd",
+  "唯一锚点数": 28,
+  "内部链接数": 23,
+  "总目录点击": [
+    {
+      "报告": "街道树荫观察报告",
+      "目标": "#topic-report-1",
+      "对应报告": "通过"
+    },
+    {
+      "报告": "凉屋顶节能比较报告",
+      "目标": "#topic-report-2",
+      "对应报告": "通过"
+    }
+  ],
+  "重名章节点击": [
+    {
+      "报告": "街道树荫观察报告",
+      "章节": "研究结论",
+      "目标": "#report-1-conclusions"
+    },
+    {
+      "报告": "凉屋顶节能比较报告",
+      "章节": "研究结论",
+      "目标": "#report-2-conclusions"
+    }
+  ],
+  "同编号来源点击": [
+    {
+      "报告": "街道树荫观察报告",
+      "引用文本": "[1]",
+      "目标": "#report-1-source-1",
+      "来源标题": "街道树荫现场记录",
+      "原始网址": "https://example.org/topic-reader/street?report=one&source=1",
+      "报告及来源对应": "通过"
+    },
+    {
+      "报告": "凉屋顶节能比较报告",
+      "引用文本": "[1]",
+      "目标": "#report-2-source-1",
+      "来源标题": "凉屋顶节能独立记录",
+      "原始网址": "https://example.org/topic-reader/roof?report=two&source=1",
+      "报告及来源对应": "通过"
+    }
+  ],
+  "外网请求": [],
+  "请求失败": [],
+  "console.error": [],
+  "pageerror": [],
+  "HTTP 5xx": [],
+  "截图文件": "阅读册.png",
+  "截图 SHA-256": "dd9056790ccfe7540ae870b16667c9ada460afd46e7a2ec4c9d696713de0ef38"
+}

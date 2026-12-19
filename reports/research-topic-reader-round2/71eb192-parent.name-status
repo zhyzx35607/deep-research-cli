@@ -1,0 +1,11 @@
+M	.github/workflows/ci.yml
+M	README.md
+A	evidence/topic-reader/browser-verification.md
+A	evidence/topic-reader/verification.json
+A	"evidence/topic-reader/\351\230\205\350\257\273\345\206\214.png"
+M	pyproject.toml
+A	scripts/smoke_topic_reader_export.py
+M	src/deep_research/cli.py
+A	src/deep_research/topic_reader/__init__.py
+A	src/deep_research/topic_reader/core.py
+A	tests/test_topic_reader_export.py
