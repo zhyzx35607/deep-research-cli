@@ -29,7 +29,7 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install -e ".[dev]"
       - run: ruff check .
-      - run: python -m pytest -q tests/test_report_export_cli.py tests/test_run_compare.py tests/test_source_check_cli.py tests/test_saved_report_search.py tests/test_saved_report_search_cli.py tests/test_report_evidence_reader.py tests/test_report_evidence_cli.py tests/test_report_comparison.py tests/test_report_comparison_cli.py tests/test_citation_link_check.py tests/test_citation_link_check_cli.py tests/test_report_html_export_cli.py tests/test_offline_report_site_cli.py tests/test_report_matrix_core.py tests/test_report_matrix_cli.py
+      - run: python -m pytest -q tests/test_report_export_cli.py tests/test_run_compare.py tests/test_source_check_cli.py tests/test_saved_report_search.py tests/test_saved_report_search_cli.py tests/test_report_evidence_reader.py tests/test_report_evidence_cli.py tests/test_report_comparison.py tests/test_report_comparison_cli.py tests/test_citation_link_check.py tests/test_citation_link_check_cli.py tests/test_report_html_export_cli.py tests/test_offline_report_site_cli.py tests/test_report_matrix_core.py tests/test_report_matrix_cli.py tests/test_research_reading_pack_cli.py
       - run: python scripts/smoke_research_markdown_export.py
       - run: python scripts/smoke_research_run_compare.py
       - run: python scripts/smoke_research_source_check.py
@@ -40,3 +40,4 @@ jobs:
       - run: python scripts/smoke_compare_saved_reports.py
       - run: python scripts/smoke_citation_link_check.py
       - run: python scripts/smoke_research_report_matrix.py
+      - run: python scripts/smoke_research_reading_pack.py

@@ -1310,6 +1310,27 @@ def _parser() -> argparse.ArgumentParser:
         help="报告矩阵 Markdown 输出路径",
     )
 
+    research_reading_pack = commands.add_parser(
+        "research-reading-pack",
+        aliases=["reading-pack"],
+        help="将多份研究报告整理为一份阅读资料包",
+        description="将多份本地研究报告汇总为一份便于连续阅读的 Markdown 资料包。",
+    )
+    research_reading_pack.add_argument(
+        "reports",
+        nargs="+",
+        type=Path,
+        metavar="报告",
+        help="要整理的研究报告路径（至少一份；不能重复指定）",
+    )
+    research_reading_pack.add_argument(
+        "--out",
+        type=Path,
+        required=True,
+        metavar="输出.md",
+        help="阅读资料包 Markdown 输出路径（不能覆盖输入报告）",
+    )
+
     run_comparison = commands.add_parser(
         "run-compare",
         help="离线比较两次已保存的研究记录",
@@ -3141,6 +3162,67 @@ def _report_matrix(args: argparse.Namespace) -> int:
     return 0
 
 
+def _research_reading_pack(args: argparse.Namespace) -> int:
+    from .research_reading_pack import render_reading_pack
+
+    report_paths: list[Path] = []
+    resolved_reports: list[tuple[Path, Path]] = []
+    for report_path in args.reports:
+        if not report_path.exists():
+            raise ValueError(f"未找到输入报告：{report_path}")
+        if not report_path.is_file():
+            raise ValueError(f"输入报告不是文件：{report_path}")
+        try:
+            resolved_path = report_path.resolve(strict=True)
+        except (OSError, RuntimeError) as error:
+            raise ValueError(f"无法确认输入报告路径：{report_path}") from error
+        for previous_path, previous_resolved in resolved_reports:
+            try:
+                is_duplicate = (
+                    resolved_path == previous_resolved or report_path.samefile(previous_path)
+                )
+            except OSError as error:
+                raise ValueError(f"无法确认输入报告是否重复：{report_path}") from error
+            if is_duplicate:
+                raise ValueError(f"输入报告重复：{report_path} 与 {previous_path} 指向同一文件")
+        try:
+            with report_path.open("rb"):
+                pass
+        except OSError as error:
+            raise ValueError(f"无法读取输入报告，请检查路径和权限：{report_path}") from error
+        report_paths.append(report_path)
+        resolved_reports.append((report_path, resolved_path))
+
+    try:
+        output_resolved = args.out.resolve()
+        output_exists = args.out.exists()
+        if any(
+            output_resolved == report_resolved
+            or (output_exists and args.out.samefile(report_path))
+            for report_path, report_resolved in resolved_reports
+        ):
+            raise ValueError("阅读资料包输出路径不能覆盖任何输入报告")
+    except (OSError, RuntimeError) as error:
+        raise ValueError("无法确认输出路径安全，请检查文件路径和权限") from error
+
+    try:
+        rendered = render_reading_pack(report_paths)
+    except FileNotFoundError as error:
+        raise ValueError(f"无法读取输入报告：{error.filename}") from error
+    except UnicodeError as error:
+        raise ValueError("输入报告必须是有效的 UTF-8 文本") from error
+    except OSError as error:
+        raise ValueError("无法读取输入报告，请检查文件路径和权限") from error
+
+    try:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(rendered, encoding="utf-8")
+    except OSError as error:
+        raise ValueError(f"无法写入阅读资料包：{args.out}") from error
+    print(f"已生成研究阅读资料包：{args.out}")
+    return 0
+
+
 def _compare_saved_runs(args: argparse.Namespace) -> int:
     input_paths = (args.before_run, args.after_run)
     runs = []
@@ -4853,6 +4935,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _compare_reports(args)
         if args.command == "report-matrix":
             return _report_matrix(args)
+        if args.command in {"research-reading-pack", "reading-pack"}:
+            return _research_reading_pack(args)
         if args.command == "run-compare":
             return _compare_saved_runs(args)
         if args.command in {"来源对照", "source-compare"}:
