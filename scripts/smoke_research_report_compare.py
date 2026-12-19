@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 import shlex
 import shutil
 import subprocess
 import sys
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, gettempdir
 
 BEFORE_REPORT = """# 社区图书馆夜间开放报告
 
@@ -81,36 +82,61 @@ def compare(
     originals: dict[Path, bytes],
     environment: dict[str, str],
 ) -> str:
-    command = [str(executable), "compare-reports", str(before), str(after), "--out", str(output)]
-    print(f"执行正式 CLI：{shlex.join(command)}", flush=True)
-    try:
-        result = subprocess.run(
-            command,
-            cwd=output.parent,
-            env=environment,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            timeout=30,
-            check=False,
-        )
-    finally:
-        for report, content in originals.items():
-            if not report.is_file() or report.read_bytes() != content:
-                raise AssertionError(f"比较命令改变了输入报告的原始字节：{report.name}")
-    if result.returncode:
-        raise RuntimeError(f"比较命令退出码 {result.returncode}：{result.stderr or result.stdout}")
-    require_values(result.stdout, ("已导出双报告比较 Markdown", str(output)))
+    input_hashes = {
+        report: hashlib.sha256(content).hexdigest() for report, content in originals.items()
+    }
+
+    def run(arguments: list[str]) -> str:
+        command = [str(executable), *arguments]
+        print(f"执行正式 CLI：{shlex.join(command)}", flush=True)
+        try:
+            result = subprocess.run(
+                command,
+                cwd=output.parent,
+                env=environment,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                timeout=30,
+                check=False,
+            )
+        finally:
+            for report, content in originals.items():
+                if not report.is_file() or report.read_bytes() != content:
+                    raise AssertionError(f"比较命令改变了输入报告的原始字节：{report.name}")
+        if result.stdout:
+            print(result.stdout, end="", flush=True)
+        if result.stderr:
+            print(result.stderr, end="", file=sys.stderr, flush=True)
+        if result.returncode:
+            raise RuntimeError(
+                f"比较命令退出码 {result.returncode}：{result.stderr or result.stdout}"
+            )
+        return result.stdout
+
+    terminal_markdown = run(["compare-reports", str(before), str(after)])
+    run(["compare-reports", str(before), str(after), "--out", str(output)])
     if not output.is_file():
         raise AssertionError("正式 CLI 没有生成比较 Markdown 文件")
-    return output.read_text(encoding="utf-8")
+    exported_markdown = output.read_text(encoding="utf-8")
+    if terminal_markdown != exported_markdown:
+        raise AssertionError("正式 CLI 终端对比输出与导出 Markdown 不一致")
+    unchanged_hashes = [
+        f"{report.name}={digest}"
+        for report, digest in input_hashes.items()
+        if hashlib.sha256(report.read_bytes()).hexdigest() == digest
+    ]
+    if len(unchanged_hashes) != len(input_hashes):
+        raise AssertionError("报告输入 SHA-256 在比较后发生变化")
+    print(f"输入报告 SHA-256（调用前后完全一致）：{'；'.join(unchanged_hashes)}")
+    return exported_markdown
 
 
 def main() -> None:
     executable = shutil.which("deep-research")
     if executable is None:
         raise RuntimeError("未找到已安装的 deep-research，请先安装并加入 PATH")
-    temporary_root = os.environ.get("TMPDIR") or None
+    temporary_root = os.environ.get("TMPDIR") or gettempdir()
     with TemporaryDirectory(prefix="research-report-compare-", dir=temporary_root) as directory:
         workspace = Path(directory).resolve()
         before, after, identical = (workspace / name for name in ("旧版.md", "新版.md", "旧版副本.md"))
