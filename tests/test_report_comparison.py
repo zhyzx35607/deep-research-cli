@@ -448,6 +448,33 @@ def test_repeated_sections_match_paragraphs_by_heading_occurrence(tmp_path):
     assert comparison.has_changes
 
 
+def test_repeated_heading_labels_do_not_collide_with_literal_occurrence_suffix(tmp_path):
+    report_text = (
+        "# Report\n\n## Findings\n\nFirst finding.\n\n"
+        "## Findings\n\nSecond finding.\n\n"
+        "## Findings（第 2 次）\n\nThird finding.\n"
+    )
+
+    comparison = compare_report_texts(
+        report_text,
+        report_text,
+        before=tmp_path / "before.md",
+        after=tmp_path / "after.md",
+    )
+
+    assert not comparison.has_changes
+    assert [paragraph.section for paragraph in comparison.common_paragraphs] == [
+        "Findings",
+        "Findings（第 2 次）",
+        "Findings（第 2 次）（第 2 次）",
+    ]
+    assert [paragraph.before for paragraph in comparison.common_paragraphs] == [
+        "First finding.",
+        "Second finding.",
+        "Third finding.",
+    ]
+
+
 @pytest.mark.parametrize("kind", ["added", "removed"])
 def test_empty_repeated_heading_addition_and_removal_are_reported(tmp_path, kind):
     single_section = "# Report\n\n## Findings\n\nSame finding.\n"

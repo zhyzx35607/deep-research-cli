@@ -132,6 +132,11 @@ def main() -> None:
             sections,
             ("### 修改 · 共同发现", "### 新增 · 新版计划", "### 删除 · 旧版风险"),
         )
+        paragraphs = changed.split("## 段落变化\n", 1)[1].split("\n## ", 1)[0]
+        modified_finding = paragraphs.split("### 修改 · 共同发现\n", 1)[1].split(
+            "\n### ", 1
+        )[0]
+        require_values(modified_finding, ("42 人", "47 人"))
         sources = changed.split("## 来源变化\n", 1)[1].split("\n## ", 1)[0]
         require_values(
             sources,

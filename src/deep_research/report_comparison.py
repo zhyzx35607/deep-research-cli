@@ -179,6 +179,7 @@ def _report_text(text: str) -> _ReportText:
     sections: dict[str, list[str]] = {}
     paragraph_locations: dict[str, list[tuple[int, int]]] = {}
     section_occurrences: dict[str, int] = {}
+    used_section_names: set[str] = set()
     current_section = "未分节"
     base_section = current_section
     nested_sections: dict[int, str] = {}
@@ -188,13 +189,19 @@ def _report_text(text: str) -> _ReportText:
     fence = ""
 
     def unique_section(base: str) -> str:
-        occurrence = section_occurrences.get(base, 0) + 1
-        section_occurrences[base] = occurrence
-        if occurrence == 1:
-            return base
-        components = base.split(" / ")
-        components[-1] = f"{components[-1]}（第 {occurrence} 次）"
-        return " / ".join(components)
+        occurrence = section_occurrences.get(base, 0)
+        while True:
+            occurrence += 1
+            if occurrence == 1:
+                section = base
+            else:
+                components = base.split(" / ")
+                components[-1] = f"{components[-1]}（第 {occurrence} 次）"
+                section = " / ".join(components)
+            if section not in used_section_names:
+                section_occurrences[base] = occurrence
+                used_section_names.add(section)
+                return section
 
     def flush() -> None:
         if current_paragraph:
