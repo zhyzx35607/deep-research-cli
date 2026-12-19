@@ -10,6 +10,7 @@
 - 生成带来源链接和引用的 Markdown/HTML 研究简报。
 - 按报告原引用编号逐条阅读，把报告段落、来源标题与地址、已保存原文上下文放在一起，并明确标注摘要或缺失原文。
 - 将多份本地 Markdown 研究报告按指定顺序整理为阅读资料包，保留报告标题、正文和末尾的来源链接索引。
+- 将多份已有 Markdown 报告按指定顺序导出为单文件 HTML 专题阅读册，提供多层总目录，并隔离各报告的来源编号与引用跳转。
 - 离线比较两份已保存的研究报告或 Markdown 报告，查看章节、正文段落和引用来源的变化。
 - 将 Markdown 报告直接导出为带章节目录和引用跳转的单文件 HTML，无需研究项目文件。
 - 将研究项目和报告正文导出为适合打印、分享的中文 PDF，保留章节目录、页码和可点击来源链接。
@@ -97,6 +98,7 @@ deep-research report-export runs/海上风电研究.json \
 | 比较两份 Markdown 报告 | `deep-research compare-reports 旧版.md 新版.md --out 变化.md` |
 | 按主题对照两份 Markdown 报告 | `deep-research report-matrix 报告A.md 报告B.md --out 对照表.md` |
 | 将多份 Markdown 报告整理为阅读资料包 | `deep-research research-reading-pack 报告甲.md 报告乙.md --out 阅读包.md` |
+| 将多份 Markdown 报告导出为专题阅读册 | `deep-research topic-reader-export 报告甲.md 报告乙.md --title '专题标题' --out 阅读册.html` |
 | 比较两次已保存研究结果 | `deep-research run-compare 旧记录.json 新记录.json --out 对照.md` |
 | 检查研究记录中的来源网页 | `deep-research source-check runs/研究.json --timeout 5` |
 | 检查引用链接并定位正文 | `deep-research citation-link-check runs/研究.json --report runs/报告.md --out runs/引用链接检查.md --timeout 5` |
@@ -1275,6 +1277,58 @@ deep-research research-reading-pack \
   examples/report-compare/新版.md \
   --out runs/社区图书馆阅读包.md
 ```
+
+## 将多份研究报告导出为专题阅读册
+
+`topic-reader-export` 复用已有的本地 UTF-8 Markdown 报告，将它们按命令行指定顺序整理成一个 HTML 专题阅读册，无需转换为新的报告格式或准备研究项目 JSON。命令只读取报告并导出网页，不会重新开展研究、访问来源网页、调用模型或修改原报告，也无需 API 密钥。
+
+```sh
+deep-research topic-reader-export 报告甲.md 报告乙.md --title '专题标题' --out 阅读册.html
+```
+
+总目录按“报告 → 章节 → 子章节”分层组织，可直接跳到各报告及其多层标题。每份报告的来源编号和引用跳转独立：即使两份报告都使用 `[1]`，也分别指向本报告中的来源，不会串到另一份报告的同号来源。
+
+完成上述安装并激活环境后，可在任意工作目录复制运行下面的完整示例；它在临时目录中创建两份普通 Markdown 报告，不依赖已有报告文件。示例中的机构、内容和 `example.com` 地址仅用于演示。
+
+```sh
+TOPIC_READER_DIR="$(mktemp -d "${TMPDIR:-/tmp}/topic-reader.XXXXXX")"
+cat > "$TOPIC_READER_DIR/报告甲.md" <<'MARKDOWN'
+# 社区图书馆夜间开放
+
+## 主要发现
+
+### 服务安排
+
+示例图书馆在周五晚间增加两小时开放时间。[1]
+
+## 参考文献
+
+[1] [夜间开放试点通知](https://example.com/library/night-service)
+MARKDOWN
+
+cat > "$TOPIC_READER_DIR/报告乙.md" <<'MARKDOWN'
+# 社区图书馆周末共读
+
+## 主要发现
+
+### 服务安排
+
+示例图书馆在周六上午安排亲子共读活动。[1]
+
+## 参考文献
+
+[1] [周末共读活动安排](https://example.com/library/weekend-reading)
+MARKDOWN
+
+deep-research topic-reader-export \
+  "$TOPIC_READER_DIR/报告甲.md" \
+  "$TOPIC_READER_DIR/报告乙.md" \
+  --title '社区阅读服务专题' \
+  --out "$TOPIC_READER_DIR/阅读册.html"
+printf '请用浏览器打开：%s\n' "$TOPIC_READER_DIR/阅读册.html"
+```
+
+打开生成的 `阅读册.html`，先从总目录进入两份报告各自的“主要发现 → 服务安排”，再分别点击 `[1]`，可检查它们对应不同的来源条目。只需发送这一个 HTML 文件，收件人即可用浏览器离线阅读正文、目录和报告中已有的来源信息，无需安装 CLI 或启动服务器；外部来源链接只有联网后才能打开，导出不会自动下载链接指向的原文。
 
 ## 比较两次已保存研究结果
 

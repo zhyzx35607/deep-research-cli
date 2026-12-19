@@ -1331,6 +1331,33 @@ def _parser() -> argparse.ArgumentParser:
         help="阅读资料包 Markdown 输出路径（不能覆盖输入报告）",
     )
 
+    topic_reader_export = commands.add_parser(
+        "topic-reader-export",
+        aliases=["导出专题阅读册"],
+        help="将多份研究报告导出为离线专题阅读册",
+        description=(
+            "从多份本地研究报告生成可离线阅读的专题阅读册，"
+            "不联网、不调用模型，也不修改输入报告。"
+        ),
+    )
+    topic_reader_export.add_argument(
+        "reports",
+        nargs="+",
+        type=Path,
+        metavar="报告",
+        help="要整理的本地研究报告路径（至少一份，可用空格分隔多份）",
+    )
+    topic_reader_export.add_argument(
+        "--title", required=True, metavar="专题标题", help="专题阅读册标题"
+    )
+    topic_reader_export.add_argument(
+        "--out",
+        type=Path,
+        required=True,
+        metavar="输出路径",
+        help="专题阅读册输出路径（不能覆盖输入报告）",
+    )
+
     research_source_audit = commands.add_parser(
         "research-source-audit",
         aliases=["来源核对"],
@@ -3247,6 +3274,18 @@ def _research_reading_pack(args: argparse.Namespace) -> int:
     return 0
 
 
+def _topic_reader_export(args: argparse.Namespace) -> int:
+    from .topic_reader import export_topic_reader
+
+    try:
+        output = export_topic_reader(args.reports, args.out, title=args.title)
+    except OSError as error:
+        path = error.filename or args.out
+        raise ValueError(f"无法读取或写入专题阅读册文件：{path}；请检查路径和访问权限") from error
+    print(f"已导出专题阅读册：{output}")
+    return 0
+
+
 def _research_source_audit(args: argparse.Namespace) -> int:
     from .research_source_audit import audit_reports, render_markdown
 
@@ -5015,6 +5054,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _report_matrix(args)
         if args.command in {"research-reading-pack", "reading-pack"}:
             return _research_reading_pack(args)
+        if args.command in {"topic-reader-export", "导出专题阅读册"}:
+            return _topic_reader_export(args)
         if args.command in {"research-source-audit", "来源核对"}:
             return _research_source_audit(args)
         if args.command == "run-compare":

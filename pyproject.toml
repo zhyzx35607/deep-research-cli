@@ -12,7 +12,7 @@ license = {file = "LICENSE"}
 dependencies = ["pypdf>=5", "reportlab>=4"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.6"]
+dev = ["pytest>=8", "ruff>=0.6", "playwright>=1.49"]
 
 [project.scripts]
 deep-research = "deep_research.cli:main"
