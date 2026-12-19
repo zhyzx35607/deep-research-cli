@@ -110,9 +110,7 @@ def main() -> None:
     executable = shutil.which("deep-research")
     if executable is None:
         raise RuntimeError("未找到已安装的 deep-research，请先安装并加入 PATH")
-    temporary_root = os.environ.get("TMPDIR")
-    if not temporary_root:
-        raise RuntimeError("请先设置 TMPDIR，确保全部临时资料位于指定目录")
+    temporary_root = os.environ.get("TMPDIR") or None
     with TemporaryDirectory(prefix="research-report-compare-", dir=temporary_root) as directory:
         workspace = Path(directory).resolve()
         before, after, identical = (workspace / name for name in ("旧版.md", "新版.md", "旧版副本.md"))
