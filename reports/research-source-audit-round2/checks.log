@@ -1,0 +1,30 @@
+核验日期：2026-12-19
+被核验产品提交：c6be78dda0204ab2862254d2d5dd9262c3eb10c3
+范围：当前工作树的秘密扫描、第二轮证据脱敏及保留性检查；不声明已扫描全部 Git 历史。
+
+[1] 仓库级秘密扫描
+$ gitleaks detect --no-git --redact --verbose
+实际输出（省略图标和 ANSI 颜色）：
+4:05AM INF scan completed in 18.4s
+4:05AM INF no leaks found
+退出码：0
+
+[2] 补充敏感凭据模式扫描
+$ rg --files-with-matches --pcre2 '(?i)-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|\bsk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{20,}\b|\bAIza[0-9A-Za-z_-]{20,}\b|\bAKIA[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9_]{20,}\b|\bgithub_pat_[A-Za-z0-9_]{20,}\b|\bxox[baprs]-[A-Za-z0-9-]{10,}\b|\b(?:api[_ -]?key|access[_ -]?token|secret|password)\s*[:=]\s*\S+' reports/research-source-audit-round2
+无匹配；退出码：1（rg 的预期成功判据为无匹配，不打印潜在敏感值）
+
+[3] 合成报告和导出脱敏、原始证据交叉核验
+通过 Python 3.12.3 一次性断言，调用既有 scripts.smoke_report_evidence._validate_desensitized_reports，并逐字节核对 Git 差异、工作流、命令日志、原始 strace 及输入哈希。
+脱敏校验：2 份合成输入 + 2 份导出，UTF-8、敏感模式、example.org 占位域及 URL 无凭据全部通过。
+输入字节与 CRLF 保持：城市降温研究甲.md b13eab923347c79cf460889c14a20786b0995e46600dea5fb19c03de235df981
+输入字节与 CRLF 保持：凉屋顶研究乙.md c2908481343de2b840a68c6d392e7cd15f31146bfefe4dd79dcc146950ecb5c6
+工作流保留性：仅移除 2 个新增测试模块与 1 个新 smoke 后，与父提交逐字节相同。
+既有测试保留性：原提交只新增 2 个模块，没有修改或删除旧测试文件。
+原始差异逐字节一致；SHA-256：940926a121e195c5d9ccfc700e0d0d0afbbb26e05a433a5722ffb2c40b3815fc
+工作流执行证据：全部 17 条命令与当前 *.yml 的 run 内容逐条相同，17 个退出码均为 0；219 passed。
+原始网络证据：16 份 strace 共 64 行，仅本机 AF_UNIX NSS 探测且连接均 ENOENT；无 AF_INET/AF_INET6 或其他网络调用。
+守卫证据：加载 16 次，Python socket.* 事件 0。
+产品保留性：暂存前已跟踪文件与 c6be78d 相同；只有第二轮评审目录待提交。
+退出码：0
+
+注：完整 CI 日志包含公开包镜像、旧 smoke 的 loopback 测试地址；原始差异含畸形 URL / source.invalid 测试样例，均不是用户来源或凭据。example.org 限制仅适用于本轮来源核对合成输入及导出，不用于错误排除完整差异和真实 CI 输出。
