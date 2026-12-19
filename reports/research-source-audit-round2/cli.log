@@ -1,0 +1,277 @@
+待测提交：c6be78dda0204ab2862254d2d5dd9262c3eb10c3
+Python：3.12.3；正式 console 入口：/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/venv/bin/deep-research
+脱敏输入检查：UTF-8、敏感模式、仅 example.org 无凭据来源 URL，全部通过。
+输入 SHA-256：城市降温研究甲.md b13eab923347c79cf460889c14a20786b0995e46600dea5fb19c03de235df981
+输入 SHA-256：凉屋顶研究乙.md c2908481343de2b840a68c6d392e7cd15f31146bfefe4dd79dcc146950ecb5c6
+网络守卫正控：仅尝试创建 socket（不解析/连接地址），退出码 1，记录 socket.__new__，已阻止。
+
+[01] 单报告终端输出
+$ strace -f -qq -e trace=network -o /data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/01.network.trace /data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/venv/bin/deep-research research-source-audit '/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/城市降温研究甲.md'
+退出码：0
+--- stdout ---
+# 研究报告来源核对
+
+本核对仅在本地分析 Markdown，不联网、不访问来源链接、不改写原始报告，也不判断来源的真实性或研究主张是否准确。
+
+共核对 1 份 Markdown 报告，发现 3 条 HTTP(S) 来源链接、2 个不同来源、1 组重复来源、1 个无链接段落。
+
+## 报告清单
+
+- /data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/城市降温研究甲.md
+
+## 来源链接
+
+- https://example.org/research-source-audit/tree-shade：https://example.org/research-source-audit/tree-shade；/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/城市降温研究甲.md，第 14 行，章节“参考文献”。
+- https://example.org/research-source-audit/shared：https://example.org/research-source-audit/shared；/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/城市降温研究甲.md，第 15 行，章节“参考文献”。
+- https://example.org/research-source-audit/shared：https://example.org/research-source-audit/shared；/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/城市降温研究甲.md，第 16 行，章节“参考文献”。
+
+## 重复来源
+
+- **重复来源** https://example.org/research-source-audit/shared（2 处）：
+  - /data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/城市降温研究甲.md，第 15 行，章节“参考文献”。
+  - /data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/城市降温研究甲.md，第 16 行，章节“参考文献”。
+
+## 无链接段落
+
+以下段落缺少可解析的 HTTP(S) 来源链接，仅供人工补充或确认；并非每个段落都必须引用来源。
+
+- **缺少来源链接** /data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/城市降温研究甲.md，第 9 行，章节“研究发现”：这是一段跨越两行的待核实结论， 其中的编号尚未整理来源。\[9\]
+--- stderr ---
+
+核验通过：守卫就绪 +1；Python socket.* 审计事件 0；strace 仅 4 条本机 AF_UNIX NSS 调用（连接均 ENOENT），无 AF_INET/AF_INET6 或其他网络调用；全部输入字节不变。
+
+[02] 中文别名
+$ strace -f -qq -e trace=network -o /data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/02.network.trace /data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/venv/bin/deep-research '来源核对' '/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/城市降温研究甲.md'
+退出码：0
+--- stdout ---
+# 研究报告来源核对
+
+本核对仅在本地分析 Markdown，不联网、不访问来源链接、不改写原始报告，也不判断来源的真实性或研究主张是否准确。
+
+共核对 1 份 Markdown 报告，发现 3 条 HTTP(S) 来源链接、2 个不同来源、1 组重复来源、1 个无链接段落。
+
+## 报告清单
+
+- /data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/城市降温研究甲.md
+
+## 来源链接
+
+- https://example.org/research-source-audit/tree-shade：https://example.org/research-source-audit/tree-shade；/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/城市降温研究甲.md，第 14 行，章节“参考文献”。
+- https://example.org/research-source-audit/shared：https://example.org/research-source-audit/shared；/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/城市降温研究甲.md，第 15 行，章节“参考文献”。
+- https://example.org/research-source-audit/shared：https://example.org/research-source-audit/shared；/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/城市降温研究甲.md，第 16 行，章节“参考文献”。
+
+## 重复来源
+
+- **重复来源** https://example.org/research-source-audit/shared（2 处）：
+  - /data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/城市降温研究甲.md，第 15 行，章节“参考文献”。
+  - /data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/城市降温研究甲.md，第 16 行，章节“参考文献”。
+
+## 无链接段落
+
+以下段落缺少可解析的 HTTP(S) 来源链接，仅供人工补充或确认；并非每个段落都必须引用来源。
+
+- **缺少来源链接** /data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/城市降温研究甲.md，第 9 行，章节“研究发现”：这是一段跨越两行的待核实结论， 其中的编号尚未整理来源。\[9\]
+--- stderr ---
+
+核验通过：守卫就绪 +1；Python socket.* 审计事件 0；strace 仅 4 条本机 AF_UNIX NSS 调用（连接均 ENOENT），无 AF_INET/AF_INET6 或其他网络调用；全部输入字节不变。
+
+[03] 单报告嵌套导出
+$ strace -f -qq -e trace=network -o /data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/03.network.trace /data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/venv/bin/deep-research research-source-audit '/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/城市降温研究甲.md' --out '/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/核对结果/单报告清单.md'
+退出码：0
+--- stdout ---
+已保存研究报告来源核对清单：/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/核对结果/单报告清单.md
+--- stderr ---
+
+核验通过：守卫就绪 +1；Python socket.* 审计事件 0；strace 仅 4 条本机 AF_UNIX NSS 调用（连接均 ENOENT），无 AF_INET/AF_INET6 或其他网络调用；全部输入字节不变。
+
+[04] 多报告终端输出与跨报告重复来源
+$ strace -f -qq -e trace=network -o /data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/04.network.trace /data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/venv/bin/deep-research research-source-audit '/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/城市降温研究甲.md' '/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/凉屋顶研究乙.md'
+退出码：0
+--- stdout ---
+# 研究报告来源核对
+
+本核对仅在本地分析 Markdown，不联网、不访问来源链接、不改写原始报告，也不判断来源的真实性或研究主张是否准确。
+
+共核对 2 份 Markdown 报告，发现 5 条 HTTP(S) 来源链接、3 个不同来源、1 组重复来源、1 个无链接段落。
+
+## 报告清单
+
+- /data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/城市降温研究甲.md
+- /data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/凉屋顶研究乙.md
+
+## 来源链接
+
+- https://example.org/research-source-audit/tree-shade：https://example.org/research-source-audit/tree-shade；/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/城市降温研究甲.md，第 14 行，章节“参考文献”。
+- https://example.org/research-source-audit/shared：https://example.org/research-source-audit/shared；/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/城市降温研究甲.md，第 15 行，章节“参考文献”。
+- https://example.org/research-source-audit/shared：https://example.org/research-source-audit/shared；/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/城市降温研究甲.md，第 16 行，章节“参考文献”。
+- https://example.org/research-source-audit/shared：https://example.org/research-source-audit/shared；/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/凉屋顶研究乙.md，第 9 行，章节“参考文献”。
+- http://example.org/research-source-audit/buildings：http://example.org/research-source-audit/buildings；/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/凉屋顶研究乙.md，第 10 行，章节“参考文献”。
+
+## 重复来源
+
+- **重复来源** https://example.org/research-source-audit/shared（3 处）：
+  - /data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/城市降温研究甲.md，第 15 行，章节“参考文献”。
+  - /data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/城市降温研究甲.md，第 16 行，章节“参考文献”。
+  - /data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/凉屋顶研究乙.md，第 9 行，章节“参考文献”。
+
+## 无链接段落
+
+以下段落缺少可解析的 HTTP(S) 来源链接，仅供人工补充或确认；并非每个段落都必须引用来源。
+
+- **缺少来源链接** /data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/城市降温研究甲.md，第 9 行，章节“研究发现”：这是一段跨越两行的待核实结论， 其中的编号尚未整理来源。\[9\]
+--- stderr ---
+
+核验通过：守卫就绪 +1；Python socket.* 审计事件 0；strace 仅 4 条本机 AF_UNIX NSS 调用（连接均 ENOENT），无 AF_INET/AF_INET6 或其他网络调用；全部输入字节不变。
+
+[05] 多报告导出与 stdout 一致
+$ strace -f -qq -e trace=network -o /data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/05.network.trace /data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/venv/bin/deep-research research-source-audit '/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/城市降温研究甲.md' '/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/凉屋顶研究乙.md' --out '/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/核对结果/多报告清单.md'
+退出码：0
+--- stdout ---
+已保存研究报告来源核对清单：/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/核对结果/多报告清单.md
+--- stderr ---
+
+核验通过：守卫就绪 +1；Python socket.* 审计事件 0；strace 仅 4 条本机 AF_UNIX NSS 调用（连接均 ENOENT），无 AF_INET/AF_INET6 或其他网络调用；全部输入字节不变。
+
+[06] 反序输入保留顺序
+$ strace -f -qq -e trace=network -o /data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/06.network.trace /data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/venv/bin/deep-research research-source-audit '/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/凉屋顶研究乙.md' '/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/城市降温研究甲.md'
+退出码：0
+--- stdout ---
+# 研究报告来源核对
+
+本核对仅在本地分析 Markdown，不联网、不访问来源链接、不改写原始报告，也不判断来源的真实性或研究主张是否准确。
+
+共核对 2 份 Markdown 报告，发现 5 条 HTTP(S) 来源链接、3 个不同来源、1 组重复来源、1 个无链接段落。
+
+## 报告清单
+
+- /data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/凉屋顶研究乙.md
+- /data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/城市降温研究甲.md
+
+## 来源链接
+
+- https://example.org/research-source-audit/shared：https://example.org/research-source-audit/shared；/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/凉屋顶研究乙.md，第 9 行，章节“参考文献”。
+- http://example.org/research-source-audit/buildings：http://example.org/research-source-audit/buildings；/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/凉屋顶研究乙.md，第 10 行，章节“参考文献”。
+- https://example.org/research-source-audit/tree-shade：https://example.org/research-source-audit/tree-shade；/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/城市降温研究甲.md，第 14 行，章节“参考文献”。
+- https://example.org/research-source-audit/shared：https://example.org/research-source-audit/shared；/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/城市降温研究甲.md，第 15 行，章节“参考文献”。
+- https://example.org/research-source-audit/shared：https://example.org/research-source-audit/shared；/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/城市降温研究甲.md，第 16 行，章节“参考文献”。
+
+## 重复来源
+
+- **重复来源** https://example.org/research-source-audit/shared（3 处）：
+  - /data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/凉屋顶研究乙.md，第 9 行，章节“参考文献”。
+  - /data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/城市降温研究甲.md，第 15 行，章节“参考文献”。
+  - /data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/城市降温研究甲.md，第 16 行，章节“参考文献”。
+
+## 无链接段落
+
+以下段落缺少可解析的 HTTP(S) 来源链接，仅供人工补充或确认；并非每个段落都必须引用来源。
+
+- **缺少来源链接** /data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/城市降温研究甲.md，第 9 行，章节“研究发现”：这是一段跨越两行的待核实结论， 其中的编号尚未整理来源。\[9\]
+--- stderr ---
+
+核验通过：守卫就绪 +1；Python socket.* 审计事件 0；strace 仅 4 条本机 AF_UNIX NSS 调用（连接均 ENOENT），无 AF_INET/AF_INET6 或其他网络调用；全部输入字节不变。
+
+[07] 中文帮助与离线边界
+$ strace -f -qq -e trace=network -o /data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/07.network.trace /data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/venv/bin/deep-research research-source-audit --help
+退出码：0
+--- stdout ---
+用法： deep-research research-source-audit [-h] [--out 清单.md] 报告 [报告 ...]
+
+读取已有 Markdown 研究报告，列出引用的 HTTP(S)
+链接、重复来源和缺链接段落。全程离线，不访问外网、不调用模型，也不修改输入报告；不验证来源真实性或报告主张是否准确。
+
+位置参数：
+  报告           要核对的本地 UTF-8 Markdown 报告路径（至少一份，可用空格分隔多份）
+
+选项：
+  -h, --help   显示此帮助信息并退出
+  --out 清单.md  将来源核对清单保存为 Markdown（默认显示在终端；不能覆盖任何输入报告）
+--- stderr ---
+
+核验通过：守卫就绪 +1；Python socket.* 审计事件 0；strace 仅 4 条本机 AF_UNIX NSS 调用（连接均 ENOENT），无 AF_INET/AF_INET6 或其他网络调用；全部输入字节不变。
+
+[08] 第二报告缺失
+$ strace -f -qq -e trace=network -o /data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/08.network.trace /data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/venv/bin/deep-research research-source-audit '/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/城市降温研究甲.md' '/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/不存在.md' --out '/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/不应生成.md'
+退出码：1
+--- stdout ---
+
+--- stderr ---
+deep-research：未找到输入报告：/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/不存在.md
+核验通过：守卫就绪 +1；Python socket.* 审计事件 0；strace 仅 4 条本机 AF_UNIX NSS 调用（连接均 ENOENT），无 AF_INET/AF_INET6 或其他网络调用；全部输入字节不变。
+
+[09] 第二报告是目录
+$ strace -f -qq -e trace=network -o /data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/09.network.trace /data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/venv/bin/deep-research research-source-audit '/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/城市降温研究甲.md' /data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace --out '/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/不应生成.md'
+退出码：1
+--- stdout ---
+
+--- stderr ---
+deep-research：输入报告不是文件：/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace
+核验通过：守卫就绪 +1；Python socket.* 审计事件 0；strace 仅 4 条本机 AF_UNIX NSS 调用（连接均 ENOENT），无 AF_INET/AF_INET6 或其他网络调用；全部输入字节不变。
+
+[10] 第二报告不是 UTF-8
+$ strace -f -qq -e trace=network -o /data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/10.network.trace /data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/venv/bin/deep-research research-source-audit '/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/城市降温研究甲.md' '/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/无效编码.md' --out '/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/不应生成.md'
+退出码：1
+--- stdout ---
+
+--- stderr ---
+deep-research：输入报告必须是有效的 UTF-8 文本
+核验通过：守卫就绪 +1；Python socket.* 审计事件 0；strace 仅 4 条本机 AF_UNIX NSS 调用（连接均 ENOENT），无 AF_INET/AF_INET6 或其他网络调用；全部输入字节不变。
+
+[11] 后续输入无效时保留已有输出
+$ strace -f -qq -e trace=network -o /data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/11.network.trace /data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/venv/bin/deep-research research-source-audit '/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/城市降温研究甲.md' '/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/不存在.md' --out '/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/已有清单.md'
+退出码：1
+--- stdout ---
+
+--- stderr ---
+deep-research：未找到输入报告：/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/不存在.md
+核验通过：守卫就绪 +1；Python socket.* 审计事件 0；strace 仅 4 条本机 AF_UNIX NSS 调用（连接均 ENOENT），无 AF_INET/AF_INET6 或其他网络调用；全部输入字节不变。
+
+[12] 禁止覆盖第一输入
+$ strace -f -qq -e trace=network -o /data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/12.network.trace /data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/venv/bin/deep-research research-source-audit '/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/城市降温研究甲.md' '/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/凉屋顶研究乙.md' --out '/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/城市降温研究甲.md'
+退出码：1
+--- stdout ---
+
+--- stderr ---
+deep-research：来源核对清单输出路径不能覆盖任何输入报告
+核验通过：守卫就绪 +1；Python socket.* 审计事件 0；strace 仅 4 条本机 AF_UNIX NSS 调用（连接均 ENOENT），无 AF_INET/AF_INET6 或其他网络调用；全部输入字节不变。
+
+[13] 禁止覆盖第二输入
+$ strace -f -qq -e trace=network -o /data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/13.network.trace /data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/venv/bin/deep-research research-source-audit '/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/城市降温研究甲.md' '/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/凉屋顶研究乙.md' --out '/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/凉屋顶研究乙.md'
+退出码：1
+--- stdout ---
+
+--- stderr ---
+deep-research：来源核对清单输出路径不能覆盖任何输入报告
+核验通过：守卫就绪 +1；Python socket.* 审计事件 0；strace 仅 4 条本机 AF_UNIX NSS 调用（连接均 ENOENT），无 AF_INET/AF_INET6 或其他网络调用；全部输入字节不变。
+
+[14] 禁止经软链接覆盖第二输入
+$ strace -f -qq -e trace=network -o /data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/14.network.trace /data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/venv/bin/deep-research research-source-audit '/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/城市降温研究甲.md' '/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/凉屋顶研究乙.md' --out '/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/第二报告软链接.md'
+退出码：1
+--- stdout ---
+
+--- stderr ---
+deep-research：来源核对清单输出路径不能覆盖任何输入报告
+核验通过：守卫就绪 +1；Python socket.* 审计事件 0；strace 仅 4 条本机 AF_UNIX NSS 调用（连接均 ENOENT），无 AF_INET/AF_INET6 或其他网络调用；全部输入字节不变。
+
+[15] 禁止经硬链接覆盖第二输入
+$ strace -f -qq -e trace=network -o /data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/15.network.trace /data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/venv/bin/deep-research research-source-audit '/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/城市降温研究甲.md' '/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/凉屋顶研究乙.md' --out '/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/第二报告硬链接.md'
+退出码：1
+--- stdout ---
+
+--- stderr ---
+deep-research：来源核对清单输出路径不能覆盖任何输入报告
+核验通过：守卫就绪 +1；Python socket.* 审计事件 0；strace 仅 4 条本机 AF_UNIX NSS 调用（连接均 ENOENT），无 AF_INET/AF_INET6 或其他网络调用；全部输入字节不变。
+
+[16] 输出写入失败中文提示
+$ strace -f -qq -e trace=network -o /data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/16.network.trace /data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/venv/bin/deep-research research-source-audit '/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/城市降温研究甲.md' '/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/凉屋顶研究乙.md' --out '/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/不是目录/清单.md'
+退出码：1
+--- stdout ---
+
+--- stderr ---
+deep-research：无法写入来源核对清单：/data/factory-tmp/auto-20280202-research-source-audit/round2-evidence/cli-workspace/不是目录/清单.md
+核验通过：守卫就绪 +1；Python socket.* 审计事件 0；strace 仅 4 条本机 AF_UNIX NSS 调用（连接均 ENOENT），无 AF_INET/AF_INET6 或其他网络调用；全部输入字节不变。
+最终 SHA-256：城市降温研究甲.md b13eab923347c79cf460889c14a20786b0995e46600dea5fb19c03de235df981
+最终 SHA-256：凉屋顶研究乙.md c2908481343de2b840a68c6d392e7cd15f31146bfefe4dd79dcc146950ecb5c6
+
+正式 console CLI：16/16 场景全部通过；守卫就绪 16 次，Python socket.* 审计事件 0；系统级跟踪仅有本机 NSS 探测，无互联网网络调用。
+单/多报告、中文别名与错误、顺序、stdout/导出一致、覆盖及软硬链接防护、既有输出保留、输入 CRLF 字节保护、脱敏检查全部通过。

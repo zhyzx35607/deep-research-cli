@@ -1,0 +1,1542 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 0ddcdcb..2bcb9d5 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -32 +32 @@ jobs:
+-      - run: python -m pytest -q tests/test_report_export_cli.py tests/test_run_compare.py tests/test_source_check_cli.py tests/test_saved_report_search.py tests/test_saved_report_search_cli.py tests/test_report_evidence_reader.py tests/test_report_evidence_cli.py tests/test_report_comparison.py tests/test_report_comparison_cli.py tests/test_citation_link_check.py tests/test_citation_link_check_cli.py tests/test_report_html_export_cli.py tests/test_offline_report_site_cli.py tests/test_report_matrix_core.py tests/test_report_matrix_cli.py tests/test_research_reading_pack_cli.py
++      - run: python -m pytest -q tests/test_report_export_cli.py tests/test_run_compare.py tests/test_source_check_cli.py tests/test_saved_report_search.py tests/test_saved_report_search_cli.py tests/test_report_evidence_reader.py tests/test_report_evidence_cli.py tests/test_report_comparison.py tests/test_report_comparison_cli.py tests/test_citation_link_check.py tests/test_citation_link_check_cli.py tests/test_report_html_export_cli.py tests/test_offline_report_site_cli.py tests/test_report_matrix_core.py tests/test_report_matrix_cli.py tests/test_research_reading_pack_cli.py tests/test_research_source_audit.py tests/test_research_source_audit_cli.py
+@@ -43,0 +44 @@ jobs:
++      - run: python scripts/smoke_research_source_audit.py
+diff --git a/README.md b/README.md
+index 071dd61..3badd0b 100644
+--- a/README.md
++++ b/README.md
+@@ -1025,0 +1026,13 @@ python examples/citation_index/smoke.py
++## 离线来源核对清单
++
++`research-source-audit`（中文别名：`来源核对`）读取一份或多份本地 UTF-8 Markdown 研究报告，整理其中的 HTTP(S) 来源链接、重复来源和缺少链接的段落，生成便于人工复核的 Markdown 清单。
++
++```sh
++deep-research research-source-audit runs/报告甲.md runs/报告乙.md \
++  --out runs/来源核对清单.md
++```
++
++位置参数接受一个或多个报告路径；省略 `--out` 时，清单直接输出到标准输出。指定 `--out` 后保存到该路径，输出路径不能覆盖任何输入报告。可运行 `deep-research research-source-audit --help` 查看帮助。
++
++命令全程离线，只读取本地报告，不修改原文、不访问来源网址，也不调用模型；它不检查链接是否可达，不认证来源真实性或报告结论。需要联网检查研究记录中的来源网址时，请使用下一节的 `source-check`（`来源核验`），不要与本命令混淆。
++
+diff --git a/examples/renewables-run.json b/examples/renewables-run.json
+index c3a0e6c..b5e58a3 100644
+--- a/examples/renewables-run.json
++++ b/examples/renewables-run.json
+@@ -1186,0 +1187,20 @@
++    },
++    {
++      "occurred_at": "2026-12-19T03:28:14.907935Z",
++      "event_type": "报告生成",
++      "summary": "生成离线网页研究报告：renewables.html",
++      "source_ids": [
++        "iea-renewables-2024",
++        "irena-statistics-2024",
++        "cop28-tripling-pledge"
++      ]
++    },
++    {
++      "occurred_at": "2026-12-19T03:28:18.717981Z",
++      "event_type": "报告生成",
++      "summary": "生成离线网页研究报告：研究报告.html",
++      "source_ids": [
++        "iea-renewables-2024",
++        "irena-statistics-2024",
++        "cop28-tripling-pledge"
++      ]
+diff --git a/scripts/smoke_research_source_audit.py b/scripts/smoke_research_source_audit.py
+new file mode 100644
+index 0000000..487517a
+--- /dev/null
++++ b/scripts/smoke_research_source_audit.py
+@@ -0,0 +1,237 @@
++"""用真实 CLI 离线验证研究报告来源核对清单。"""
++
++from __future__ import annotations
++
++import os
++import re
++import shlex
++import subprocess
++import sys
++from pathlib import Path
++from tempfile import TemporaryDirectory
++
++ROOT = Path(__file__).resolve().parents[1]
++TREE_URL = "https://example.org/research-source-audit/tree-shade"
++SHARED_URL = "https://example.org/research-source-audit/shared"
++BUILDING_URL = "http://example.org/research-source-audit/buildings"
++REPORTS = (
++    (
++        "城市降温研究甲.md",
++        f"""# 城市降温研究甲
++
++## 研究发现
++
++完整来源支持的发现。[1]
++
++重复来源对应另一项发现。[2][3]
++
++这是一段跨越两行的待核实结论，
++其中的编号尚未整理来源。[9]
++
++## 参考文献
++
++[1] 树荫观测 {TREE_URL}
++[2] 街道调查 {SHARED_URL}
++[3] 街道调查副本 {SHARED_URL}
++""",
++    ),
++    (
++        "凉屋顶研究乙.md",
++        f"""# 凉屋顶研究乙
++
++## 研究发现
++
++街道与建筑两类资料共同支持凉屋顶研究。[1][2]
++
++## 参考文献
++
++[1] 另一份报告中的街道调查 {SHARED_URL}
++[2] 建筑能效数据 {BUILDING_URL}
++""",
++    ),
++)
++NETWORK_GUARD = """\
++import os
++import sys
++from pathlib import Path
++
++events = Path(os.environ["SOURCE_AUDIT_NETWORK_EVENTS"])
++ready = Path(os.environ["SOURCE_AUDIT_NETWORK_READY"])
++
++
++def deny_network(event, _arguments):
++    if event.startswith("socket."):
++        with events.open("a", encoding="utf-8") as stream:
++            stream.write(event + "\\n")
++        raise RuntimeError("来源核对冒烟测试禁止网络访问")
++
++
++sys.addaudithook(deny_network)
++with ready.open("a", encoding="utf-8") as stream:
++    stream.write("ready\\n")
++"""
++
++
++def cli_environment(workspace: Path) -> dict[str, str]:
++    guard = workspace / "network-guard"
++    guard.mkdir()
++    (guard / "sitecustomize.py").write_text(NETWORK_GUARD, encoding="utf-8")
++    environment = os.environ.copy()
++    environment.pop("PYTHONHOME", None)
++    for name in tuple(environment):
++        if name.startswith(("OPENAI_", "ANTHROPIC_", "AZURE_OPENAI_")) or name.endswith("_API_KEY"):
++            environment.pop(name)
++    environment["PYTHONPATH"] = os.pathsep.join(
++        value
++        for value in (str(guard), str(ROOT / "src"), environment.get("PYTHONPATH", ""))
++        if value
++    )
++    environment["PYTHONDONTWRITEBYTECODE"] = "1"
++    environment["PYTHONIOENCODING"] = "utf-8"
++    environment["TMPDIR"] = str(workspace)
++    environment["SOURCE_AUDIT_NETWORK_EVENTS"] = str(workspace / "network-events.log")
++    environment["SOURCE_AUDIT_NETWORK_READY"] = str(workspace / "network-ready.log")
++    return environment
++
++
++def run_cli(
++    environment: dict[str, str],
++    workspace: Path,
++    originals: dict[Path, bytes],
++    *arguments: str | Path,
++) -> subprocess.CompletedProcess[str]:
++    command = [sys.executable, "-m", "deep_research", "research-source-audit"]
++    command.extend(map(str, arguments))
++    ready = Path(environment["SOURCE_AUDIT_NETWORK_READY"])
++    events = Path(environment["SOURCE_AUDIT_NETWORK_EVENTS"])
++    previous_ready = ready.read_bytes() if ready.exists() else b""
++    print(f"执行正式 CLI：{shlex.join(command)}", flush=True)
++    try:
++        result = subprocess.run(
++            command,
++            cwd=workspace,
++            env=environment,
++            capture_output=True,
++            text=True,
++            encoding="utf-8",
++            timeout=30,
++            check=False,
++        )
++    finally:
++        for report, content in originals.items():
++            if not report.is_file() or report.read_bytes() != content:
++                raise ValueError(f"CLI 调用改变了输入报告的原始字节：{report}")
++    if not ready.is_file() or ready.read_bytes() != previous_ready + b"ready\n":
++        raise ValueError("CLI 子进程没有正确启用离线网络守卫")
++    if events.exists() and events.read_bytes():
++        raise ValueError(f"CLI 尝试访问网络：{events.read_text(encoding='utf-8').strip()}")
++    return result
++
++
++def section(markdown: str, pattern: str) -> str:
++    headings = list(re.finditer(r"^(#{1,6})\s+(.+)$", markdown, re.MULTILINE))
++    for index, heading in enumerate(headings):
++        if not re.search(pattern, heading.group(2)):
++            continue
++        end = len(markdown)
++        for following in headings[index + 1 :]:
++            if len(following.group(1)) <= len(heading.group(1)):
++                end = following.start()
++                break
++        return markdown[heading.end() : end]
++    raise ValueError(f"来源核对清单缺少预期章节：{pattern}")
++
++
++def check_markdown(markdown: str, *, multiple: bool = False) -> None:
++    if not markdown.startswith("# "):
++        raise ValueError("来源核对结果不是 Markdown 清单")
++    expected = ("城市降温研究甲", TREE_URL, SHARED_URL)
++    if multiple:
++        expected += ("凉屋顶研究乙", BUILDING_URL)
++    for snippet in expected:
++        if snippet not in markdown:
++            raise ValueError(f"来源核对清单缺少预期内容：{snippet}")
++    duplicates = section(markdown, "重复")
++    if SHARED_URL not in duplicates:
++        raise ValueError("来源核对清单没有标记重复来源地址")
++    if multiple and any(Path(filename).stem not in duplicates for filename, _text in REPORTS):
++        raise ValueError("重复来源没有列出跨报告的全部位置")
++    missing = section(markdown, r"(?:无|缺).*(?:链接|来源)")
++    for snippet in ("这是一段跨越两行的待核实结论", "其中的编号尚未整理来源"):
++        if snippet not in missing:
++            raise ValueError(f"缺链接段落没有保留跨行上下文：{snippet}")
++    for snippet in (
++        "完整来源支持的发现",
++        "重复来源对应另一项发现",
++        "街道与建筑两类资料共同支持凉屋顶研究",
++    ):
++        if snippet in missing:
++            raise ValueError(f"已关联有效编号来源的正文段落被误报为缺链接：{snippet}")
++    if multiple and markdown.index("城市降温研究甲") > markdown.index("凉屋顶研究乙"):
++        raise ValueError("来源核对清单没有保留输入报告顺序")
++
++
++def require_success(result: subprocess.CompletedProcess[str]) -> None:
++    if result.returncode or result.stderr:
++        detail = result.stderr.strip() or result.stdout.strip()
++        raise ValueError(f"来源核对失败（退出码 {result.returncode}）：{detail}")
++
++
++def require_failure(result: subprocess.CompletedProcess[str], pattern: str) -> None:
++    message = result.stdout + result.stderr
++    if result.returncode == 0:
++        raise ValueError("无效输入或覆盖输入时，CLI 应返回非零退出码")
++    if "Traceback" in message or not re.search(pattern, message):
++        raise ValueError(f"CLI 没有给出明确的中文错误：{message.strip()}")
++
++
++def main() -> None:
++    with TemporaryDirectory(prefix="research-source-audit-") as directory:
++        workspace = Path(directory)
++        report_paths = []
++        for filename, text in REPORTS:
++            report = workspace / filename
++            report.write_bytes(text.replace("\n", "\r\n").encode("utf-8"))
++            report_paths.append(report)
++        originals = {report: report.read_bytes() for report in report_paths}
++        environment = cli_environment(workspace)
++
++        for paths in (report_paths[:1], report_paths):
++            terminal = run_cli(environment, workspace, originals, *paths)
++            require_success(terminal)
++            check_markdown(terminal.stdout, multiple=len(paths) > 1)
++            output = workspace / "核对结果" / f"{len(paths)}份报告来源清单.md"
++            saved = run_cli(environment, workspace, originals, *paths, "--out", output)
++            require_success(saved)
++            if not output.is_file() or output.read_text(encoding="utf-8") != terminal.stdout:
++                raise ValueError("Markdown 导出与终端来源核对清单不一致")
++            if str(output) not in saved.stdout or "已保存" not in saved.stdout:
++                raise ValueError("CLI 没有用中文确认来源核对清单的保存路径")
++
++        missing_report = workspace / "不存在的报告.md"
++        for invalid, pattern in (
++            (missing_report, "未找到|不存在|无法读取"),
++            (workspace, "不是文件|非文件"),
++        ):
++            output = workspace / f"无效输入-{invalid.name}.md"
++            failed = run_cli(
++                environment, workspace, originals, report_paths[0], invalid, "--out", output
++            )
++            require_failure(failed, pattern)
++            if str(invalid) not in failed.stderr:
++                raise ValueError("输入错误提示中没有包含报告路径")
++            if output.exists():
++                raise ValueError("输入无效时不应生成来源核对清单")
++
++        for protected in report_paths:
++            failed = run_cli(environment, workspace, originals, *report_paths, "--out", protected)
++            require_failure(failed, "不能覆盖|禁止覆盖|不得覆盖")
++
++    print("研究报告来源核对冒烟通过：单/多报告、终端/导出、中文错误、输入保护和零网络访问。")
++
++
++if __name__ == "__main__":
++    try:
++        main()
++    except (OSError, UnicodeError, ValueError, subprocess.SubprocessError) as error:
++        raise SystemExit(f"研究报告来源核对冒烟失败：{error}") from error
+diff --git a/src/deep_research/cli.py b/src/deep_research/cli.py
+index cebc8a5..220e1ff 100644
+--- a/src/deep_research/cli.py
++++ b/src/deep_research/cli.py
+@@ -1333,0 +1334,24 @@ def _parser() -> argparse.ArgumentParser:
++    research_source_audit = commands.add_parser(
++        "research-source-audit",
++        aliases=["来源核对"],
++        help="离线核对一份或多份研究报告中的来源链接",
++        description=(
++            "读取已有 Markdown 研究报告，列出引用的 HTTP(S) 链接、重复来源和缺链接段落。"
++            "全程离线，不访问外网、不调用模型，也不修改输入报告；"
++            "不验证来源真实性或报告主张是否准确。"
++        ),
++    )
++    research_source_audit.add_argument(
++        "reports",
++        nargs="+",
++        type=Path,
++        metavar="报告",
++        help="要核对的本地 UTF-8 Markdown 报告路径（至少一份，可用空格分隔多份）",
++    )
++    research_source_audit.add_argument(
++        "--out",
++        type=Path,
++        metavar="清单.md",
++        help="将来源核对清单保存为 Markdown（默认显示在终端；不能覆盖任何输入报告）",
++    )
++
+@@ -3225,0 +3250,54 @@ def _research_reading_pack(args: argparse.Namespace) -> int:
++def _research_source_audit(args: argparse.Namespace) -> int:
++    from .research_source_audit import audit_reports, render_markdown
++
++    resolved_reports: list[tuple[Path, Path]] = []
++    for report_path in args.reports:
++        try:
++            resolved_path = report_path.resolve(strict=True)
++            is_file = report_path.is_file()
++        except FileNotFoundError as error:
++            raise ValueError(f"未找到输入报告：{report_path}") from error
++        except (OSError, RuntimeError, ValueError) as error:
++            raise ValueError(f"无法读取输入报告，请检查路径和权限：{report_path}") from error
++        if not is_file:
++            raise ValueError(f"输入报告不是文件：{report_path}")
++        resolved_reports.append((report_path, resolved_path))
++
++    if args.out:
++        try:
++            output_resolved = args.out.resolve()
++            output_exists = args.out.exists()
++            overwrites_input = any(
++                output_resolved == report_resolved
++                or (output_exists and args.out.samefile(report_path))
++                for report_path, report_resolved in resolved_reports
++            )
++        except (OSError, RuntimeError, ValueError) as error:
++            raise ValueError("无法确认输出路径安全，请检查文件路径和权限") from error
++        if overwrites_input:
++            raise ValueError("来源核对清单输出路径不能覆盖任何输入报告")
++
++    try:
++        result = audit_reports(args.reports)
++    except FileNotFoundError as error:
++        raise ValueError(f"未找到输入报告：{error.filename}") from error
++    except UnicodeError as error:
++        raise ValueError("输入报告必须是有效的 UTF-8 文本") from error
++    except OSError as error:
++        raise ValueError("无法读取输入报告，请检查文件路径和权限") from error
++
++    rendered = render_markdown(result)
++    if args.out:
++        try:
++            args.out.parent.mkdir(parents=True, exist_ok=True)
++            args.out.write_text(rendered, encoding="utf-8")
++        except (OSError, UnicodeError) as error:
++            raise ValueError(f"无法写入来源核对清单：{args.out}") from error
++        print(f"已保存研究报告来源核对清单：{args.out}")
++    else:
++        sys.stdout.write(rendered)
++        if rendered and not rendered.endswith("\n"):
++            sys.stdout.write("\n")
++    return 0
++
++
+@@ -4939,0 +5018,2 @@ def main(argv: Sequence[str] | None = None) -> int:
++        if args.command in {"research-source-audit", "来源核对"}:
++            return _research_source_audit(args)
+diff --git a/src/deep_research/research_source_audit/__init__.py b/src/deep_research/research_source_audit/__init__.py
+new file mode 100644
+index 0000000..5a9cdb8
+--- /dev/null
++++ b/src/deep_research/research_source_audit/__init__.py
+@@ -0,0 +1,21 @@
++"""Audit research report sources locally without accessing their URLs."""
++
++from .core import (
++    DuplicateSource,
++    ReportParagraph,
++    SourceAudit,
++    SourceLink,
++    audit_reports,
++    render_markdown,
++    render_source_audit,
++)
++
++__all__ = [
++    "DuplicateSource",
++    "ReportParagraph",
++    "SourceAudit",
++    "SourceLink",
++    "audit_reports",
++    "render_markdown",
++    "render_source_audit",
++]
+diff --git a/src/deep_research/research_source_audit/core.py b/src/deep_research/research_source_audit/core.py
+new file mode 100644
+index 0000000..6296790
+--- /dev/null
++++ b/src/deep_research/research_source_audit/core.py
+@@ -0,0 +1,465 @@
++"""Find HTTP(S) sources and unsourced paragraphs in local Markdown reports."""
++
++from __future__ import annotations
++
++import re
++from collections.abc import Iterable
++from dataclasses import dataclass
++from pathlib import Path
++from urllib.parse import urlsplit, urlunsplit
++
++from ..citation_check.core import (
++    _FENCE,
++    _HEADING,
++    _LIST_ITEM,
++    _MARKDOWN_LINK,
++    _MARKDOWN_LINK_LABEL,
++    _SETEXT_HEADING,
++    _report_references_and_uses,
++    _unescape_markdown,
++)
++
++_REFERENCE_DEFINITION = re.compile(
++    r'^ {0,3}\[([^\]]+)\]:\s*(?:<([^>]+)>|(\S+))(?:\s+["\'()].*)?\s*$'
++)
++_REFERENCE_LINK = re.compile(rf"({_MARKDOWN_LINK_LABEL})(?:\[([^\]]*)\])?")
++_BARE_URL = re.compile(
++    r"https?://[^\s<>\u3001\u3002\uff0c\uff1b\uff1a\uff01\uff1f]+", re.IGNORECASE
++)
++_THEMATIC_BREAK = re.compile(r"^ {0,3}(?:(?:\*\s*){3,}|(?:-\s*){3,}|(?:_\s*){3,})$")
++_TABLE_SEPARATOR = re.compile(r"^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)*\|?\s*$")
++
++
++@dataclass(frozen=True)
++class SourceLink:
++    report_path: str
++    line: int
++    title: str
++    url: str
++    section: str = "正文"
++    context: str = ""
++
++
++@dataclass(frozen=True)
++class ReportParagraph:
++    report_path: str
++    line: int
++    section: str
++    text: str
++
++
++@dataclass(frozen=True)
++class DuplicateSource:
++    url: str
++    links: tuple[SourceLink, ...]
++
++
++@dataclass(frozen=True)
++class SourceAudit:
++    report_paths: tuple[str, ...]
++    links: tuple[SourceLink, ...]
++    duplicate_sources: tuple[DuplicateSource, ...]
++    unlinked_paragraphs: tuple[ReportParagraph, ...]
++
++    @property
++    def report_count(self) -> int:
++        return len(self.report_paths)
++
++    @property
++    def link_count(self) -> int:
++        return len(self.links)
++
++    @property
++    def source_count(self) -> int:
++        return len({_normalized_source_url(link.url) for link in self.links})
++
++    @property
++    def duplicate_count(self) -> int:
++        return len(self.duplicate_sources)
++
++    @property
++    def unlinked_paragraph_count(self) -> int:
++        return len(self.unlinked_paragraphs)
++
++
++def _normalized_source_url(url: str) -> str:
++    try:
++        parts = urlsplit(url)
++        if parts.scheme.casefold() not in {"http", "https"} or not parts.hostname:
++            return ""
++        port = parts.port
++        hostname = parts.hostname.casefold()
++        if ":" in hostname:
++            hostname = f"[{hostname}]"
++        if port is not None and (parts.scheme.casefold(), port) not in {
++            ("http", 80),
++            ("https", 443),
++        }:
++            hostname = f"{hostname}:{port}"
++        if "@" in parts.netloc:
++            hostname = parts.netloc.rsplit("@", 1)[0] + "@" + hostname
++    except ValueError:
++        return ""
++    if re.search(r"\s", url):
++        return ""
++    return urlunsplit(
++        (parts.scheme.casefold(), hostname, parts.path.rstrip("/"), parts.query, "")
++    )
++
++
++def _blank_text(value: str) -> str:
++    return re.sub(r"[^\n]", " ", value)
++
++
++def _blockquote_content(line: str) -> tuple[str, int]:
++    content = line
++    depth = 0
++    while match := re.match(r"^ {0,3}>[ \t]?", content):
++        content = content[match.end() :]
++        depth += 1
++    return content, depth
++
++
++def _fence_marker(line: str) -> tuple[str, int, int] | None:
++    content, depth = _blockquote_content(line)
++    marker = _FENCE.match(content)
++    if marker is None:
++        return None
++    return marker[1], depth, marker.end()
++
++
++def _mask_inline_code(line: str, inline_ticks: int | None) -> tuple[str, int | None]:
++    result = list(line)
++    cursor = 0
++
++    def mask(start: int, end: int) -> None:
++        for index in range(start, end):
++            result[index] = " "
++
++    def next_run(start: int) -> tuple[int, int] | None:
++        while start < len(line) and line[start] != "`":
++            start += 1
++        if start == len(line):
++            return None
++        end = start + 1
++        while end < len(line) and line[end] == "`":
++            end += 1
++        return start, end
++
++    if inline_ticks is not None:
++        run = next_run(cursor)
++        while run is not None:
++            start, end = run
++            if end - start == inline_ticks:
++                mask(0, end)
++                cursor = end
++                inline_ticks = None
++                break
++            cursor = end
++            run = next_run(cursor)
++        else:
++            mask(0, len(line))
++            return "".join(result), inline_ticks
++
++    while cursor < len(line):
++        opening = next_run(cursor)
++        if opening is None:
++            break
++        start, opening_end = opening
++        ticks = opening_end - start
++        closing = next_run(opening_end)
++        while closing is not None and closing[1] - closing[0] != ticks:
++            closing = next_run(closing[1])
++        if closing is None:
++            mask(start, len(line))
++            return "".join(result), ticks
++        mask(start, closing[1])
++        cursor = closing[1]
++    return "".join(result), inline_ticks
++
++
++def _visible_lines(text: str) -> list[str]:
++    text = re.sub(r"<!--[\s\S]*?(?:-->|$)", lambda match: _blank_text(match[0]), text)
++    result = []
++    fence: tuple[str, int] | None = None
++    inline_ticks: int | None = None
++    paragraph_has_content = False
++    for line in text.splitlines():
++        content, _blockquote_depth = _blockquote_content(line)
++        marker = _fence_marker(line)
++        if fence:
++            if (
++                marker
++                and marker[1] == fence[1]
++                and marker[0][0] == fence[0][0]
++                and len(marker[0]) >= len(fence[0])
++                and not content[marker[2] :].strip()
++            ):
++                fence = None
++            inline_ticks = None
++            result.append("")
++            paragraph_has_content = False
++        elif marker:
++            fence = (marker[0], marker[1])
++            inline_ticks = None
++            result.append("")
++            paragraph_has_content = False
++        elif line.startswith("\t") or (line.startswith("    ") and not paragraph_has_content):
++            result.append("")
++            inline_ticks = None
++        else:
++            visible, inline_ticks = _mask_inline_code(line, inline_ticks)
++            result.append(visible)
++            if (
++                not visible.strip()
++                or _HEADING.match(line)
++                or _SETEXT_HEADING.match(line)
++                or _THEMATIC_BREAK.match(line)
++            ):
++                paragraph_has_content = False
++            else:
++                paragraph_has_content = True
++    return result
++
++
++def _reference_key(label: str) -> str:
++    return " ".join(_unescape_markdown(label).split()).casefold()
++
++
++def _escaped(text: str, position: int) -> bool:
++    prefix = text[:position]
++    return (len(prefix) - len(prefix.rstrip("\\"))) % 2 == 1
++
++
++def _line_links(
++    line: str,
++    report_path: str,
++    line_number: int,
++    section: str,
++    context: str,
++    definitions: dict[str, str],
++    numeric_use_lines: set[int],
++) -> tuple[list[SourceLink], bool]:
++    links = []
++
++    def add_link(title: str, url: str) -> None:
++        url = _unescape_markdown(url)
++        if _normalized_source_url(url):
++            links.append(SourceLink(report_path, line_number, title or url, url, section, context))
++
++    if definition := _REFERENCE_DEFINITION.match(line):
++        add_link(_unescape_markdown(definition[1]), definition[2] or definition[3])
++        return links, False
++
++    remaining = list(line)
++    for match in _MARKDOWN_LINK.finditer(line):
++        if _escaped(line, match.start()):
++            continue
++        remaining[match.start() : match.end()] = " " * len(match[0])
++        if not match[0].startswith("!"):
++            add_link(_unescape_markdown(match[1][1:-1]), match[2] or match[3] or "")
++
++    text = "".join(remaining)
++    reference_link = False
++    for match in _REFERENCE_LINK.finditer(text):
++        if _escaped(text, match.start()) or (match.start() and text[match.start() - 1] == "!"):
++            continue
++        key = _reference_key(match[2] or match[1][1:-1])
++        if key in definitions:
++            reference_link = True
++
++    for match in _BARE_URL.finditer(text):
++        url = match[0].rstrip(".,;:!?，。；：！？、]}")
++        add_link(url, url)
++    return links, reference_link or line_number in numeric_use_lines
++
++
++def _audit_report(report_path: str) -> tuple[list[SourceLink], list[ReportParagraph]]:
++    text = Path(report_path).read_text(encoding="utf-8-sig")
++    original_lines = text.splitlines()
++    lines = _visible_lines(text)
++    references, uses = _report_references_and_uses(text)
++    resolved_reference_keys = {
++        _reference_key(reference.key)
++        for reference in references
++        if _normalized_source_url(reference.url)
++    }
++    numeric_use_lines = {
++        use.line
++        for use in uses
++        if use.key.isdigit() and _reference_key(use.key) in resolved_reference_keys
++    }
++    definitions = {}
++    for line in lines:
++        definition = _REFERENCE_DEFINITION.match(line)
++        if definition:
++            url = _unescape_markdown(definition[2] or definition[3])
++            if _normalized_source_url(url):
++                definitions.setdefault(_reference_key(definition[1]), url)
++
++    links = []
++    unlinked = []
++    paragraph_lines: list[str] = []
++    paragraph_line = 0
++    paragraph_linked = False
++    section = "正文"
++    underline_line = 0
++
++    def finish_paragraph() -> None:
++        nonlocal paragraph_line, paragraph_linked
++        if paragraph_lines and not paragraph_linked:
++            unlinked.append(
++                ReportParagraph(report_path, paragraph_line, section, " ".join(paragraph_lines))
++            )
++        paragraph_lines.clear()
++        paragraph_line = 0
++        paragraph_linked = False
++
++    for line_number, line in enumerate(lines, 1):
++        if line_number == underline_line:
++            continue
++        if not line.strip():
++            finish_paragraph()
++            continue
++
++        heading = _HEADING.match(line)
++        heading_title = heading[2] if heading else ""
++        if not heading and line_number < len(lines) and _SETEXT_HEADING.match(lines[line_number]):
++            heading_title = line.strip()
++            underline_line = line_number + 1
++        if heading_title:
++            finish_paragraph()
++            section = heading_title
++
++        context = original_lines[line_number - 1].strip()
++        found, reference_link = _line_links(
++            line,
++            report_path,
++            line_number,
++            section,
++            context,
++            definitions,
++            numeric_use_lines,
++        )
++        links.extend(found)
++        if heading_title or _REFERENCE_DEFINITION.match(line):
++            finish_paragraph()
++            continue
++        if _THEMATIC_BREAK.match(line) or _TABLE_SEPARATOR.match(line):
++            finish_paragraph()
++            continue
++
++        plain = _MARKDOWN_LINK.sub(lambda match: "" if match[0].startswith("!") else match[1], line)
++        plain = re.sub(r"<[^>]*>", "", plain)
++        if not re.search(r"[^\W_]", plain, re.UNICODE):
++            finish_paragraph()
++            continue
++        if _LIST_ITEM.match(line):
++            finish_paragraph()
++        if not paragraph_lines:
++            paragraph_line = line_number
++        paragraph_lines.append(context)
++        paragraph_linked = paragraph_linked or bool(found) or reference_link
++
++    finish_paragraph()
++    return links, unlinked
++
++
++def audit_reports(report_paths: Iterable[str | Path] | str | Path) -> SourceAudit:
++    """Audit local Markdown files; never fetch URLs or modify input files.
++
++    Inline links, bare HTTP(S) URLs, autolinks, and reference definitions are
++    listed in document order. Resolved reference-style uses also supply their
++    paragraphs, but do not count as additional URL declarations. Duplicate
++    sources are grouped across all reports by URL, ignoring host case, default
++    ports, fragments, and trailing slashes while retaining query strings.
++    """
++    if isinstance(report_paths, (str, Path)):
++        report_paths = (report_paths,)
++    paths = tuple(str(Path(path)) for path in report_paths)
++    if not paths:
++        raise ValueError("至少需要一份 Markdown 报告")
++
++    links = []
++    unlinked = []
++    groups: dict[str, list[SourceLink]] = {}
++    for path in paths:
++        report_links, paragraphs = _audit_report(path)
++        links.extend(report_links)
++        unlinked.extend(paragraphs)
++        for link in report_links:
++            groups.setdefault(_normalized_source_url(link.url), []).append(link)
++    duplicates = tuple(
++        DuplicateSource(url, tuple(occurrences))
++        for url, occurrences in groups.items()
++        if len(occurrences) > 1
++    )
++    return SourceAudit(paths, tuple(links), duplicates, tuple(unlinked))
++
++
++def _safe_text(value: str) -> str:
++    value = " ".join(value.split())
++    return re.sub(r"([\\`*_{}\[\]<>|])", r"\\\1", value)
++
++
++def _location(report_path: str, line: int, section: str) -> str:
++    return f"{_safe_text(report_path)}，第 {line} 行，章节“{_safe_text(section)}”"
++
++
++def render_markdown(result: SourceAudit) -> str:
++    """Render a Chinese, offline-only source checklist suitable for CLI output."""
++    lines = [
++        "# 研究报告来源核对",
++        "",
++        (
++            "本核对仅在本地分析 Markdown，不联网、不访问来源链接、不改写原始报告，"
++            "也不判断来源的真实性或研究主张是否准确。"
++        ),
++        "",
++        (
++            f"共核对 {result.report_count} 份 Markdown 报告，发现 {result.link_count} 条 HTTP(S) "
++            f"来源链接、{result.source_count} 个不同来源、{result.duplicate_count} 组重复来源、"
++            f"{result.unlinked_paragraph_count} 个无链接段落。"
++        ),
++        "",
++        "## 报告清单",
++        "",
++    ]
++    lines.extend(f"- {_safe_text(path)}" for path in result.report_paths)
++    lines.extend(("", "## 来源链接", ""))
++    if not result.links:
++        lines.append("未找到 HTTP(S) 来源链接。")
++    for link in result.links:
++        lines.append(
++            f"- {_safe_text(link.title)}：{_safe_text(link.url)}；"
++            f"{_location(link.report_path, link.line, link.section)}。"
++        )
++    lines.extend(("", "## 重复来源", ""))
++    if not result.duplicate_sources:
++        lines.append("未发现重复来源。")
++    for duplicate in result.duplicate_sources:
++        lines.append(f"- **重复来源** {_safe_text(duplicate.url)}（{len(duplicate.links)} 处）：")
++        for link in duplicate.links:
++            lines.append(f"  - {_location(link.report_path, link.line, link.section)}。")
++    lines.extend(("", "## 无链接段落", ""))
++    lines.extend(
++        (
++            (
++                "以下段落缺少可解析的 HTTP(S) 来源链接，仅供人工补充或确认；"
++                "并非每个段落都必须引用来源。"
++            ),
++            "",
++        )
++    )
++    if not result.unlinked_paragraphs:
++        lines.append("未发现缺少来源链接的正文段落。")
++    for paragraph in result.unlinked_paragraphs:
++        lines.append(
++            f"- **缺少来源链接** {_location(paragraph.report_path, paragraph.line, paragraph.section)}"
++            f"：{_safe_text(paragraph.text)}"
++        )
++    lines.append("")
++    return "\n".join(lines)
++
++
++render_source_audit = render_markdown
+diff --git a/tests/test_research_source_audit.py b/tests/test_research_source_audit.py
+new file mode 100644
+index 0000000..5152907
+--- /dev/null
++++ b/tests/test_research_source_audit.py
+@@ -0,0 +1,471 @@
++import socket
++import urllib.request
++from pathlib import Path
++
++import pytest
++
++from deep_research.research_source_audit import (
++    DuplicateSource,
++    ReportParagraph,
++    SourceLink,
++    audit_reports,
++    render_markdown,
++)
++
++
++def _write_report(tmp_path: Path, name: str, markdown: str) -> Path:
++    report = tmp_path / name
++    report.write_text(markdown, encoding="utf-8")
++    return report
++
++
++def test_audit_collects_links_from_markdown_references_autolinks_and_bare_urls(tmp_path: Path):
++    report = _write_report(
++        tmp_path,
++        "来源形式.md",
++        "# 来源形式\n\n"
++        "[行内来源](https://example.org/inline)\n\n"
++        "[参考来源][study]\n\n"
++        "<https://example.org/autolink>\n\n"
++        "https://example.org/bare\n\n"
++        "[study]: https://example.org/reference\n",
++    )
++
++    result = audit_reports([report])
++
++    assert result.report_paths == (str(report),)
++    assert [(link.title, link.url, link.line) for link in result.links] == [
++        ("行内来源", "https://example.org/inline", 3),
++        ("https://example.org/autolink", "https://example.org/autolink", 7),
++        ("https://example.org/bare", "https://example.org/bare", 9),
++        ("study", "https://example.org/reference", 11),
++    ]
++    assert all(link.report_path == str(report) for link in result.links)
++    assert all(link.section == "来源形式" for link in result.links)
++    assert result.links[0].context == "[行内来源](https://example.org/inline)"
++    assert result.report_count == 1
++    assert result.link_count == result.source_count == 4
++    assert result.duplicate_count == result.unlinked_paragraph_count == 0
++
++
++def test_audit_groups_duplicate_sources_across_reports_and_preserves_locations(tmp_path: Path):
++    first_report = _write_report(
++        tmp_path,
++        "甲.md",
++        "# 甲报告\n\n## 发现\n\n"
++        "[首发](https://Example.org:443/study/#overview)\n\n"
++        "[同份报告复用](https://example.org/study)\n",
++    )
++    second_report = _write_report(
++        tmp_path,
++        "乙.md",
++        "# 乙报告\n\n## 讨论\n\n"
++        "[跨报告复用](https://EXAMPLE.org/study/#methods)\n\n"
++        "[不同查询](https://example.org/study?edition=2)\n",
++    )
++
++    result = audit_reports(report for report in (first_report, second_report))
++
++    assert result.report_paths == (str(first_report), str(second_report))
++    assert result.report_count == 2
++    assert result.link_count == 4
++    assert result.source_count == 2
++    assert result.duplicate_count == 1
++    assert result.duplicate_sources == (
++        DuplicateSource("https://example.org/study", result.links[:3]),
++    )
++    assert [(link.report_path, link.line, link.section) for link in result.links] == [
++        (str(first_report), 5, "发现"),
++        (str(first_report), 7, "发现"),
++        (str(second_report), 5, "讨论"),
++        (str(second_report), 7, "讨论"),
++    ]
++    assert [link.url for link in result.duplicate_sources[0].links] == [
++        "https://Example.org:443/study/#overview",
++        "https://example.org/study",
++        "https://EXAMPLE.org/study/#methods",
++    ]
++    assert result.unlinked_paragraphs == ()
++
++
++@pytest.mark.parametrize(
++    ("first_url", "second_url", "normalized_url"),
++    [
++        (
++            "http://EXAMPLE.org:80/source/",
++            "http://example.org/source#details",
++            "http://example.org/source",
++        ),
++        ("https://example.org:443/", "https://EXAMPLE.org#summary", "https://example.org"),
++    ],
++)
++def test_audit_normalizes_default_ports_hosts_fragments_and_trailing_slashes(
++    tmp_path: Path, first_url: str, second_url: str, normalized_url: str
++):
++    report = _write_report(
++        tmp_path, "duplicates.md", f"[First]({first_url})\n\n[Second]({second_url})\n"
++    )
++
++    result = audit_reports([report])
++
++    assert result.source_count == 1
++    assert result.duplicate_sources == (DuplicateSource(normalized_url, result.links),)
++
++
++def test_audit_keeps_different_queries_ports_and_schemes_as_distinct_sources(tmp_path: Path):
++    urls = (
++        "https://example.org/study?edition=1",
++        "https://example.org/study?edition=2",
++        "https://example.org:8443/study?edition=1",
++        "http://example.org/study?edition=1",
++    )
++    report = _write_report(tmp_path, "distinct.md", "\n\n".join(urls))
++
++    result = audit_reports([report])
++
++    assert tuple(link.url for link in result.links) == urls
++    assert result.source_count == 4
++    assert result.duplicate_sources == ()
++
++
++def test_audit_locates_unlinked_paragraphs_and_list_items_by_section(tmp_path: Path):
++    report = _write_report(
++        tmp_path,
++        "paragraphs.md",
++        "Opening observation.\n"
++        "Continued on the next line.\n\n"
++        "## 结果\n\n"
++        "有来源的结论见[观测](https://example.org/observation)。\n"
++        "同一段落继续说明。\n\n"
++        "仍需确认的结论。\n"
++        "补充现场情况。\n\n"
++        "- 待补链接的事项。\n"
++        "- 有来源的事项见[资料](https://example.org/list)。\n\n"
++        "附录\n----\n\n"
++        "附录中的无链接段落。\n",
++    )
++
++    result = audit_reports([report])
++
++    assert result.unlinked_paragraph_count == 4
++    assert result.unlinked_paragraphs == (
++        ReportParagraph(
++            str(report), 1, "正文", "Opening observation. Continued on the next line."
++        ),
++        ReportParagraph(str(report), 9, "结果", "仍需确认的结论。 补充现场情况。"),
++        ReportParagraph(str(report), 12, "结果", "- 待补链接的事项。"),
++        ReportParagraph(str(report), 18, "附录", "附录中的无链接段落。"),
++    )
++
++
++def test_audit_resolves_reference_uses_without_counting_them_as_duplicate_declarations(
++    tmp_path: Path,
++):
++    report = _write_report(
++        tmp_path,
++        "references.md",
++        "# References\n\n"
++        "Named reference [Visible label][ Study   KEY ].\n\n"
++        "Collapsed reference [Study KEY][].\n\n"
++        "Shortcut reference [Study KEY].\n\n"
++        "Unresolved reference [missing].\n\n"
++        '[study key]: <https://example.org/reference> "Study"\n',
++    )
++
++    result = audit_reports([report])
++
++    assert result.links == (
++        SourceLink(
++            str(report),
++            11,
++            "study key",
++            "https://example.org/reference",
++            "References",
++            '[study key]: <https://example.org/reference> "Study"',
++        ),
++    )
++    assert result.duplicate_sources == ()
++    assert result.unlinked_paragraphs == (
++        ReportParagraph(str(report), 9, "References", "Unresolved reference [missing]."),
++    )
++
++
++def test_audit_ignores_code_images_comments_and_non_http_links(tmp_path: Path):
++    report = _write_report(
++        tmp_path,
++        "ignored.md",
++        "# Sample\n\n"
++        "`[inline](https://example.org/inline)`\n\n"
++        "````md\n[fenced](https://example.org/fenced)\n````\n\n"
++        "~~~md\nhttps://example.org/tilde\n~~~\n\n"
++        "    [indented](https://example.org/indented)\n\n"
++        "<!-- Hidden [comment](https://example.org/comment)\n"
++        "continued https://example.org/hidden -->\n\n"
++        "![image](https://example.org/image)\n\n"
++        "[local](./notes.md) [email](mailto:team@example.org) "
++        "[unsafe](javascript:alert) [ftp](ftp://example.org/file)\n\n"
++        "[kept](https://example.org/kept)\n",
++    )
++
++    result = audit_reports([report])
++
++    assert [(link.title, link.url) for link in result.links] == [
++        ("kept", "https://example.org/kept"),
++    ]
++
++
++def test_audit_skips_blockquote_fences_and_multiline_inline_code(tmp_path: Path):
++    report = _write_report(
++        tmp_path,
++        "code-blocks.md",
++        "# 代码示例\n\n"
++        "> ```text\n"
++        "> https://example.org/blockquote-code\n"
++        "> ```\n\n"
++        "`\n"
++        "https://example.org/multiline-code\n"
++        "`\n\n"
++        "真实来源见[资料](https://example.org/real)。\n",
++    )
++
++    result = audit_reports([report])
++
++    assert result.links == (
++        SourceLink(
++            str(report),
++            11,
++            "资料",
++            "https://example.org/real",
++            "代码示例",
++            "真实来源见[资料](https://example.org/real)。",
++        ),
++    )
++    assert result.unlinked_paragraphs == ()
++
++
++def test_audit_keeps_links_in_four_space_continuations_of_a_paragraph(tmp_path: Path):
++    report = _write_report(
++        tmp_path,
++        "continuation.md",
++        "# Continuation\n\n"
++        "The source is described on the next line\n"
++        "    with [the continuation source](https://example.org/continued).\n",
++    )
++
++    result = audit_reports([report])
++
++    assert result.links == (
++        SourceLink(
++            str(report),
++            4,
++            "the continuation source",
++            "https://example.org/continued",
++            "Continuation",
++            "with [the continuation source](https://example.org/continued).",
++        ),
++    )
++    assert result.unlinked_paragraphs == ()
++
++
++@pytest.mark.parametrize(
++    "reference_line",
++    [
++        "[1] [论文标题](https://example.org/paper)",
++        "1. [论文标题](https://example.org/paper)",
++    ],
++)
++def test_audit_associates_numbered_body_citations_with_reference_sources(
++    tmp_path: Path, reference_line: str
++):
++    report = _write_report(
++        tmp_path,
++        "numbered-references.md",
++        "# Report\n\n"
++        "This claim is supported by [1].\n\n"
++        "## 参考文献\n\n"
++        f"{reference_line}\n",
++    )
++
++    result = audit_reports([report])
++
++    assert result.links == (
++        SourceLink(
++            str(report),
++            7,
++            "论文标题",
++            "https://example.org/paper",
++            "参考文献",
++            reference_line,
++        ),
++    )
++    assert result.unlinked_paragraphs == ()
++
++
++def test_audit_does_not_consume_following_chinese_prose_as_a_bare_url(tmp_path: Path):
++    report = _write_report(
++        tmp_path,
++        "punctuation.md",
++        "# 标点\n\n"
++        "来源为 https://example.org/source，后续正文仍在这里。\n",
++    )
++
++    result = audit_reports([report])
++
++    assert result.links == (
++        SourceLink(
++            str(report),
++            3,
++            "https://example.org/source",
++            "https://example.org/source",
++            "标点",
++            "来源为 https://example.org/source，后续正文仍在这里。",
++        ),
++    )
++    assert result.unlinked_paragraphs == ()
++
++
++@pytest.mark.parametrize(
++    "invalid_url",
++    [
++        "http://",
++        "https:///missing-host",
++        "https://example.org:not-a-port/path",
++        "https://[broken/path",
++    ],
++)
++def test_audit_ignores_malformed_http_destinations(tmp_path: Path, invalid_url: str):
++    report = _write_report(tmp_path, "invalid-links.md", f"[Invalid]({invalid_url})\n")
++
++    result = audit_reports([report])
++
++    assert result.links == ()
++    assert result.source_count == 0
++    assert result.duplicate_sources == ()
++
++
++def test_audit_preserves_utf8_bom_report_bytes(tmp_path: Path):
++    report = tmp_path / "中文报告.md"
++    original = "\ufeff# 中文报告\r\n\r\n[来源](https://example.org/source)\r\n".encode("utf-8")
++    report.write_bytes(original)
++
++    result = audit_reports([report])
++    rendered = render_markdown(result)
++
++    assert "中文报告" in rendered
++    assert "https://example.org/source" in rendered
++    assert result.links[0].line == 3
++    assert result.links[0].section == "中文报告"
++    assert report.read_bytes() == original
++
++
++def test_audit_accepts_reports_without_a_top_level_heading(tmp_path: Path):
++    report = _write_report(
++        tmp_path,
++        "无一级标题.md",
++        "## 观测结果\n\n现场记录见[观测来源](https://example.org/observations)。\n",
++    )
++
++    result = audit_reports([report])
++    rendered = render_markdown(result)
++
++    assert "无一级标题.md" in rendered
++    assert "https://example.org/observations" in rendered
++    assert result.links[0].section == "观测结果"
++    assert result.unlinked_paragraphs == ()
++
++
++@pytest.mark.parametrize("use_string_path", [False, True])
++def test_audit_accepts_a_single_report_path(tmp_path: Path, use_string_path: bool):
++    report = _write_report(tmp_path, "single.md", "[Source](https://example.org/single)\n")
++
++    result = audit_reports(str(report) if use_string_path else report)
++
++    assert result.report_paths == (str(report),)
++    assert result.link_count == 1
++
++
++def test_render_describes_no_sources_and_unlinked_text(tmp_path: Path):
++    report = _write_report(tmp_path, "unsourced.md", "# 无来源\n\n仍需人工核对的结论。\n")
++
++    rendered = render_markdown(audit_reports([report]))
++
++    assert "0 条 HTTP(S) 来源链接" in rendered
++    assert "未找到 HTTP(S) 来源链接。" in rendered
++    assert "未发现重复来源。" in rendered
++    assert "**缺少来源链接**" in rendered
++    assert "第 3 行，章节“无来源”" in rendered
++    assert "仍需人工核对的结论。" in rendered
++    assert "不联网、不访问来源链接、不改写原始报告" in rendered
++    assert "也不判断来源的真实性或研究主张是否准确" in rendered
++
++
++def test_audit_and_render_handle_an_empty_report(tmp_path: Path):
++    report = _write_report(tmp_path, "empty.md", "")
++
++    result = audit_reports([report])
++    rendered = render_markdown(result)
++
++    assert result.report_count == 1
++    assert result.links == result.duplicate_sources == result.unlinked_paragraphs == ()
++    assert "未找到 HTTP(S) 来源链接。" in rendered
++    assert "未发现重复来源。" in rendered
++    assert "未发现缺少来源链接的正文段落。" in rendered
++
++
++def test_audit_and_render_are_deterministic(tmp_path: Path):
++    report = _write_report(
++        tmp_path,
++        "report.md",
++        "# Report\n\n[Source](https://example.org/source)\n\nAn unlinked observation.\n",
++    )
++
++    first_result = audit_reports([report])
++    second_result = audit_reports([report])
++    first = render_markdown(first_result)
++    second = render_markdown(second_result)
++
++    assert first_result == second_result
++    assert first == second
++    assert first.startswith("# 研究报告来源核对\n")
++    assert first.endswith("\n")
++    assert "## 报告清单\n" in first
++    assert "## 来源链接\n" in first
++    assert "## 重复来源\n" in first
++    assert "## 无链接段落\n" in first
++
++
++def test_audit_operates_without_opening_network_connections(tmp_path: Path, monkeypatch):
++    report = _write_report(
++        tmp_path,
++        "offline.md",
++        "# Offline\n\n[Unavailable source](https://source.invalid/research)\n",
++    )
++
++    def reject_network(*args, **kwargs):
++        pytest.fail("Source auditing must not make network requests")
++
++    monkeypatch.setattr(socket, "socket", reject_network)
++    monkeypatch.setattr(socket, "create_connection", reject_network)
++    monkeypatch.setattr(urllib.request, "urlopen", reject_network)
++
++    rendered = render_markdown(audit_reports([report]))
++
++    assert "https://source.invalid/research" in rendered
++
++
++def test_audit_requires_at_least_one_report():
++    with pytest.raises(ValueError):
++        audit_reports([])
++
++
++def test_audit_reports_missing_files(tmp_path: Path):
++    with pytest.raises(FileNotFoundError):
++        audit_reports([tmp_path / "missing.md"])
++
++
++def test_audit_rejects_non_utf8_reports(tmp_path: Path):
++    report = tmp_path / "invalid.md"
++    report.write_bytes(b"\xff\xfe\xff")
++
++    with pytest.raises(UnicodeError):
++        audit_reports([report])
+diff --git a/tests/test_research_source_audit_cli.py b/tests/test_research_source_audit_cli.py
+new file mode 100644
+index 0000000..4aea19b
+--- /dev/null
++++ b/tests/test_research_source_audit_cli.py
+@@ -0,0 +1,179 @@
++import os
++import subprocess
++import sys
++from pathlib import Path
++
++import pytest
++
++ROOT = Path(__file__).resolve().parents[1]
++
++
++def _run_cli(*args: str | Path) -> subprocess.CompletedProcess[str]:
++    environment = os.environ.copy()
++    environment["PYTHONPATH"] = os.pathsep.join(
++        item for item in (str(ROOT / "src"), environment.get("PYTHONPATH", "")) if item
++    )
++    environment.pop("OPENAI_API_KEY", None)
++    return subprocess.run(
++        [sys.executable, "-m", "deep_research", *map(str, args)],
++        cwd=ROOT,
++        env=environment,
++        capture_output=True,
++        text=True,
++        encoding="utf-8",
++        timeout=30,
++        check=False,
++    )
++
++
++@pytest.mark.parametrize("command", ["research-source-audit", "来源核对"])
++def test_source_audit_prints_markdown_without_changing_report(tmp_path: Path, command: str):
++    report = tmp_path / "社区降温.md"
++    original = (
++        "# 社区降温\n\n"
++        "## 观测结果\n\n"
++        "树荫降低午后气温，见[现场观测](https://example.org/cooling)。\n"
++    ).encode()
++    report.write_bytes(original)
++
++    result = _run_cli(command, report)
++
++    assert result.returncode == 0, result.stderr
++    assert result.stderr == ""
++    assert result.stdout.startswith("# ")
++    assert "社区降温" in result.stdout
++    assert "https://example.org/cooling" in result.stdout
++    assert report.read_bytes() == original
++    assert list(tmp_path.iterdir()) == [report]
++
++
++def test_source_audit_writes_the_stdout_checklist_to_a_nested_output(tmp_path: Path):
++    report = tmp_path / "研究报告.md"
++    original = "# 研究报告\n\n[来源](https://example.org/study)\n"
++    report.write_text(original, encoding="utf-8")
++    output = tmp_path / "核对结果" / "来源清单.md"
++
++    terminal = _run_cli("research-source-audit", report)
++    saved = _run_cli("research-source-audit", report, "--out", output)
++
++    assert terminal.returncode == 0, terminal.stderr
++    assert saved.returncode == 0, saved.stderr
++    assert saved.stderr == ""
++    assert output.read_text(encoding="utf-8") == terminal.stdout
++    assert str(output) in saved.stdout
++    assert "已保存" in saved.stdout
++    assert report.read_text(encoding="utf-8") == original
++
++
++def test_source_audit_keeps_multiple_reports_in_the_requested_order(tmp_path: Path):
++    first_report = tmp_path / "甲.md"
++    first_report.write_text(
++        "# 甲报告\n\n[甲来源](https://example.org/first)\n", encoding="utf-8"
++    )
++    second_report = tmp_path / "乙.md"
++    second_report.write_text(
++        "# 乙报告\n\n[乙来源](https://example.org/second)\n", encoding="utf-8"
++    )
++
++    result = _run_cli("research-source-audit", second_report, first_report)
++
++    assert result.returncode == 0, result.stderr
++    assert result.stdout.index("https://example.org/second") < result.stdout.index(
++        "https://example.org/first"
++    )
++
++
++@pytest.mark.parametrize("input_kind", ["missing", "directory", "invalid_utf8"])
++def test_source_audit_reports_invalid_inputs_without_creating_output(
++    tmp_path: Path, input_kind: str
++):
++    report = tmp_path / "invalid.md"
++    if input_kind == "directory":
++        report.mkdir()
++    elif input_kind == "invalid_utf8":
++        report.write_bytes(b"\xff\xfe\xff")
++    output = tmp_path / "checklist.md"
++
++    result = _run_cli("research-source-audit", report, "--out", output)
++
++    assert result.returncode == 1
++    assert result.stdout == ""
++    assert "Traceback" not in result.stderr
++    assert not output.exists()
++    if input_kind == "invalid_utf8":
++        assert "UTF-8" in result.stderr
++    else:
++        assert str(report) in result.stderr
++
++
++def test_source_audit_leaves_existing_output_untouched_when_a_report_is_invalid(tmp_path: Path):
++    report = tmp_path / "valid.md"
++    report.write_text("# Valid\n\n[Source](https://example.org/valid)\n", encoding="utf-8")
++    missing = tmp_path / "missing.md"
++    output = tmp_path / "checklist.md"
++    output.write_text("Existing checklist.\n", encoding="utf-8")
++
++    result = _run_cli("research-source-audit", report, missing, "--out", output)
++
++    assert result.returncode == 1
++    assert str(missing) in result.stderr
++    assert output.read_text(encoding="utf-8") == "Existing checklist.\n"
++
++
++@pytest.mark.parametrize("output_kind", ["input", "symlink", "hardlink"])
++def test_source_audit_refuses_to_overwrite_any_input_or_an_alias(
++    tmp_path: Path, output_kind: str
++):
++    first_report = tmp_path / "first.md"
++    first_report.write_text("# First\n\nFirst report.\n", encoding="utf-8")
++    protected_report = tmp_path / "protected.md"
++    original = b"# Protected\n\n[Source](https://example.org/protected)\n"
++    protected_report.write_bytes(original)
++    output = protected_report
++    if output_kind == "symlink":
++        output = tmp_path / "output-symlink.md"
++        output.symlink_to(protected_report)
++    elif output_kind == "hardlink":
++        output = tmp_path / "output-hardlink.md"
++        output.hardlink_to(protected_report)
++
++    result = _run_cli("research-source-audit", first_report, protected_report, "--out", output)
++
++    assert result.returncode == 1
++    assert "不能覆盖" in result.stderr
++    assert "Traceback" not in result.stderr
++    assert protected_report.read_bytes() == original
++    assert first_report.read_text(encoding="utf-8") == "# First\n\nFirst report.\n"
++
++
++def test_source_audit_reports_unwritable_output_without_traceback(tmp_path: Path):
++    report = tmp_path / "report.md"
++    report.write_text("# Report\n\n[Source](https://example.org/source)\n", encoding="utf-8")
++    blocked_parent = tmp_path / "not-a-directory"
++    blocked_parent.write_text("Keep this file.\n", encoding="utf-8")
++
++    result = _run_cli(
++        "research-source-audit", report, "--out", blocked_parent / "checklist.md"
++    )
++
++    assert result.returncode == 1
++    assert "无法写入来源核对清单" in result.stderr
++    assert "Traceback" not in result.stderr
++    assert blocked_parent.read_text(encoding="utf-8") == "Keep this file.\n"
++
++
++def test_source_audit_requires_at_least_one_report():
++    result = _run_cli("research-source-audit")
++
++    assert result.returncode == 2
++    assert "research-source-audit" in result.stderr
++    assert "Traceback" not in result.stderr
++
++
++def test_source_audit_help_explains_offline_scope_and_optional_output():
++    result = _run_cli("research-source-audit", "--help")
++
++    assert result.returncode == 0, result.stderr
++    assert "--out" in result.stdout
++    assert "离线" in result.stdout
++    assert "不验证来源真实性" in result.stdout

@@ -1331,6 +1331,30 @@ def _parser() -> argparse.ArgumentParser:
         help="阅读资料包 Markdown 输出路径（不能覆盖输入报告）",
     )
 
+    research_source_audit = commands.add_parser(
+        "research-source-audit",
+        aliases=["来源核对"],
+        help="离线核对一份或多份研究报告中的来源链接",
+        description=(
+            "读取已有 Markdown 研究报告，列出引用的 HTTP(S) 链接、重复来源和缺链接段落。"
+            "全程离线，不访问外网、不调用模型，也不修改输入报告；"
+            "不验证来源真实性或报告主张是否准确。"
+        ),
+    )
+    research_source_audit.add_argument(
+        "reports",
+        nargs="+",
+        type=Path,
+        metavar="报告",
+        help="要核对的本地 UTF-8 Markdown 报告路径（至少一份，可用空格分隔多份）",
+    )
+    research_source_audit.add_argument(
+        "--out",
+        type=Path,
+        metavar="清单.md",
+        help="将来源核对清单保存为 Markdown（默认显示在终端；不能覆盖任何输入报告）",
+    )
+
     run_comparison = commands.add_parser(
         "run-compare",
         help="离线比较两次已保存的研究记录",
@@ -3223,6 +3247,60 @@ def _research_reading_pack(args: argparse.Namespace) -> int:
     return 0
 
 
+def _research_source_audit(args: argparse.Namespace) -> int:
+    from .research_source_audit import audit_reports, render_markdown
+
+    resolved_reports: list[tuple[Path, Path]] = []
+    for report_path in args.reports:
+        try:
+            resolved_path = report_path.resolve(strict=True)
+            is_file = report_path.is_file()
+        except FileNotFoundError as error:
+            raise ValueError(f"未找到输入报告：{report_path}") from error
+        except (OSError, RuntimeError, ValueError) as error:
+            raise ValueError(f"无法读取输入报告，请检查路径和权限：{report_path}") from error
+        if not is_file:
+            raise ValueError(f"输入报告不是文件：{report_path}")
+        resolved_reports.append((report_path, resolved_path))
+
+    if args.out:
+        try:
+            output_resolved = args.out.resolve()
+            output_exists = args.out.exists()
+            overwrites_input = any(
+                output_resolved == report_resolved
+                or (output_exists and args.out.samefile(report_path))
+                for report_path, report_resolved in resolved_reports
+            )
+        except (OSError, RuntimeError, ValueError) as error:
+            raise ValueError("无法确认输出路径安全，请检查文件路径和权限") from error
+        if overwrites_input:
+            raise ValueError("来源核对清单输出路径不能覆盖任何输入报告")
+
+    try:
+        result = audit_reports(args.reports)
+    except FileNotFoundError as error:
+        raise ValueError(f"未找到输入报告：{error.filename}") from error
+    except UnicodeError as error:
+        raise ValueError("输入报告必须是有效的 UTF-8 文本") from error
+    except OSError as error:
+        raise ValueError("无法读取输入报告，请检查文件路径和权限") from error
+
+    rendered = render_markdown(result)
+    if args.out:
+        try:
+            args.out.parent.mkdir(parents=True, exist_ok=True)
+            args.out.write_text(rendered, encoding="utf-8")
+        except (OSError, UnicodeError) as error:
+            raise ValueError(f"无法写入来源核对清单：{args.out}") from error
+        print(f"已保存研究报告来源核对清单：{args.out}")
+    else:
+        sys.stdout.write(rendered)
+        if rendered and not rendered.endswith("\n"):
+            sys.stdout.write("\n")
+    return 0
+
+
 def _compare_saved_runs(args: argparse.Namespace) -> int:
     input_paths = (args.before_run, args.after_run)
     runs = []
@@ -4937,6 +5015,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _report_matrix(args)
         if args.command in {"research-reading-pack", "reading-pack"}:
             return _research_reading_pack(args)
+        if args.command in {"research-source-audit", "来源核对"}:
+            return _research_source_audit(args)
         if args.command == "run-compare":
             return _compare_saved_runs(args)
         if args.command in {"来源对照", "source-compare"}:
