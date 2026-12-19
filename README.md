@@ -9,6 +9,7 @@
 - 将本地 PDF 逐页加入研究项目并全文检索，引用保留文件名、物理页码和原文片段。扫描件会提示本轮不提供 OCR。
 - 生成带来源链接和引用的 Markdown/HTML 研究简报。
 - 按报告原引用编号逐条阅读，把报告段落、来源标题与地址、已保存原文上下文放在一起，并明确标注摘要或缺失原文。
+- 将多份本地 Markdown 研究报告按指定顺序整理为阅读资料包，保留报告标题、正文和末尾的来源链接索引。
 - 离线比较两份已保存的研究报告或 Markdown 报告，查看章节、正文段落和引用来源的变化。
 - 将 Markdown 报告直接导出为带章节目录和引用跳转的单文件 HTML，无需研究项目文件。
 - 将研究项目和报告正文导出为适合打印、分享的中文 PDF，保留章节目录、页码和可点击来源链接。
@@ -78,7 +79,7 @@ deep-research report-export runs/海上风电研究.json \
 
 可以重复传入 `--source URL`，让 `research` 抓取指定网页。省略 `--bundle` 时，来源数据会保存到 `<简报路径>.sources.json`。模型综合可按需启用，配置方法见[从研究简报到离线网页](#从研究简报到离线网页)。
 
-如果手头已有报告，可以用仓库自带的示例离线[逐条阅读引用](#从报告引用逐条阅读已保存原文)、[导出证据清单](#将报告证据导出为表格)或[比较两份研究报告](#比较两份研究报告)。
+如果手头已有报告，可以用仓库自带的示例离线[逐条阅读引用](#从报告引用逐条阅读已保存原文)、[导出证据清单](#将报告证据导出为表格)、[整理多份报告为阅读资料包](#将多份研究报告整理为阅读资料包)或[比较两份研究报告](#比较两份研究报告)。
 
 ## 常用命令速查
 
@@ -95,6 +96,7 @@ deep-research report-export runs/海上风电研究.json \
 | 按记录 ID 比较两份已保存报告 | `deep-research report-compare 旧记录ID 新记录ID --dir reports --output 变化.md` |
 | 比较两份 Markdown 报告 | `deep-research report-compare 旧版.md 新版.md --out 变化.md` |
 | 按主题对照两份 Markdown 报告 | `deep-research report-matrix 报告A.md 报告B.md --out 对照表.md` |
+| 将多份 Markdown 报告整理为阅读资料包 | `deep-research research-reading-pack 报告甲.md 报告乙.md --out 阅读包.md` |
 | 比较两次已保存研究结果 | `deep-research run-compare 旧记录.json 新记录.json --out 对照.md` |
 | 检查研究记录中的来源网页 | `deep-research source-check runs/研究.json --timeout 5` |
 | 检查引用链接并定位正文 | `deep-research citation-link-check runs/研究.json --report runs/报告.md --out runs/引用链接检查.md --timeout 5` |
@@ -1221,6 +1223,20 @@ Markdown 样例展示了正文改写、章节和引用来源的新增与删除�
 
 ```sh
 deep-research report-matrix reports/方案甲.md reports/方案乙.md --out reports/主题对照.md
+```
+
+## 将多份研究报告整理为阅读资料包
+
+`research-reading-pack` 将一份或多份本地 UTF-8 Markdown 报告按传入顺序合并为一份 Markdown 阅读资料包，保留每份报告的标题和正文，并在末尾整理来源链接索引。位置参数填写输入报告路径，必需的 `--out` 指定资料包输出路径；不能重复传入同一报告，也不能让输出覆盖任何输入报告。`reading-pack` 是同一命令的别名。
+
+在仓库根目录运行以下示例，将两份本地报告整理为社区图书馆阅读包。命令只读取指定的 Markdown 文件并写入资料包，不会改写输入报告：
+
+```sh
+mkdir -p runs
+deep-research research-reading-pack \
+  examples/report-compare/旧版.md \
+  examples/report-compare/新版.md \
+  --out runs/社区图书馆阅读包.md
 ```
 
 ## 比较两次已保存研究结果
