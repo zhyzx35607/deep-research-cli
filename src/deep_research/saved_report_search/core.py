@@ -202,6 +202,28 @@ def _json_source_line(
     return 0
 
 
+def _json_path_has_text(
+    project: dict[str, object], source_paths: tuple[tuple[str | int, ...], ...]
+) -> bool:
+    for source_path in source_paths:
+        value: object = project
+        for part in source_path:
+            if isinstance(value, dict) and isinstance(part, str):
+                value = value.get(part)
+            elif (
+                isinstance(value, list)
+                and isinstance(part, int)
+                and 0 <= part < len(value)
+            ):
+                value = value[part]
+            else:
+                break
+        else:
+            if isinstance(value, str) and value.strip():
+                return True
+    return False
+
+
 def _title_paths(project: dict[str, object]) -> tuple[tuple[str | int, ...], ...]:
     for key in ("question", "topic", "query", "name", "title"):
         value = project.get(key)
@@ -326,11 +348,10 @@ def _saved_evidence_paths(
                 if isinstance(quote, str) and quote.strip():
                     has_quote = True
                     break
-                if _source_text_paths(project, linked_source_id):
-                    source_paths = _source_text_paths(project, linked_source_id)
-                    if _json_path_has_text(project, source_paths):
-                        has_quote = True
-                        break
+                source_paths = _source_text_paths(project, linked_source_id)
+                if _json_path_has_text(project, source_paths):
+                    has_quote = True
+                    break
             if not has_quote and note["text"].strip():
                 paths.append(("resume_session", "notes", note_index, "text"))
                 break
@@ -340,7 +361,7 @@ def _saved_evidence_paths(
 def _finding_source_paths(
     project: dict[str, object], source_ids: tuple[str, ...], finding_text: str
 ) -> tuple[tuple[str | int, ...], ...]:
-    paths = list(_resume_finding_paths(project, finding_text))
+    paths = []
     for source_id in source_ids:
         citations = project.get("local_pdf_citations")
         if isinstance(citations, list):
@@ -353,6 +374,7 @@ def _finding_source_paths(
             )
         paths.extend(_source_text_paths(project, source_id))
         paths.extend(_saved_evidence_paths(project, source_id))
+    paths.extend(_resume_finding_paths(project, finding_text))
     return tuple(paths)
 
 

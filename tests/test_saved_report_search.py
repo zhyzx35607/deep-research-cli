@@ -465,6 +465,54 @@ def test_search_uses_resume_answer_line_for_fallback_citation(tmp_path):
     ]
 
 
+def test_search_handles_structured_source_text_when_resolving_saved_note_evidence(tmp_path):
+    path = tmp_path / "structured-source-text.json"
+    path.write_text(
+        json.dumps(
+            {
+                "sources": [
+                    {
+                        "id": "s1",
+                        "title": "来源甲",
+                        "url": "",
+                        "text": "",
+                        "content": {"text": {"raw": "不是可引用的原文"}},
+                    }
+                ],
+                "resume_session": {
+                    "question_tree": {
+                        "questions": [
+                            {
+                                "id": "q1",
+                                "text": "问题",
+                                "status": "answered",
+                                "evidence": [],
+                            }
+                        ]
+                    },
+                    "notes": [
+                        {
+                            "question_id": "q1",
+                            "text": "目标笔记内容",
+                            "source_ids": ["s1"],
+                        }
+                    ],
+                },
+            },
+            ensure_ascii=False,
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+
+    matches = search_saved_reports(tmp_path, "目标笔记")
+
+    assert [(match.section, match.context) for match in matches] == [
+        ("发现", "问题：目标笔记内容"),
+        ("引用", "目标笔记内容"),
+    ]
+
+
 def test_search_uses_pdf_quote_line_not_other_citation_finding(tmp_path):
     path = tmp_path / "pdf-quotes.json"
     path.write_text(
@@ -647,15 +695,19 @@ def test_markdown_sources_do_not_cross_paragraph_or_item_boundaries(tmp_path, bo
     (
         (
             "[1]",
-            "[1]. [第一来源](<https://example.org/first>)\n"
-            "[1]. [第二来源](<https://example.org/second>)\n",
+            (
+                "[1]. [第一来源](<https://example.org/first>)\n"
+                "[1]. [第二来源](<https://example.org/second>)\n"
+            ),
         ),
         (
             "[1](#source-shared)",
-            '<a id="source-shared"></a>\n'
-            "[1]. [第一来源](<https://example.org/first>)\n"
-            '<a id="source-shared"></a>\n'
-            "[2]. [第二来源](<https://example.org/second>)\n",
+            (
+                '<a id="source-shared"></a>\n'
+                "[1]. [第一来源](<https://example.org/first>)\n"
+                '<a id="source-shared"></a>\n'
+                "[2]. [第二来源](<https://example.org/second>)\n"
+            ),
         ),
     ),
     ids=("duplicate-number", "duplicate-anchor"),
