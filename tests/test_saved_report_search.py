@@ -61,6 +61,7 @@ def test_search_matches_chinese_conclusions_findings_and_saved_citations(tmp_pat
             run_id="报告",
             citation_numbers=(1,),
             line_number=1,
+            source_clues=("[1] [中文观察记录](<https://example.org/source>)",),
         ),
         SavedReportMatch(
             path=path.resolve(),
@@ -71,6 +72,7 @@ def test_search_matches_chinese_conclusions_findings_and_saved_citations(tmp_pat
             run_id="报告",
             citation_numbers=(1,),
             line_number=1,
+            source_clues=("[1] [中文观察记录](<https://example.org/source>)",),
         ),
     )
     assert path.read_bytes() == before
@@ -117,6 +119,12 @@ def test_citation_number_one_is_scoped_to_each_report_path_and_title(tmp_path):
     assert citations_by_title["乙来源"].run_id == "run-b"
     assert citations_by_title["乙来源"].report_title == "乙研究标题"
     assert all(match.citation_numbers == (1,) for match in citations)
+    assert citations_by_title["甲来源"].source_clues == (
+        "[1] [甲来源](<https://example.org/source>)",
+    )
+    assert citations_by_title["乙来源"].source_clues == (
+        "[1] [乙来源](<https://example.org/source>)",
+    )
 
 
 @pytest.mark.parametrize("title_field", ("question", "topic", "query", "name", "title"))
@@ -206,6 +214,12 @@ def test_search_preserves_only_each_conclusions_explicit_local_citations(tmp_pat
     assert [match.section for match in matches] == ["结论"] * 4
     assert [match.number for match in matches] == [1, 2, 3, 4]
     assert [match.citation_numbers for match in matches] == [(2,), (1,), (), ()]
+    assert [match.source_clues for match in matches] == [
+        ("[2] [second 来源](<https://example.org/second>)",),
+        ("[1] [first 来源](<https://example.org/first>)",),
+        (),
+        (),
+    ]
     assert all(match.path == path.resolve() for match in matches)
     assert all(match.run_id == "linked-run" for match in matches)
     assert all(match.report_title == "来源关联审计" for match in matches)
@@ -240,6 +254,7 @@ def test_search_keeps_unlinked_saved_findings_without_inheriting_sources(tmp_pat
     assert matches[0].section == "发现"
     assert matches[0].context == "现场笔记：未引用发现词仍须可检索。"
     assert matches[0].citation_numbers == ()
+    assert matches[0].source_clues == ()
 
 
 def test_search_filters_by_record_id_or_path_and_limits_hits_in_stable_order(tmp_path):
@@ -345,6 +360,201 @@ def test_search_reports_physical_lines_in_multiline_json(tmp_path):
     ]
 
 
+def test_search_reports_originating_lines_when_unrelated_fields_duplicate_text(tmp_path):
+    path = tmp_path / "multiline-duplicates.json"
+    path.write_text(
+        json.dumps(
+            {
+                "run_id": "multiline-duplicates-run",
+                "unrelated_metadata": {
+                    "title": "章节标题关键词",
+                    "conclusion": "结论关键词",
+                    "source": "原文关键词",
+                },
+                "question": "章节标题关键词",
+                "conclusions": [{"text": "结论关键词"}],
+                "sources": [
+                    {
+                        "id": "source-1",
+                        "title": "来源",
+                        "url": "https://example.org/source",
+                        "text": "原文关键词",
+                    }
+                ],
+            },
+            ensure_ascii=False,
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+
+    matches = search_saved_reports(tmp_path, "关键词")
+
+    assert [(match.section, match.line_number) for match in matches] == [
+        ("标题", 8),
+        ("结论", 11),
+        ("发现", 19),
+        ("引用", 19),
+    ]
+
+
+def test_search_preserves_json_conclusion_origin_after_skipped_items(tmp_path):
+    path = tmp_path / "filtered-conclusions.json"
+    path.write_text(
+        json.dumps(
+            {
+                "sources": [],
+                "conclusions": [
+                    {"text": {"unrelated": "目标结论"}},
+                    {"text": "目标结论"},
+                ],
+            },
+            ensure_ascii=False,
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+
+    matches = search_saved_reports(tmp_path, "目标")
+
+    assert [(match.section, match.number, match.line_number) for match in matches] == [
+        ("结论", 1, 10),
+    ]
+
+
+def test_search_uses_resume_answer_line_for_fallback_citation(tmp_path):
+    path = tmp_path / "resume-answer.json"
+    path.write_text(
+        json.dumps(
+            {
+                "sources": [{"id": "s1", "title": "来源甲", "url": "", "text": ""}],
+                "resume_session": {
+                    "question_tree": {
+                        "questions": [
+                            {
+                                "id": "q1",
+                                "text": "问题",
+                                "status": "answered",
+                                "evidence": [],
+                            }
+                        ]
+                    },
+                    "notes": [
+                        {
+                            "question_id": "q1",
+                            "text": "目标答案内容",
+                            "source_ids": ["s1"],
+                        }
+                    ],
+                },
+            },
+            ensure_ascii=False,
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+
+    matches = search_saved_reports(tmp_path, "目标")
+
+    assert [
+        (match.section, match.number, match.line_number, match.citation_numbers)
+        for match in matches
+    ] == [
+        ("发现", 1, 24, (1,)),
+        ("引用", 1, 24, (1,)),
+    ]
+
+
+def test_search_uses_pdf_quote_line_not_other_citation_finding(tmp_path):
+    path = tmp_path / "pdf-quotes.json"
+    path.write_text(
+        json.dumps(
+            {
+                "sources": [
+                    {
+                        "id": "s1",
+                        "title": "来源甲",
+                        "url": "",
+                        "text": "",
+                        "source_type": "local_pdf",
+                        "pages": [{"number": 1, "text": "另一段引文。目标引文。"}],
+                    }
+                ],
+                "local_pdf_citations": [
+                    {
+                        "source_id": "s1",
+                        "page": 1,
+                        "quote": "另一段引文",
+                        "finding": "包含目标引文的发现",
+                    },
+                    {
+                        "source_id": "s1",
+                        "page": 1,
+                        "quote": "目标引文",
+                        "finding": "另一项发现",
+                    },
+                ],
+            },
+            ensure_ascii=False,
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+
+    matches = search_saved_reports(tmp_path, "目标")
+
+    assert [(match.section, match.number, match.line_number) for match in matches] == [
+        ("发现", 1, 22),
+        ("引用", 1, 27),
+    ]
+
+
+def test_search_keeps_json_origin_of_deduplicated_source_finding(tmp_path):
+    path = tmp_path / "deduplicated-findings.json"
+    path.write_text(
+        json.dumps(
+            {
+                "sources": [
+                    {
+                        "id": "s1",
+                        "title": "来源甲",
+                        "url": "",
+                        "text": "目标数据可以稳定运行。",
+                    },
+                    {"id": "s2", "title": "来源乙", "url": "", "text": ""},
+                ],
+                "resume_session": {
+                    "question_tree": {
+                        "questions": [
+                            {"id": "q1", "status": "answered", "evidence": []}
+                        ]
+                    },
+                    "notes": [
+                        {
+                            "question_id": "q1",
+                            "text": "目标数据可以稳定运行。",
+                            "source_ids": ["s2"],
+                        }
+                    ],
+                },
+            },
+            ensure_ascii=False,
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+
+    matches = search_saved_reports(tmp_path, "目标")
+
+    assert [
+        (match.section, match.number, match.line_number, match.citation_numbers)
+        for match in matches
+    ] == [
+        ("发现", 1, 7, (1,)),
+        ("引用", 1, 7, (1,)),
+    ]
+
+
 def test_searches_markdown_with_sections_lines_path_filter_and_without_modifying_files(
     tmp_path,
 ):
@@ -380,6 +590,94 @@ def test_searches_markdown_with_sections_lines_path_filter_and_without_modifying
     )
     assert search_saved_reports(reports, "蓝色遮阳棚", limit=1) == matches[:1]
     assert {path: path.read_bytes() for path in (first, second)} == before
+
+
+def test_markdown_sources_follow_citations_within_the_same_multiline_paragraph(tmp_path):
+    report = tmp_path / "report.md"
+    report.write_text(
+        "# 多行段落\n\n"
+        "段落目标：引用之前的一行。\n"
+        "这一行标注本段来源。[1](#source-local)\n"
+        "段落目标：引用之后的一行。\n\n"
+        "## 参考文献\n\n"
+        '<a id="source-local"></a>\n'
+        "[1]. [同段来源](<https://example.org/local>)\n",
+        encoding="utf-8",
+    )
+    before = report.read_bytes()
+
+    matches = search_saved_reports(tmp_path, "段落目标")
+
+    assert [match.line_number for match in matches] == [3, 5]
+    assert [match.source_clues for match in matches] == [
+        ("[1] [同段来源](<https://example.org/local>)",),
+        ("[1] [同段来源](<https://example.org/local>)",),
+    ]
+    assert report.read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    "body",
+    (
+        "已引用的独立段落。[1](#source-local)\n\n边界目标：没有引用。\n",
+        "已引用的章节。[1](#source-local)\n## 新章节\n边界目标：没有引用。\n",
+        "- 已引用的列表项。[1](#source-local)\n- 边界目标：独立列表项。\n",
+    ),
+    ids=("blank-line", "heading", "separate-list-item"),
+)
+def test_markdown_sources_do_not_cross_paragraph_or_item_boundaries(tmp_path, body):
+    report = tmp_path / "report.md"
+    report.write_text(
+        "# 引用边界\n\n"
+        + body
+        + "\n## 参考文献\n\n"
+        '<a id="source-local"></a>\n'
+        "[1]. [其他片段来源](<https://example.org/unrelated>)\n",
+        encoding="utf-8",
+    )
+
+    matches = search_saved_reports(tmp_path, "边界目标")
+
+    assert len(matches) == 1
+    assert matches[0].source_clues == ()
+
+
+@pytest.mark.parametrize(
+    ("citation", "references"),
+    (
+        (
+            "[1]",
+            "[1]. [第一来源](<https://example.org/first>)\n"
+            "[1]. [第二来源](<https://example.org/second>)\n",
+        ),
+        (
+            "[1](#source-shared)",
+            '<a id="source-shared"></a>\n'
+            "[1]. [第一来源](<https://example.org/first>)\n"
+            '<a id="source-shared"></a>\n'
+            "[2]. [第二来源](<https://example.org/second>)\n",
+        ),
+    ),
+    ids=("duplicate-number", "duplicate-anchor"),
+)
+def test_markdown_sources_do_not_guess_ambiguous_references(tmp_path, citation, references):
+    report = tmp_path / "report.md"
+    report.write_text(
+        f"# 歧义引用\n\n歧义目标：不能猜测来源。{citation}\n\n"
+        f"## 参考文献\n\n{references}",
+        encoding="utf-8",
+    )
+
+    matches = search_saved_reports(tmp_path, "歧义目标")
+
+    assert len(matches) == 1
+    assert len(matches[0].source_clues) == 1
+    clue = matches[0].source_clues[0]
+    assert "引用 [1]" in clue
+    assert "存在冲突" in clue
+    assert "无法唯一关联来源链接" in clue
+    assert "https://example.org/first" not in clue
+    assert "https://example.org/second" not in clue
 
 
 def test_markdown_horizontal_rule_after_blank_line_does_not_change_section(tmp_path):

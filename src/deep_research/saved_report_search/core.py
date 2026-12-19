@@ -5,9 +5,10 @@ from __future__ import annotations
 import json
 import re
 from bisect import bisect_right
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
+from ..citation_check.core import _report_references_and_uses
 from ..report_evidence_reader import ReportEvidenceReader, load_report_evidence
 
 _CONTEXT_RADIUS = 60
@@ -27,6 +28,7 @@ class SavedReportMatch:
     citation_numbers: tuple[int, ...] = ()
     line_number: int = 0
     is_markdown: bool = False
+    source_clues: tuple[str, ...] = ()
 
 
 def _first_match(text: str, keyword: str) -> tuple[int, int] | None:
@@ -86,47 +88,320 @@ def _report_files(
     return tuple(files)
 
 
-def _json_string_lines(path: Path) -> tuple[tuple[str, int], ...]:
+def _json_string_lines(
+    path: Path,
+) -> tuple[dict[str, object], tuple[tuple[str, int, tuple[str | int, ...]], ...]]:
     try:
         source = path.read_text(encoding="utf-8")
     except (OSError, UnicodeError):
-        return ()
+        return {}, ()
 
     decoder = json.JSONDecoder()
+    try:
+        project = json.loads(source)
+    except json.JSONDecodeError:
+        return {}, ()
+
     line_starts = [0]
     line_starts.extend(index + 1 for index, character in enumerate(source) if character == "\n")
     strings = []
-    index = 0
-    while index < len(source):
-        if source[index] != '"':
+
+    def skip_whitespace(index: int) -> int:
+        while index < len(source) and source[index].isspace():
             index += 1
-            continue
-        try:
+        return index
+
+    def scan_value(index: int, value_path: tuple[str | int, ...]) -> int:
+        index = skip_whitespace(index)
+        if source[index] == '"':
             value, end = decoder.raw_decode(source, index)
-        except json.JSONDecodeError:
-            index += 1
-            continue
-        if isinstance(value, str):
-            following = end
-            while following < len(source) and source[following].isspace():
-                following += 1
-            if following >= len(source) or source[following] != ":":
-                line_number = bisect_right(line_starts, index)
-                strings.append((value, line_number))
-        index = end
-    return tuple(strings)
+            strings.append((value, bisect_right(line_starts, index), value_path))
+            return end
+        if source[index] == "{":
+            index = skip_whitespace(index + 1)
+            while source[index] != "}":
+                key, end = decoder.raw_decode(source, index)
+                index = skip_whitespace(end) + 1
+                index = scan_value(index, (*value_path, key))
+                index = skip_whitespace(index)
+                if source[index] == ",":
+                    index = skip_whitespace(index + 1)
+                else:
+                    break
+            return index + 1
+        if source[index] == "[":
+            index = skip_whitespace(index + 1)
+            item_index = 0
+            while source[index] != "]":
+                index = scan_value(index, (*value_path, item_index))
+                index = skip_whitespace(index)
+                item_index += 1
+                if source[index] == ",":
+                    index = skip_whitespace(index + 1)
+                else:
+                    break
+            return index + 1
+        _, end = decoder.raw_decode(source, index)
+        return end
+
+    try:
+        scan_value(0, ())
+    except (IndexError, json.JSONDecodeError, RecursionError):
+        return project if isinstance(project, dict) else {}, ()
+    return project if isinstance(project, dict) else {}, tuple(strings)
+
+
+def _text_item_paths(
+    value: object,
+    value_path: tuple[str | int, ...],
+    object_text_keys: tuple[str, ...] = ("text", "statement", "conclusion"),
+) -> tuple[tuple[str | int, ...], ...]:
+    if isinstance(value, str):
+        return (value_path,) if value.strip() else ()
+    if isinstance(value, list):
+        paths = []
+        for index, item in enumerate(value):
+            item_path = (*value_path, index)
+            if isinstance(item, str):
+                if item.strip():
+                    paths.append(item_path)
+            elif isinstance(item, dict):
+                text_key = next(
+                    (key for key in object_text_keys if item.get(key)),
+                    None,
+                )
+                if text_key is not None and isinstance(item[text_key], str) and item[text_key].strip():
+                    paths.append((*item_path, text_key))
+        return tuple(paths)
+    if isinstance(value, dict):
+        text_key = next(
+            (key for key in object_text_keys if value.get(key)),
+            None,
+        )
+        return ((*value_path, text_key),) if text_key is not None else ()
+    return ()
 
 
 def _json_source_line(
-    path: Path,
     text: str,
     keyword: str,
-    source_strings: tuple[tuple[str, int], ...] | None = None,
+    source_strings: tuple[tuple[str, int, tuple[str | int, ...]], ...],
+    source_paths: tuple[tuple[str | int, ...], ...],
 ) -> int:
-    if source_strings is None:
-        source_strings = _json_string_lines(path)
-    matching_lines = [line_number for source_text, line_number in source_strings if text in source_text]
-    return matching_lines[0] if matching_lines else 0
+    for source_path in source_paths:
+        for source_text, line_number, value_path in source_strings:
+            if value_path[: len(source_path)] == source_path and text and text in source_text:
+                return line_number
+    for source_path in source_paths:
+        for source_text, line_number, value_path in source_strings:
+            if (
+                value_path[: len(source_path)] == source_path
+                and _first_match(source_text, keyword) is not None
+            ):
+                return line_number
+    return 0
+
+
+def _title_paths(project: dict[str, object]) -> tuple[tuple[str | int, ...], ...]:
+    for key in ("question", "topic", "query", "name", "title"):
+        value = project.get(key)
+        if isinstance(value, str) and value.strip():
+            return ((key,),)
+    return ()
+
+
+def _conclusion_paths(
+    project: dict[str, object], item_index: int
+) -> tuple[tuple[str | int, ...], ...]:
+    key = next((key for key in ("conclusions", "conclusion", "summary") if key in project), None)
+    if key is None:
+        return ()
+    paths = _text_item_paths(project[key], (key,))
+    return (paths[item_index],) if item_index < len(paths) else ()
+
+
+def _source_text_paths(
+    project: dict[str, object], source_id: str
+) -> tuple[tuple[str | int, ...], ...]:
+    records_key = next(
+        (key for key in ("sources", "documents", "results") if key in project), "sources"
+    )
+    records = project.get(records_key)
+    if not isinstance(records, list):
+        return ()
+    for index, record in enumerate(records, 1):
+        if not isinstance(record, dict):
+            continue
+        record_id = str(record.get("id") or record.get("source_id") or f"source-{index}")
+        if record_id != source_id:
+            continue
+        record_path = (records_key, index - 1)
+        for key in ("text", "quote", "content", "body", "excerpt", "snippet", "summary"):
+            paths = _text_item_paths(
+                record.get(key), (*record_path, key), ("text", "quote")
+            )
+            if paths:
+                return paths
+        return ()
+    return ()
+
+
+def _saved_evidence_paths(
+    project: dict[str, object], source_id: str
+) -> tuple[tuple[str | int, ...], ...]:
+    paths = []
+    citations = project.get("local_pdf_citations")
+    if isinstance(citations, list):
+        paths.extend(
+            ("local_pdf_citations", index, field)
+            for index, citation in enumerate(citations)
+            if isinstance(citation, dict) and citation.get("source_id") == source_id
+            for field in ("quote",)
+            if isinstance(citation.get(field), str)
+        )
+
+    resume_session = project.get("resume_session")
+    tree = resume_session.get("question_tree") if isinstance(resume_session, dict) else None
+    questions = tree.get("questions") if isinstance(tree, dict) else None
+    notes = resume_session.get("notes") if isinstance(resume_session, dict) else None
+    records_key = next(
+        (key for key in ("sources", "documents", "results") if key in project), "sources"
+    )
+    records = project.get(records_key)
+    source_ids = {
+        str(record.get("id") or record.get("source_id") or f"source-{index}")
+        for index, record in enumerate(records, 1)
+        if isinstance(records, list) and isinstance(record, dict)
+    }
+    if isinstance(questions, list):
+        for question_index, question in enumerate(questions):
+            evidence_items = question.get("evidence") if isinstance(question, dict) else None
+            if not isinstance(evidence_items, list):
+                continue
+            for evidence_index, evidence in enumerate(evidence_items):
+                if not isinstance(evidence, dict) or evidence.get("source_id") != source_id:
+                    continue
+                field = "quote" if evidence.get("quote") else "summary"
+                if isinstance(evidence.get(field), str):
+                    paths.append(
+                        (
+                            "resume_session",
+                            "question_tree",
+                            "questions",
+                            question_index,
+                            "evidence",
+                            evidence_index,
+                            field,
+                        )
+                    )
+    if isinstance(questions, list) and isinstance(notes, list):
+        questions_by_id = {
+            str(question.get("id")): question
+            for question in questions
+            if isinstance(question, dict) and question.get("id")
+        }
+        for note_index, note in enumerate(notes):
+            if not isinstance(note, dict) or not isinstance(note.get("text"), str):
+                continue
+            note_source_ids = note.get("source_ids")
+            if not isinstance(note_source_ids, list):
+                continue
+            valid_source_ids = [
+                item for item in note_source_ids if isinstance(item, str) and item in source_ids
+            ]
+            if not valid_source_ids or valid_source_ids[0] != source_id:
+                continue
+
+            question = questions_by_id.get(str(note.get("question_id")), {})
+            evidence_items = question.get("evidence", []) if isinstance(question, dict) else []
+            evidence_by_source = {
+                str(item.get("source_id")): item
+                for item in evidence_items
+                if isinstance(item, dict) and item.get("source_id")
+            } if isinstance(evidence_items, list) else {}
+            has_quote = False
+            for linked_source_id in valid_source_ids:
+                evidence = evidence_by_source.get(linked_source_id, {})
+                quote = evidence.get("quote") or evidence.get("summary")
+                if isinstance(quote, str) and quote.strip():
+                    has_quote = True
+                    break
+                if _source_text_paths(project, linked_source_id):
+                    source_paths = _source_text_paths(project, linked_source_id)
+                    if _json_path_has_text(project, source_paths):
+                        has_quote = True
+                        break
+            if not has_quote and note["text"].strip():
+                paths.append(("resume_session", "notes", note_index, "text"))
+                break
+    return tuple(paths)
+
+
+def _finding_source_paths(
+    project: dict[str, object], source_ids: tuple[str, ...], finding_text: str
+) -> tuple[tuple[str | int, ...], ...]:
+    paths = list(_resume_finding_paths(project, finding_text))
+    for source_id in source_ids:
+        citations = project.get("local_pdf_citations")
+        if isinstance(citations, list):
+            paths.extend(
+                ("local_pdf_citations", index, "finding")
+                for index, citation in enumerate(citations)
+                if isinstance(citation, dict)
+                and citation.get("source_id") == source_id
+                and isinstance(citation.get("finding"), str)
+            )
+        paths.extend(_source_text_paths(project, source_id))
+        paths.extend(_saved_evidence_paths(project, source_id))
+    return tuple(paths)
+
+
+def _resume_finding_paths(
+    project: dict[str, object], finding_text: str
+) -> tuple[tuple[str | int, ...], ...]:
+    resume_session = project.get("resume_session")
+    if not isinstance(resume_session, dict):
+        return ()
+    tree = resume_session.get("question_tree")
+    questions = tree.get("questions") if isinstance(tree, dict) else None
+    notes = resume_session.get("notes")
+    if not isinstance(questions, list) or not isinstance(notes, list):
+        return ()
+    questions_by_id = {
+        str(question.get("id")): (index, question)
+        for index, question in enumerate(questions)
+        if isinstance(question, dict) and question.get("id")
+    }
+    paths = []
+    for note_index, note in enumerate(notes):
+        if not isinstance(note, dict) or not isinstance(note.get("text"), str):
+            continue
+        answer = note["text"].strip()
+        question_entry = questions_by_id.get(str(note.get("question_id")))
+        question_text = ""
+        question_index = None
+        if question_entry is not None:
+            question_index, question = question_entry
+            value = question.get("text")
+            if isinstance(value, str):
+                question_text = value.strip()
+        statement = f"{question_text}：{answer}" if question_text else answer
+        if note.get("is_addition") is True:
+            statement = f"本次新增：{statement}"
+        if statement != finding_text:
+            continue
+        if question_index is not None and question_text:
+            paths.append(
+                (
+                    "resume_session",
+                    "question_tree",
+                    "questions",
+                    question_index,
+                    "text",
+                )
+            )
+        paths.append(("resume_session", "notes", note_index, "text"))
+    return tuple(paths)
 
 
 def _markdown_heading(line: str) -> str | None:
@@ -136,11 +411,65 @@ def _markdown_heading(line: str) -> str | None:
     return heading.group(2).strip()
 
 
+def _source_clue(key: str, title: str, url: str) -> str:
+    if not url:
+        return f"引用 [{key}] 的来源未保存链接"
+    label = title or "未命名来源"
+    label = label.replace("\\", "\\\\").replace("[", "\\[").replace("]", "\\]")
+    return f"[{key}] [{label}](<{url}>)"
+
+
+def _report_source_clues(
+    report: ReportEvidenceReader, numbers: tuple[int, ...]
+) -> tuple[str, ...]:
+    return tuple(
+        _source_clue(str(number), source.title, source.url)
+        for number in numbers
+        for source in (report.citation(number),)
+    )
+
+
+def _markdown_source_clues(text: str, blocks: dict[int, int]) -> dict[int, tuple[str, ...]]:
+    references, uses = _report_references_and_uses(text)
+    sources_by_key = {}
+    sources_by_anchor = {}
+    for source in references:
+        sources_by_key.setdefault(source.key, []).append(source)
+        if source.anchor:
+            sources_by_anchor.setdefault(source.anchor.casefold(), []).append(source)
+
+    clues_by_block: dict[int, list[str]] = {}
+    for use in uses:
+        if use.line not in blocks:
+            continue
+        numbered = sources_by_key.get(use.key, [])
+        anchored = sources_by_anchor.get(use.anchor, []) if use.anchor else []
+        if (
+            len(numbered) > 1
+            or len(anchored) > 1
+            or (anchored and anchored[0].key != use.key)
+        ):
+            clue = f"引用 [{use.key}] 存在冲突，无法唯一关联来源链接"
+        elif use.url:
+            title = numbered[0].title if numbered and numbered[0].url == use.url else ""
+            clue = _source_clue(use.key, title, use.url)
+        elif (use.anchor and not anchored) or (not use.anchor and not numbered):
+            clue = f"引用 [{use.key}] 未找到对应来源，无法关联来源链接"
+        else:
+            source = anchored[0] if use.anchor else numbered[0]
+            clue = _source_clue(use.key, source.title, source.url)
+        block_clues = clues_by_block.setdefault(blocks[use.line], [])
+        if clue not in block_clues:
+            block_clues.append(clue)
+    return {block: tuple(clues) for block, clues in clues_by_block.items()}
+
+
 def _markdown_source_matches(path: Path, keyword: str) -> tuple[SavedReportMatch, ...]:
     try:
-        lines = path.read_text(encoding="utf-8").splitlines()
+        text = path.read_text(encoding="utf-8")
     except (OSError, UnicodeError):
         return ()
+    lines = text.splitlines()
 
     setext_headings: dict[int, str] = {}
     for index, line in enumerate(lines):
@@ -155,6 +484,9 @@ def _markdown_source_matches(path: Path, keyword: str) -> tuple[SavedReportMatch
     fenced = False
     fence_marker = ""
     fence_length = 0
+    blocks = {}
+    block_number = 0
+    previous_quote = False
     for index, line in enumerate(lines):
         fence = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", line)
         if fenced:
@@ -172,6 +504,7 @@ def _markdown_source_matches(path: Path, keyword: str) -> tuple[SavedReportMatch
             fenced = True
             fence_marker = fence.group(1)[0]
             fence_length = len(fence.group(1))
+            block_number += 1
             continue
 
         heading = None if fenced else _markdown_heading(line)
@@ -181,6 +514,22 @@ def _markdown_source_matches(path: Path, keyword: str) -> tuple[SavedReportMatch
             current_heading = heading
             if not report_title:
                 report_title = heading
+
+        quote = line.lstrip().startswith(">")
+        isolated = (
+            heading is not None
+            or not line.strip()
+            or index - 1 in setext_headings
+            or re.fullmatch(r" {0,3}(?:(?:\*\s*){3,}|(?:-\s*){3,}|(?:_\s*){3,})", line)
+            is not None
+            or line.startswith(("    ", "\t"))
+        )
+        if isolated or quote != previous_quote or re.match(r"^\s*(?:[-+*]|\d+[.)])\s+", line):
+            block_number += 1
+        blocks[index + 1] = block_number
+        previous_quote = quote
+        if isolated:
+            block_number += 1
 
         match = _first_match(line, keyword)
         if match is None:
@@ -196,7 +545,11 @@ def _markdown_source_matches(path: Path, keyword: str) -> tuple[SavedReportMatch
                 is_markdown=True,
             )
         )
-    return tuple(matches)
+    clues = _markdown_source_clues(text, blocks) if matches else {}
+    return tuple(
+        replace(match, source_clues=clues.get(blocks[match.line_number], ()))
+        for match in matches
+    )
 
 
 def load_saved_reports(
@@ -297,7 +650,7 @@ def search_saved_reports(
 
     matches = []
     for report in json_reports:
-        source_strings = _json_string_lines(report.path)
+        project, source_strings = _json_string_lines(report.path)
         if _first_match(report.title, keyword) is not None:
             matches.append(
                 SavedReportMatch(
@@ -308,18 +661,23 @@ def search_saved_reports(
                     run_id=report.run_id,
                     report_title=report.title,
                     line_number=_json_source_line(
-                        report.path, report.title, keyword, source_strings
+                        report.title,
+                        keyword,
+                        source_strings,
+                        _title_paths(project),
                     ),
                 )
             )
 
-        for section, items in (
-            ("结论", report.conclusions),
-            ("发现", report.findings),
-        ):
+        for section, items in (("结论", report.conclusions), ("发现", report.findings)):
             for item in items:
                 match = _first_match(item.text, keyword)
                 if match is not None:
+                    source_paths = (
+                        _conclusion_paths(project, item.number - 1)
+                        if section == "结论"
+                        else _finding_source_paths(project, item.source_ids, item.text)
+                    )
                     matches.append(
                         SavedReportMatch(
                             path=report.path,
@@ -329,8 +687,12 @@ def search_saved_reports(
                             run_id=report.run_id,
                             report_title=report.title,
                             citation_numbers=item.source_numbers,
+                            source_clues=_report_source_clues(report, item.source_numbers),
                             line_number=_json_source_line(
-                                report.path, item.text, keyword, source_strings
+                                item.text,
+                                keyword,
+                                source_strings,
+                                source_paths,
                             ),
                         )
                     )
@@ -356,8 +718,15 @@ def search_saved_reports(
                         run_id=report.run_id,
                         report_title=report.title,
                         citation_numbers=(source.number,),
+                        source_clues=_report_source_clues(report, (source.number,)),
                         line_number=_json_source_line(
-                            report.path, excerpt, keyword, source_strings
+                            excerpt,
+                            keyword,
+                            source_strings,
+                            (
+                                *_source_text_paths(project, source.source_id),
+                                *_saved_evidence_paths(project, source.source_id),
+                            ),
                         ),
                     )
                 )
