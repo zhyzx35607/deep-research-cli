@@ -1263,18 +1263,20 @@ def _parser() -> argparse.ArgumentParser:
         help="离线比较两份 Markdown 报告或已保存的研究记录",
         description=(
             "离线对照两份报告中可见的内容与来源变化，供人工复核；"
-            "不调用模型，也不判断报告结论是否正确。"
+            "展示正文逐行差异，并单独列出仅引用编号变化。"
+            "位置参数依次为旧版、新版，不访问网络、不调用模型，也不修改输入报告。"
+            "文本变化不代表报告结论已被证实。"
         ),
     )
     report_comparison.add_argument(
         "before_report",
-        metavar="比较前报告",
-        help="较早版本的 Markdown 路径，或 --dir 中的记录 ID 或 JSON 路径",
+        metavar="旧版报告",
+        help="旧版（较早版本）的 Markdown 路径，或 --dir 中的记录 ID 或 JSON 路径",
     )
     report_comparison.add_argument(
         "after_report",
-        metavar="比较后报告",
-        help="较新版本的 Markdown 路径，或 --dir 中的记录 ID 或 JSON 路径",
+        metavar="新版报告",
+        help="新版（较新版本）的 Markdown 路径，或 --dir 中的记录 ID 或 JSON 路径",
     )
     report_comparison.add_argument(
         "--dir",
@@ -1288,7 +1290,7 @@ def _parser() -> argparse.ArgumentParser:
         dest="out",
         type=Path,
         metavar="Markdown路径",
-        help="Markdown 比较结果输出路径（默认显示在终端；--out 为兼容写法）",
+        help="Markdown 比较结果输出路径（省略时终端显示全文；--out 为兼容写法）",
     )
 
     report_matrix = commands.add_parser(

@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
-from difflib import SequenceMatcher
+from dataclasses import dataclass, field
+from difflib import SequenceMatcher, unified_diff
 from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit, urlunsplit
@@ -80,12 +80,24 @@ class SourceChange:
 
 
 @dataclass(frozen=True)
+class CitationRenumbering:
+    """Citation labels changed for an otherwise unchanged source entry."""
+
+    identity: str
+    before_keys: tuple[str, ...]
+    after_keys: tuple[str, ...]
+    before_locations: tuple[int, ...] = ()
+    after_locations: tuple[int, ...] = ()
+
+
+@dataclass(frozen=True)
 class SectionChange:
     """A report section added, removed, or modified in content."""
 
     kind: ChangeKind
     before: str = ""
     after: str = ""
+    unified_diff: str = field(default="", compare=False)
 
 
 @dataclass(frozen=True)
@@ -108,6 +120,7 @@ class ReportComparison:
     section_changes: tuple[SectionChange, ...] = ()
     title_change: TitleChange | None = None
     common_paragraphs: tuple[CommonParagraph, ...] = ()
+    citation_renumberings: tuple[CitationRenumbering, ...] = ()
 
     @property
     def has_changes(self) -> bool:
@@ -651,6 +664,48 @@ def _source_changes(
     return tuple(changes)
 
 
+def _citation_renumberings(
+    before_sources: dict[str, dict[str, set[str]]],
+    after_sources: dict[str, dict[str, set[str]]],
+    before_keys: dict[str, str],
+    after_keys: dict[str, str],
+    before_locations: dict[str, tuple[int, ...]],
+    after_locations: dict[str, tuple[int, ...]],
+) -> tuple[CitationRenumbering, ...]:
+    before_labels: dict[str, set[str]] = {}
+    after_labels: dict[str, set[str]] = {}
+    for key, identity in before_keys.items():
+        if key.isdigit():
+            before_labels.setdefault(identity, set()).add(key)
+    for key, identity in after_keys.items():
+        if key.isdigit():
+            after_labels.setdefault(identity, set()).add(key)
+    renumberings = []
+    for identity in sorted(before_sources.keys() & after_sources.keys()):
+        if before_sources[identity].keys() != after_sources[identity].keys():
+            continue
+        previous = before_labels.get(identity, set())
+        current = after_labels.get(identity, set())
+        if not previous or not current or previous == current:
+            continue
+        renumberings.append(
+            CitationRenumbering(
+                identity,
+                tuple(sorted(previous, key=lambda key: (int(key), key))),
+                tuple(sorted(current, key=lambda key: (int(key), key))),
+                before_locations.get(identity, ()),
+                after_locations.get(identity, ()),
+            )
+        )
+    return tuple(renumberings)
+
+
+def _section_lines(lines: list[str], locations: list[tuple[int, int]]) -> list[str]:
+    if not locations:
+        return []
+    return lines[locations[0][0] - 1 : locations[-1][1]]
+
+
 def compare_reports(before: Path, after: Path) -> ReportComparison:
     """Compare Markdown paragraph and reference text between two report files.
 
@@ -700,8 +755,29 @@ def compare_report_texts(
         after_anchors,
     )
     changed_section_names = {change.section for change in paragraph_changes}
+    before_lines = before_text.splitlines()
+    after_lines = after_text.splitlines()
     section_changes = section_changes + tuple(
-        SectionChange("modified", before=section, after=section)
+        SectionChange(
+            "modified",
+            before=section,
+            after=section,
+            unified_diff="\n".join(
+                unified_diff(
+                    _section_lines(
+                        before_lines,
+                        before_report.paragraph_locations.get(before_section, []),
+                    ),
+                    _section_lines(
+                        after_lines,
+                        after_report.paragraph_locations.get(after_section, []),
+                    ),
+                    fromfile=f"{before} / {before_section}",
+                    tofile=f"{after} / {after_section}",
+                    lineterm="",
+                )
+            ),
+        )
         for before_section, after_section, section in section_pairs
         if before_section is not None
         and after_section is not None
@@ -728,6 +804,14 @@ def compare_report_texts(
         common_paragraphs=common_paragraphs,
         section_changes=section_changes,
         title_change=title_change,
+        citation_renumberings=_citation_renumberings(
+            before_sources,
+            after_sources,
+            before_keys,
+            after_keys,
+            before_source_locations,
+            after_source_locations,
+        ),
     )
 
 
@@ -758,12 +842,25 @@ def _comparison_positions(
 
 def format_comparison_markdown(comparison: ReportComparison) -> str:
     """Format a report comparison as a Markdown text-change summary."""
+    section_counts = {
+        kind: sum(change.kind == kind for change in comparison.section_changes)
+        for kind in ("added", "removed", "modified")
+    }
+    source_counts = {
+        kind: sum(change.kind == kind for change in comparison.source_changes)
+        for kind in ("added", "removed", "modified")
+    }
     metadata = [
         "# 报告文本比较",
         "",
         f"- 对比前：`{comparison.before}`",
         f"- 对比后：`{comparison.after}`",
         "- 比较方向：对比前（较早版本） → 对比后（较新版本）",
+        "",
+        f"变化摘要：章节新增 {section_counts['added']}、删除 {section_counts['removed']}、"
+        f"修改 {section_counts['modified']}；来源新增 {source_counts['added']}、"
+        f"删除 {source_counts['removed']}、修改 {source_counts['modified']}、"
+        f"仅重编号 {len(comparison.citation_renumberings)}。",
         "",
         "文本变化不自动代表事实已被修正，请结合来源和上下文人工核对。",
     ]
@@ -772,7 +869,9 @@ def format_comparison_markdown(comparison: ReportComparison) -> str:
         *metadata,
         "",
     ]
-    if not comparison.has_changes:
+    if not comparison.has_changes and comparison.citation_renumberings:
+        lines.extend(("正文与来源内容未变，仅引用编号变化。", ""))
+    elif not comparison.has_changes:
         lines.extend(("未发现文本或来源变化。", ""))
     if comparison.title_change:
         change = comparison.title_change
@@ -789,6 +888,16 @@ def format_comparison_markdown(comparison: ReportComparison) -> str:
             else:
                 detail = change.after or change.before
             lines.extend((f"### {labels[change.kind]} · {detail}", ""))
+            if change.unified_diff:
+                fence = "`" * max(
+                    3,
+                    max(
+                        (len(match[0]) for match in re.finditer(r"`+", change.unified_diff)),
+                        default=0,
+                    )
+                    + 1,
+                )
+                lines.extend(("**逐行差异**", "", f"{fence}diff", change.unified_diff, fence, ""))
     if comparison.paragraph_changes:
         lines.extend(("## 段落变化", ""))
         for change in comparison.paragraph_changes:
@@ -800,6 +909,30 @@ def format_comparison_markdown(comparison: ReportComparison) -> str:
                 lines.extend(("**原文**", "", _quote(change.before), ""))
             if change.after:
                 lines.extend(("**新文**", "", _quote(change.after), ""))
+    if comparison.citation_renumberings:
+        lines.extend(("## 仅引用编号变化", ""))
+        for renumbering in comparison.citation_renumberings:
+            previous = "、".join(f"[{key}]" for key in renumbering.before_keys)
+            current = "、".join(f"[{key}]" for key in renumbering.after_keys)
+            lines.extend(
+                (
+                    f"### `{renumbering.identity}`",
+                    "",
+                    f"引用编号：{previous} → {current}",
+                    "",
+                )
+            )
+            positions = []
+            if renumbering.before_locations:
+                positions.append(
+                    f"对比前{_format_source_locations(renumbering.before_locations)}"
+                )
+            if renumbering.after_locations:
+                positions.append(
+                    f"对比后{_format_source_locations(renumbering.after_locations)}"
+                )
+            if positions:
+                lines.extend((f"来源位置：{'；'.join(positions)}", ""))
     if comparison.source_changes:
         lines.extend(("## 来源变化", ""))
         for change in comparison.source_changes:
@@ -833,6 +966,7 @@ def format_comparison_markdown(comparison: ReportComparison) -> str:
 
 
 __all__ = [
+    "CitationRenumbering",
     "CommonParagraph",
     "ParagraphChange",
     "ReportComparison",
