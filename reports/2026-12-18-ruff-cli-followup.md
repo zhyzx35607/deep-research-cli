@@ -19,5 +19,5 @@
 
 - 本轮以 Python 3.12 虚拟环境按 `.github/workflows/ci.yml` 执行 `python -m pip install -e ".[dev]"`、`ruff check .` 和完整定向 pytest 命令。Ruff `0.17.8` 输出 `All checks passed!`；定向测试为 `284 passed in 407.51s`，退出码 `0`。
 - workflow 的 17 个 smoke 命令均通过。第一次最后一步 `smoke_topic_reader_export.py` 因继承的长 `TMPDIR` 导致 Chromium `Socket path too long`，未进入断言；以 `env -u TMPDIR python scripts/smoke_topic_reader_export.py` 重跑通过。另行执行 `smoke_research_cli_ci_recovery.py` 与 `smoke_research_ruff_recovery.py` 均通过。该环境复跑不改变源码，也不构成官方 Ruff 根因证据。
-- 官方最终必需检查仍阻塞：workflow 的 push 分支过滤器仅包含 `main` 和 `ai/auto-20261219-research-report-version-diff`，不包含本任务分支；本环境 `gh auth status` 未登录，run/job-log API 匿名请求受 `403` rate limit 限制。故本地全绿不等于最终提交 SHA 的官方 Actions 成功，当前无法提供该 SHA 的官方成功检查记录，也不宣称官方 CI 已全绿。
+- 本任务分支不在 workflow 的 push 分支过滤器中，但 PR `#97` 以 `pull_request` 事件触发了官方检查。提交 `027ed2d85c26a88cf953a8a0a4bc94ec73f8e9e9` 对应 run `50582242679` / job `checks`（`156077753671`），官方 API 返回 `completed / success`，且 run 的 `head_sha` 与该提交完全一致。此记录只适用于该 SHA；若再有提交，必须核对新 SHA 自己的检查结果。
 - 本轮最终改动通过 `gitleaks detect --no-git --redact --verbose`（`no leaks found`）与 `git diff --check`。报告和烟测输入均使用脱敏材料。
