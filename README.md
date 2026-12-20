@@ -1569,9 +1569,9 @@ python -m deep_research.number_evidence --run /tmp/数字示例.json --out /tmp/
 
 ## 开发检查
 
-`.github/workflows/ci.yml` 使用 Python 3.12 安装开发依赖，然后运行 Ruff、报告导出、版本对照、来源检查、本地记录搜索、历史报告全文搜索、双报告比较、报告主题对照、阅读资料包、来源核对、证据读取、引用链接检查和离线报告网页的定向测试，以及相应烟测。下面在仓库根目录创建全新临时虚拟环境；请先将 `TMPDIR` 设为可写的临时目录。标注的 CI 检查与工作流一致，其后是全量测试和额外报告烟测。首次安装依赖通常需要联网；安装完成后的本地记录搜索不联网，也不需要模型或 API 密钥。
+`.github/workflows/ci.yml` 使用 Python 3.12 安装开发依赖，然后运行 Ruff、22 个定向测试模块和 19 项烟测，覆盖报告导出、版本对照、来源检查、本地记录搜索、历史报告全文搜索、双报告比较、报告主题对照、阅读资料包、来源核对、证据读取、引用链接检查、专题阅读页和离线报告网页。下面在仓库根目录创建全新临时虚拟环境；请先将 `TMPDIR` 设为仓库内可写的临时目录。标注的 CI 检查与工作流一致，其后是全量测试和额外报告烟测。首次安装依赖通常需要联网；安装完成后的本地记录搜索不联网，也不需要模型或 API 密钥。
 
-遇到 `Run ruff check .` 红灯时，先保存失败运行的完整提交号和 runner 原始诊断；如果权限或匿名访问限制导致无法读取日志，须明确记录限制，并把同一提交上的本地复现标记为本地证据，不能称为 runner 原始输出。然后用 Python 3.12 按以下安装方式复现；不要通过忽略规则、排除文件或跳过测试恢复绿灯。重新安装依赖后，应依次完成 Ruff、定向测试和十三项烟测；放行前还须核对远端检查的 `head_sha` 与 `git rev-parse HEAD` 完全一致，且所有必需检查均为 `completed / success`。其他提交的绿灯、缺失状态或等待状态都不代表恢复。本轮失败及本地复验的证据边界见 [Ruff 红灯与研究报告入口复验记录](reports/2026-12-18-ruff-cli-followup.md)；前次恢复记录见 [CI 恢复验收记录](reports/2026-12-18-ruff-ci-recovery.md)。
+遇到 CI 红灯时，先保存失败运行的完整提交号、失败步骤和可取得的 runner 原始诊断；若工作流在 runner 启动前就无效，或权限、匿名访问限制导致无法读取日志，须明确记录证据边界，不能把本地复现冒充 runner 原始输出。然后用 Python 3.12 按以下安装方式复现；不要通过忽略规则、排除文件或跳过测试恢复绿灯。重新安装依赖后，应依次完成 Ruff、定向测试和 19 项烟测；放行前还须核对远端检查的 `head_sha` 与 `git rev-parse HEAD` 完全一致，且所有必需检查均为 `completed / success`。其他提交的绿灯、缺失状态或等待状态都不代表恢复。既往 Ruff 失败及本地复验的证据边界见 [Ruff 红灯与研究报告入口复验记录](reports/2026-12-18-ruff-cli-followup.md)；前次恢复记录见 [CI 恢复验收记录](reports/2026-12-18-ruff-ci-recovery.md)。
 
 ```sh
 test -n "${TMPDIR:-}"
@@ -1583,21 +1583,26 @@ python -m pip install -e ".[dev]"
 
 # 与当前 CI 一致的检查
 ruff check .
-python -m pytest -q tests/test_report_export_cli.py tests/test_run_compare.py tests/test_source_check_cli.py tests/test_saved_report_search.py tests/test_saved_report_search_cli.py tests/test_report_evidence_reader.py tests/test_report_evidence_cli.py tests/test_report_comparison.py tests/test_report_comparison_cli.py tests/test_citation_link_check.py tests/test_citation_link_check_cli.py tests/test_report_html_export_cli.py tests/test_offline_report_site_cli.py tests/test_report_matrix_core.py tests/test_report_matrix_cli.py tests/test_research_reading_pack_cli.py tests/test_research_source_audit.py tests/test_research_source_audit_cli.py
+python -m pytest -q tests/test_report_export_cli.py tests/test_run_compare.py tests/test_source_check_cli.py tests/test_saved_report_search.py tests/test_saved_report_search_cli.py tests/test_report_evidence_reader.py tests/test_report_evidence_cli.py tests/test_report_comparison.py tests/test_report_comparison_cli.py tests/test_citation_link_check.py tests/test_citation_link_check_cli.py tests/test_source_coverage.py tests/test_source_coverage_cli.py tests/test_report_html_export_cli.py tests/test_offline_report_site_cli.py tests/test_report_matrix_core.py tests/test_report_matrix_cli.py tests/test_research_reading_pack_cli.py tests/test_research_source_audit.py tests/test_research_source_audit_cli.py tests/test_topic_reader_export.py tests/test_report_version_diff.py
 python scripts/smoke_research_markdown_export.py
 python scripts/smoke_report_html_export.py
 python scripts/smoke_research_run_compare.py
 python scripts/smoke_research_source_check.py
 python scripts/smoke_local_report_search.py
+python scripts/smoke_local_passage_search.py
 python scripts/smoke_search_saved_reports.py
 python scripts/smoke_report_fulltext_search.py
 python scripts/smoke_report_comparison.py
-python scripts/smoke_compare_saved_reports.py
 env -u TMPDIR python scripts/smoke_research_report_compare.py
+python scripts/smoke_compare_saved_reports.py
 python scripts/smoke_citation_link_check.py
+python scripts/smoke_research_citation_audit.py
 python scripts/smoke_research_report_matrix.py
 python scripts/smoke_research_reading_pack.py
 python scripts/smoke_research_source_audit.py
+python scripts/smoke_report_version_diff.py
+python scripts/smoke_topic_reader_export.py
+python scripts/smoke_research_offline_html.py --evidence-dir "$TMPDIR/research-offline-html-smoke/evidence"
 
 # CI 之外：通过真实 CLI 离线读取研究项目并输出 Markdown 报告
 python scripts/smoke_research_cli_ci_recovery.py

@@ -1,0 +1,1 @@
+/data/factory-workspaces/auto-20261220-research-current-ci-causal-recovery/.tmp-ci-recovery/runtime/pytest-of-root/pytest-0/test_cli_refuses_output_aliase2/project.json

@@ -1,0 +1,1 @@
+{"run_id": "run-after", "topic": "电网储能研究", "created_at": "2026-01-01T00:00:00Z", "conclusions": ["储能系统延长了峰值需求时段。"], "sources": [{"id": "storage-report", "title": "储能评估报告", "url": "https://example.org/revised-storage", "text": "储能系统缩短了峰值需求时段。"}]}

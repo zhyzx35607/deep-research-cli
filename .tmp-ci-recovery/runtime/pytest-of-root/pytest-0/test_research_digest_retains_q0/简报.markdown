@@ -1,0 +1,13 @@
+# Research briefing: 夜间开放
+
+_Mode: Source digest (no LLM configured)_
+
+## Source digest
+
+### [1] 入馆记录
+
+> 试点记录：<script>window.offlineReportProbe = true</script>
+
+## Sources
+
+[1] [入馆记录](https://example.org/library/(evening)?year=2025&part=2)

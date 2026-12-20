@@ -1,0 +1,1 @@
+{"sources": [{"id": "empty", "title": "空链接", "url": ""}, {"id": "whitespace", "title": "空白链接", "url": " \t\n"}, {"id": "local", "title": "本地文件", "url": "file:///does-not-exist"}, {"id": "email", "title": "电子邮件", "url": "mailto:source@example.invalid"}]}

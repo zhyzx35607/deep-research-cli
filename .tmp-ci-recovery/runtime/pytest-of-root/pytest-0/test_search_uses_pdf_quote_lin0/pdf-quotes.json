@@ -1,0 +1,31 @@
+{
+  "sources": [
+    {
+      "id": "s1",
+      "title": "来源甲",
+      "url": "",
+      "text": "",
+      "source_type": "local_pdf",
+      "pages": [
+        {
+          "number": 1,
+          "text": "另一段引文。目标引文。"
+        }
+      ]
+    }
+  ],
+  "local_pdf_citations": [
+    {
+      "source_id": "s1",
+      "page": 1,
+      "quote": "另一段引文",
+      "finding": "包含目标引文的发现"
+    },
+    {
+      "source_id": "s1",
+      "page": 1,
+      "quote": "目标引文",
+      "finding": "另一项发现"
+    }
+  ]
+}

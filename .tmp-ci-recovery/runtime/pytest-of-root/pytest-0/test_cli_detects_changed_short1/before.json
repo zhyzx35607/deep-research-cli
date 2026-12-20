@@ -1,0 +1,11 @@
+{
+  "topic": "Results",
+  "sources": [
+    {
+      "id": "trial",
+      "title": "Trial",
+      "url": "https://example.test/trial",
+      "text": "Trial failed."
+    }
+  ]
+}

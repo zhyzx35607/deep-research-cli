@@ -1,0 +1,36 @@
+{
+  "sources": [
+    {
+      "id": "s1",
+      "title": "来源甲",
+      "url": "",
+      "text": "目标数据可以稳定运行。"
+    },
+    {
+      "id": "s2",
+      "title": "来源乙",
+      "url": "",
+      "text": ""
+    }
+  ],
+  "resume_session": {
+    "question_tree": {
+      "questions": [
+        {
+          "id": "q1",
+          "status": "answered",
+          "evidence": []
+        }
+      ]
+    },
+    "notes": [
+      {
+        "question_id": "q1",
+        "text": "目标数据可以稳定运行。",
+        "source_ids": [
+          "s2"
+        ]
+      }
+    ]
+  }
+}

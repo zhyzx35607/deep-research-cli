@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import os
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
 
 OLD_REPORT = """# 社区屋顶菜园试点报告
 
@@ -95,21 +99,29 @@ def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def _cli_environment(repository: Path, workspace: Path) -> dict[str, str]:
-    guard_directory = workspace / "network-guard"
-    guard_directory.mkdir()
-    (guard_directory / "sitecustomize.py").write_text(_NETWORK_GUARD, encoding="utf-8")
-
+def _clean_environment() -> dict[str, str]:
     environment = os.environ.copy()
     environment.pop("PYTHONHOME", None)
-    environment["PYTHONPATH"] = os.pathsep.join((str(guard_directory), str(repository / "src")))
+    environment.pop("PYTHONPATH", None)
+    environment["PYTHONDONTWRITEBYTECODE"] = "1"
     for key in tuple(environment):
         if key.startswith("OPENAI_") or key.endswith(("_API_KEY", "_BASE_URL")):
             environment.pop(key)
     return environment
 
 
+def _cli_environment(workspace: Path, base: dict[str, str]) -> dict[str, str]:
+    guard_directory = workspace / "network-guard"
+    guard_directory.mkdir()
+    (guard_directory / "sitecustomize.py").write_text(_NETWORK_GUARD, encoding="utf-8")
+
+    environment = base.copy()
+    environment["PYTHONPATH"] = str(guard_directory)
+    return environment
+
+
 def _run_cli(
+    executable: Path,
     arguments: list[str],
     directory: Path,
     environment: dict[str, str],
@@ -117,8 +129,8 @@ def _run_cli(
     inputs: tuple[Path, ...] = (),
 ) -> str:
     original_hashes = {path: _sha256(path) for path in set(inputs)}
-    command = [sys.executable, "-m", "deep_research.cli", *arguments]
-    print(f"执行仓库 CLI 入口：{shlex.join(command)}", flush=True)
+    command = [str(executable), *arguments]
+    print(f"执行已安装 CLI：{shlex.join(command)}", flush=True)
     with tempfile.TemporaryDirectory(prefix="cli-network-", dir=directory) as logs:
         ready_log = Path(logs) / "ready"
         event_log = Path(logs) / "events.log"
@@ -155,7 +167,79 @@ def _run_cli(
     return result.stdout
 
 
+def _bootstrap_cli(workspace: Path, environment: dict[str, str]) -> Path:
+    source = workspace / "source"
+    source.mkdir()
+    for name in ("LICENSE", "README.md", "pyproject.toml"):
+        shutil.copy2(ROOT / name, source / name)
+    shutil.copytree(ROOT / "src", source / "src")
+
+    virtual_environment = workspace / "venv"
+    create = subprocess.run(
+        [sys.executable, "-m", "venv", str(virtual_environment)],
+        cwd=workspace,
+        env=environment,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=60,
+        check=False,
+    )
+    if create.returncode:
+        raise RuntimeError(f"创建临时虚拟环境失败：{create.stderr.strip() or create.stdout.strip()}")
+
+    if os.name == "nt":
+        scripts_directory = virtual_environment / "Scripts"
+        python = scripts_directory / "python.exe"
+        executable = scripts_directory / "deep-research.exe"
+    else:
+        scripts_directory = virtual_environment / "bin"
+        python = scripts_directory / "python"
+        executable = scripts_directory / "deep-research"
+
+    cache_directory = workspace / "pip-cache"
+    cache_directory.mkdir()
+    install = subprocess.run(
+        [
+            str(python),
+            "-m",
+            "pip",
+            "install",
+            "--disable-pip-version-check",
+            "--cache-dir",
+            str(cache_directory),
+            ".[dev]",
+        ],
+        cwd=source,
+        env=environment,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=600,
+        check=False,
+    )
+    if install.returncode:
+        detail = install.stderr.strip() or install.stdout.strip()
+        raise RuntimeError(f"临时环境安装项目及开发依赖失败：{detail}")
+    if not executable.is_file():
+        raise RuntimeError("安装完成后没有生成 deep-research 命令")
+    print("已在临时虚拟环境中安装项目及开发依赖。")
+    return executable
+
+
+def _find_cli() -> Path:
+    executable_name = "deep-research.exe" if os.name == "nt" else "deep-research"
+    adjacent = Path(sys.executable).parent / executable_name
+    if adjacent.is_file():
+        return adjacent
+    located = shutil.which("deep-research")
+    if located:
+        return Path(located)
+    raise RuntimeError("找不到已安装的 deep-research 命令，请使用 --bootstrap 创建临时环境。")
+
+
 def _run_comparison(
+    executable: Path,
     name: str,
     old_report: Path,
     new_report: Path,
@@ -170,9 +254,15 @@ def _run_comparison(
     inputs = (old_report, new_report)
     if record_ids:
         arguments.extend(("--dir", str(old_report.parent)))
-    terminal_markdown = _run_cli(arguments, output_path.parent, environment, inputs=inputs)
+    terminal_markdown = _run_cli(
+        executable, arguments, output_path.parent, environment, inputs=inputs
+    )
     stdout = _run_cli(
-        [*arguments, "--output", str(output_path)], output_path.parent, environment, inputs=inputs
+        executable,
+        [*arguments, "--output", str(output_path)],
+        output_path.parent,
+        environment,
+        inputs=inputs,
     )
     if not output_path.is_file():
         raise AssertionError(f"{name}：CLI 没有导出 Markdown 比较结果：{output_path}")
@@ -202,6 +292,7 @@ def _require_change_entry(
 
 
 def _import_record(
+    executable: Path,
     source: Path,
     record_id: str,
     record_path: Path,
@@ -209,6 +300,7 @@ def _import_record(
     environment: dict[str, str],
 ) -> None:
     stdout = _run_cli(
+        executable,
         ["import", str(source.parent), "--name", record_id, "--output", str(record_path)],
         record_path.parent,
         environment,
@@ -223,7 +315,9 @@ def _import_record(
     record_path.write_text(json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
-def _compare_saved_records(workspace: Path, environment: dict[str, str]) -> None:
+def _compare_saved_records(
+    executable: Path, workspace: Path, environment: dict[str, str]
+) -> None:
     old_source = workspace / "before" / "volunteer-log.txt"
     new_source = workspace / "after" / "soil-sensors.txt"
     old_source.parent.mkdir()
@@ -238,10 +332,11 @@ def _compare_saved_records(workspace: Path, environment: dict[str, str]) -> None
     old_conclusion = "夏季灌溉用水减少 12%。"
     new_conclusion = "夏季灌溉用水减少 18%。"
     record_ids = ("garden-before", "garden-after")
-    _import_record(old_source, record_ids[0], old_report, old_conclusion, environment)
-    _import_record(new_source, record_ids[1], new_report, new_conclusion, environment)
+    _import_record(executable, old_source, record_ids[0], old_report, old_conclusion, environment)
+    _import_record(executable, new_source, record_ids[1], new_report, new_conclusion, environment)
 
     comparison = _run_comparison(
+        executable,
         "存量记录 ID 对比",
         old_report,
         new_report,
@@ -266,19 +361,28 @@ def _compare_saved_records(workspace: Path, environment: dict[str, str]) -> None
 
 
 def main() -> None:
-    repository = Path(__file__).resolve().parents[1]
+    parser = argparse.ArgumentParser(description="验证已安装 CLI 的离线报告比较与输入只读性。")
+    parser.add_argument(
+        "--bootstrap",
+        action="store_true",
+        help="在临时虚拟环境中安装项目及开发依赖，再运行已安装命令",
+    )
+    arguments = parser.parse_args()
     with tempfile.TemporaryDirectory(
         prefix="report-comparison-smoke-", dir=os.environ.get("TMPDIR")
     ) as directory:
         workspace = Path(directory).resolve()
-        environment = _cli_environment(repository, workspace)
-        _compare_saved_records(workspace, environment)
+        base_environment = _clean_environment()
+        executable = _bootstrap_cli(workspace, base_environment) if arguments.bootstrap else _find_cli()
+        environment = _cli_environment(workspace, base_environment)
+        _compare_saved_records(executable, workspace, environment)
 
         old_report = workspace / "旧版脱敏报告.md"
         new_report = workspace / "新版脱敏报告.md"
         old_report.write_text(OLD_REPORT, encoding="utf-8")
         new_report.write_text(NEW_REPORT, encoding="utf-8")
         comparison = _run_comparison(
+            executable,
             "正文和来源变化",
             old_report,
             new_report,
@@ -308,6 +412,7 @@ def main() -> None:
         )
 
         identical = _run_comparison(
+            executable,
             "完全相同报告",
             old_report,
             old_report,
@@ -324,6 +429,7 @@ def main() -> None:
         renumbered_old.write_text(RENUMBERED_OLD_REPORT, encoding="utf-8")
         renumbered_new.write_text(RENUMBERED_NEW_REPORT, encoding="utf-8")
         renumbered_comparison = _run_comparison(
+            executable,
             "纯引用编号重排",
             renumbered_old,
             renumbered_new,

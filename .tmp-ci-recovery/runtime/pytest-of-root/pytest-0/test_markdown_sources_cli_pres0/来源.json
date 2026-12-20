@@ -1,0 +1,10 @@
+{
+  "sources": [
+    {
+      "id": "local-record",
+      "title": "本地记录",
+      "url": "https://example.org/local-record",
+      "text": "已保存的本地证据。"
+    }
+  ]
+}
