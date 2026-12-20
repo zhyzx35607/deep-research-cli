@@ -1,1 +1,0 @@
-/data/factory-workspaces/auto-20261220-research-current-ci-causal-recovery/.tmp-ci-recovery/runtime/pytest-of-root/pytest-0/test_source_audit_refuses_to_o1/protected.md

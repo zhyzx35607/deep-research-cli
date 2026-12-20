@@ -1,5 +1,0 @@
-# First
-
-## Findings
-
-First | finding.

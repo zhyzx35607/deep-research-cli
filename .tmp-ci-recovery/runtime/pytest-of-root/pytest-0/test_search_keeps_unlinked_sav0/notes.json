@@ -1,1 +1,0 @@
-{"sources": [{"id": "unrelated", "title": "不能借用的来源", "url": "https://example.org/unrelated", "text": "另一个议题的原文。"}], "resume_session": {"question_tree": {"questions": [{"id": "question-1", "text": "现场笔记"}]}, "notes": [{"question_id": "question-1", "text": "未引用发现词仍须可检索。"}]}}

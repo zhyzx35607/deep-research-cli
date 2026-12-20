@@ -1,5 +1,0 @@
-# Second
-
-## Findings
-
-Second finding.
