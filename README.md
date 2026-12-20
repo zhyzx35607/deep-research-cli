@@ -1586,7 +1586,7 @@ python scripts/smoke_topic_reader_export.py
 # CI 之外：通过真实 CLI 离线读取研究项目并输出 Markdown 报告
 python scripts/smoke_research_cli_ci_recovery.py
 
-# 本轮 Ruff 修复：使用本地脱敏资料通过正式 CLI 生成并回读报告
+# 本地研究 CLI 复验：使用脱敏资料通过正式 CLI 生成并回读报告
 python scripts/smoke_research_ruff_recovery.py
 
 # 使用模块入口再次确认同一套 Ruff 规则

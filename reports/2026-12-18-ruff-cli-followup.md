@@ -2,12 +2,13 @@
 
 记录日期：2026-12-18
 
-## 官方失败运行与本地根因复现
+## 失败运行证据与阻塞项
 
-- 官方 GitHub Actions 运行：[50314706936](https://github.com/zhyzx35607/deep-research-cli/actions/runs/50314706936)，失败 job `checks`（`155201660176`），待测提交 `ac47a0a70a3fe126a710e672ea30ee354ff63240`。运行页标明 `Run ruff check .` 失败。
-- 当前环境未登录 GitHub；匿名 REST API 请求因速率限制返回 `403`，job 日志匿名下载返回 `404`。因此无法读取 runner 原始 Ruff 诊断，也无法据此确认官方 runner 实际安装的 Ruff 版本。不得把下面的本地诊断称为官方原始日志。
-- 本地在该失败提交上用 Ruff `0.17.7` 执行原样命令 `ruff check .`，复现一条 `I001`：`scripts/smoke_research_cli_ci_recovery.py:3:1`（退出码 `1`）。该版本的 `ruff check --diff scripts/smoke_research_cli_ci_recovery.py` 显示只需删除 import 与 `if __name__ == "__main__":` 之间的多余空行；根因是多余空行使导入块格式不符合 Ruff 的 `I001` 规则。
-- 修复仅删除该空行，不调整 Ruff 配置、忽略规则、检查目录或 CI 步骤。修复后用 Ruff `0.17.7` 原样运行 `ruff check .` 输出 `All checks passed!`，退出码 `0`。
+- 既有记录关联的失败运行地址为 [50314706936](https://github.com/zhyzx35607/deep-research-cli/actions/runs/50314706936)，job `checks`（`155201660176`），记录的 `head_sha` 为 `ac47a0a70a3fe126a710e672ea30ee354ff63240`；既有记录称失败步骤为 `ruff check .`。这些标识来自仓库中先前记录，本轮无法通过 GitHub 原始日志独立复核。
+- 本轮 `gh auth status` 显示未登录；对 run 与 job-log REST 端点的匿名请求均返回 `403`（API rate limit exceeded）。失败 `head_sha` 的 Git 对象也不在本地对象库。因此拿不到 runner 原始 Ruff 诊断，也无法核实 runner 上的 Ruff 版本；官方诊断日志获取受阻。
+- 先前记录把本地线索写成 Ruff `I001`，位置 `scripts/smoke_research_cli_ci_recovery.py:3:1`。这不是已取得的官方日志。本轮可见该行是单条导入，但由于失败提交对象及原始诊断缺失，无法确认该规则编号和位置是否来自失败提交上的真实复现，也无法证明它是官方失败原因。
+- 先前记录还声称删除了该导入与 `if __name__ == "__main__":` 之间的空行；但当前提交 `e5b428ce526156f21fa01ff6fa2c517caa02340` 并未修改 `scripts/smoke_research_cli_ci_recovery.py`，而是新增 `scripts/smoke_research_ruff_recovery.py` 与 README 说明。该新增脚本验证研究报告 CLI，不对应 `I001` 导入诊断。故此前“根因是多余空行”及“已修复官方 Ruff 根因”均不能成立为已验证结论；定位并修复官方根因仍阻塞，不宣称已完成。
+- 本地 `ruff check .` 的通过结果仅能证明被测当前树没有 Ruff 违规，不能证明失败 SHA 上的诊断或根因已修复。不得通过调整 Ruff 配置、忽略规则或排除文件替代根因修复。
 
 ## 离线研究报告 CLI 复验
 
@@ -16,6 +17,7 @@
 
 ## 本地 CI 与最终远端放行
 
-- `.github/workflows/ci.yml` 保持不变；在干净 Python 3.12.3 虚拟环境安装 `.[dev]` 后，以 Ruff `0.17.7` 执行原样命令 `ruff check .`，输出 `All checks passed!`，退出码 `0`。工作流定向测试命令 `python -m pytest -q tests/test_report_export_cli.py tests/test_run_compare.py tests/test_source_check_cli.py tests/test_saved_report_search.py tests/test_saved_report_search_cli.py tests/test_report_evidence_reader.py tests/test_report_evidence_cli.py tests/test_report_comparison.py tests/test_report_comparison_cli.py tests/test_citation_link_check.py tests/test_citation_link_check_cli.py tests/test_report_html_export_cli.py tests/test_offline_report_site_cli.py tests/test_report_matrix_core.py tests/test_report_matrix_cli.py` 结果为 `164 passed`，退出码 `0`。随后八项 CI smoke（`smoke_research_markdown_export.py`、`smoke_research_run_compare.py`、`smoke_research_source_check.py`、`smoke_local_report_search.py`、`smoke_search_saved_reports.py`、`smoke_report_comparison.py`、`smoke_citation_link_check.py`、`smoke_research_report_matrix.py`）全部通过，退出码均为 `0`。提交后还会对最终完整 SHA 再运行工作流检查；本地结果不能替代最终 SHA 的官方 Actions 结果。
-- 提交后的 Actions 必须检查同一完整 `head_sha`，并且所有必需检查为 `completed / success`。在取得与最终提交 SHA 一致的官方成功运行前，不宣称 CI 已全绿。
-- 工作区秘密扫描命令 `gitleaks detect --no-git --redact --verbose` 已完成，结果 `no leaks found`；`git diff --check` 通过。报告和样例输入均为脱敏材料。
+- 本轮以 Python 3.12 虚拟环境按 `.github/workflows/ci.yml` 执行 `python -m pip install -e ".[dev]"`、`ruff check .` 和完整定向 pytest 命令。Ruff `0.17.8` 输出 `All checks passed!`；定向测试为 `284 passed in 407.51s`，退出码 `0`。
+- workflow 的 17 个 smoke 命令均通过。第一次最后一步 `smoke_topic_reader_export.py` 因继承的长 `TMPDIR` 导致 Chromium `Socket path too long`，未进入断言；以 `env -u TMPDIR python scripts/smoke_topic_reader_export.py` 重跑通过。另行执行 `smoke_research_cli_ci_recovery.py` 与 `smoke_research_ruff_recovery.py` 均通过。该环境复跑不改变源码，也不构成官方 Ruff 根因证据。
+- 官方最终必需检查仍阻塞：workflow 的 push 分支过滤器仅包含 `main` 和 `ai/auto-20261219-research-report-version-diff`，不包含本任务分支；本环境 `gh auth status` 未登录，run/job-log API 匿名请求受 `403` rate limit 限制。故本地全绿不等于最终提交 SHA 的官方 Actions 成功，当前无法提供该 SHA 的官方成功检查记录，也不宣称官方 CI 已全绿。
+- 本轮最终改动通过 `gitleaks detect --no-git --redact --verbose`（`no leaks found`）与 `git diff --check`。报告和烟测输入均使用脱敏材料。

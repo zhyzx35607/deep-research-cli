@@ -121,7 +121,7 @@ def main() -> None:
             raise ValueError("CLI 没有生成 Markdown 报告")
         check_report(project, report_path.read_text(encoding="utf-8"))
 
-    print("Ruff 修复研究报告冒烟验证通过：正式 CLI、退出码、研究问题、结论和来源信息均已核验。")
+    print("研究报告 CLI 冒烟验证通过：正式 CLI、退出码、研究问题、结论和来源信息均已核验。")
 
 
 if __name__ == "__main__":
