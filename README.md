@@ -1237,9 +1237,9 @@ deep-research 来源对照 examples/renewables-run.json \
 
 ## 比较两份研究报告
 
-`report-compare` 可以按记录 ID 离线比较两份已保存的研究报告，也可以直接读取两份 UTF-8 Markdown 文件。按记录 ID 比较时，用 `--dir` 指定存放 JSON 记录的目录，位置参数依次填写较早版本和较新版本的 ID；比较以 `report-export` 能从记录生成的 Markdown 内容为准。直接比较文件时，位置参数依次填写旧版和新版报告的路径，无需 `--dir`。命令列出新增、删除、修改及共同段落，显示正文行号和引用来源条目的行号，并忽略同一来源的引用编号重排。指定 `--output` 或 `--out` 可保存 Markdown，省略时在终端显示。`compare-reports` 是同一命令的别名。
+`report-compare` 可以按记录 ID 离线比较两份已保存的研究报告，也可以直接读取两份 UTF-8 Markdown 文件。按记录 ID 比较时，用 `--dir` 指定存放 JSON 记录的目录，位置参数依次填写较早版本和较新版本的 ID；比较以 `report-export` 能从记录生成的 Markdown 内容为准。直接比较文件时，位置参数依次填写旧版和新版报告的路径，无需 `--dir`。命令列出新增、删除、修改及共同段落，显示正文行号和引用来源条目的行号；同一来源仅改变引用编号时单独列出，不把它计作来源新增或删除。指定 `--output` 或 `--out` 可保存 Markdown，省略时在终端显示。`compare-reports` 是同一命令的别名。
 
-比较只读取本地文件，不联网、不调用模型，也无需 API 密钥；它只对照文本和来源变化，不判断事实或结论真伪。有标题时按章节组织差异，同名章节按出现顺序逐一对照，无标题时按段落对照；改动项保留新旧原文，共同段落并列显示两份报告中的文本和位置，来源保留各自的原始引用编号及位置。相同报告明确显示“未发现文本或来源变化。”并列出共同段落，不会改写输入文件。
+比较只读取本地文件，不联网、不调用模型，也无需 API 密钥；它只对照文本和来源变化，不判断事实或结论真伪，也不推断语义是否等价。有标题时按完整父子章节路径组织差异，不同父节下的同名小节分别比较；同一路径重复时按出现顺序逐一对照，无标题时按段落对照。修改项保留新旧原文和逐行差异，其中 `-` 表示旧版删除的行，`+` 表示新版新增的行；共同段落保留两份报告中的文本和位置，来源保留各自的原始引用编号及位置。相同报告明确显示“未发现文本或来源变化。”并列出共同段落，不会改写输入文件。
 
 安装并激活虚拟环境后，在仓库根目录运行以下命令。示例记录虚构的社区图书馆到馆人数，`import --name` 为每个版本设置记录 ID，JSON 文件名通过 `--output` 指定。
 
@@ -1261,34 +1261,86 @@ cat "$COMPARE_DIR/版本变化.md"
 
 在输出的“段落变化”中可对照初稿的 42 人和复核后的 47 人。已有记录可直接使用各自的记录 ID。对独立保存的 UTF-8 Markdown 成稿，直接传入两个文件路径即可，先旧版、后新版。
 
-下面的完整示例可单独复制到终端，在仓库根目录创建临时虚拟环境、安装工具、比较两份示例 Markdown 并查看结果。首次安装可能需要联网下载依赖；安装完成后的比较无需联网、模型或 API 密钥。
+完成上述安装并激活环境后，下面的完整示例可直接复制到终端：它在 `$TMPDIR` 中创建两份 UTF-8 Markdown 报告，先在终端比较，再导出到指定路径，最后比较内容完全相同的副本。整个示例无需联网、模型或 API 密钥，也不依赖已有报告文件。机构、数字和 `example.org` 来源网址均为演示内容，不代表真实研究结论。
 
 ```sh
 export TMPDIR="${TMPDIR:-/tmp}"
 COMPARE_DEMO_DIR="$(mktemp -d "$TMPDIR/research-report-compare.XXXXXX")"
-python3 -m venv "$COMPARE_DEMO_DIR/venv"
-. "$COMPARE_DEMO_DIR/venv/bin/activate"
-python -m pip install -e .
-deep-research compare-reports \
-  examples/report_comparison/old.md \
-  examples/report_comparison/new.md \
-  --out "$COMPARE_DEMO_DIR/changes.md"
-cat "$COMPARE_DEMO_DIR/changes.md"
+cat > "$COMPARE_DEMO_DIR/旧版.md" <<'MARKDOWN'
+# 社区图书馆夜间开放试点评估
+
+## 使用情况
+
+### 观察
+
+试点前三周，工作日夜间平均每周到馆 42 人。[1]
+人数按入口人工记录汇总。
+
+## 服务安排
+
+### 观察
+
+闭馆前由前台提醒读者离馆，并安排巡查。[2]
+
+## 读者反馈
+
+16 份自愿填写的意见中，10 份希望保留周五延时开放。[3]
+
+## 参考文献
+
+[1] 夜间到馆计数记录 — https://example.org/library/night-visits
+[2] 夜间值守排班说明 — https://example.org/library/evening-staffing
+[3] 夜间开放读者意见摘要 — https://example.org/library/reader-feedback
+MARKDOWN
+
+cat > "$COMPARE_DEMO_DIR/新版.md" <<'MARKDOWN'
+# 社区图书馆夜间开放试点评估
+
+## 使用情况
+
+### 观察
+
+试点前三周，工作日夜间平均每周到馆 47 人。[2]
+人数按入口人工记录汇总；本次复核补录两组团体到访。
+
+## 服务安排
+
+### 观察
+
+闭馆前由前台提醒读者离馆，并安排巡查。[3]
+
+## 末班接驳
+
+东侧站点末班车为 22:10，闭馆后的西侧线路仍需核对。[1]
+
+## 参考文献
+
+[1] 公共交通末班时刻核对表 — https://example.org/library/transit-last-service
+[2] 夜间到馆计数复核记录 — https://example.org/library/night-visits
+[3] 夜间值守排班说明 — https://example.org/library/evening-staffing
+MARKDOWN
+
+deep-research report-compare "$COMPARE_DEMO_DIR/旧版.md" "$COMPARE_DEMO_DIR/新版.md"
+deep-research compare-reports "$COMPARE_DEMO_DIR/旧版.md" "$COMPARE_DEMO_DIR/新版.md" \
+  --output "$COMPARE_DEMO_DIR/版本变化.md"
+cat "$COMPARE_DEMO_DIR/版本变化.md"
+
+cp "$COMPARE_DEMO_DIR/旧版.md" "$COMPARE_DEMO_DIR/相同副本.md"
+deep-research report-compare "$COMPARE_DEMO_DIR/旧版.md" "$COMPARE_DEMO_DIR/相同副本.md" \
+  --output "$COMPARE_DEMO_DIR/无变化.md"
+cat "$COMPARE_DEMO_DIR/无变化.md"
 ```
 
-在仓库根目录复制运行以下命令，可创建临时虚拟环境并安装 CLI；冒烟脚本会取消外层 `TMPDIR`，通过正式 CLI 子进程比较正文和来源，打印完整对比结果，并核验输入报告 SHA-256 前后不变。首次安装需要联网下载依赖：
+结果会分别标出“使用情况 / 观察”的正文修改、“服务安排 / 观察”的共同段落、“读者反馈”的删除及“末班接驳”的新增。同一到馆来源的标题改动列入来源修改，读者意见来源被删除、公交来源被新增；夜间值守来源只从 `[2]` 调整为 `[3]`，单独列入“仅引用编号变化”，保留前后编号和来源行号供核对。最后一份 `无变化.md` 明确显示“未发现文本或来源变化。”，而不是推断两份不同文字的报告语义等价。
+
+在已安装 CLI 的环境中，从仓库根目录运行以下离线冒烟检查，可重复验证文件比较及导出：
 
 ```sh
-set -eu
-COMPARE_SMOKE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/research-report-compare-smoke.XXXXXX")"
-trap 'rm -rf "$COMPARE_SMOKE_DIR"' EXIT
-python3 -m venv "$COMPARE_SMOKE_DIR/venv"
-. "$COMPARE_SMOKE_DIR/venv/bin/activate"
-python -m pip install -e .
+python scripts/smoke_report_version_diff.py
 env -u TMPDIR python scripts/smoke_research_report_compare.py
 ```
 
-在 CI 开发检查清单中，另有 `smoke_compare_saved_reports.py` 用于验证已保存记录的比较流程。
+后一脚本通过正式 CLI 子进程打印完整对比结果，并核验输入报告 SHA-256 前后不变；`env -u TMPDIR` 避免继承外层临时目录设置。在 CI 开发检查清单中，另有 `smoke_compare_saved_reports.py` 用于验证已保存记录的比较流程。
 
 Markdown 样例展示了正文改写、章节和引用来源的新增与删除，以及同一来源的引用编号重排。见[报告比较示例](examples/report-compare/README.md)。
 

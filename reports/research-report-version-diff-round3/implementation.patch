@@ -1,0 +1,3433 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 4a0e8a77bf2f0f63404470913986e498e78c799c..f44ba4557a5359536674fcb0b59e70614a3b9ff6 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -2,7 +2,7 @@ name: CI
+ 
+ on:
+   push:
+-    branches: [main]
++    branches: [main, ai/auto-20261219-research-report-version-diff]
+   pull_request:
+     branches: [main]
+ 
+@@ -30,7 +30,7 @@ jobs:
+           python-version: "3.12"
+       - run: python -m pip install -e ".[dev]"
+       - run: ruff check .
+-      - run: python -m pytest -q tests/test_report_export_cli.py tests/test_run_compare.py tests/test_source_check_cli.py tests/test_saved_report_search.py tests/test_saved_report_search_cli.py tests/test_report_evidence_reader.py tests/test_report_evidence_cli.py tests/test_report_comparison.py tests/test_report_comparison_cli.py tests/test_citation_link_check.py tests/test_citation_link_check_cli.py tests/test_report_html_export_cli.py tests/test_offline_report_site_cli.py tests/test_report_matrix_core.py tests/test_report_matrix_cli.py tests/test_research_reading_pack_cli.py tests/test_research_source_audit.py tests/test_research_source_audit_cli.py tests/test_topic_reader_export.py
++      - run: python -m pytest -q tests/test_report_export_cli.py tests/test_run_compare.py tests/test_source_check_cli.py tests/test_saved_report_search.py tests/test_saved_report_search_cli.py tests/test_report_evidence_reader.py tests/test_report_evidence_cli.py tests/test_report_comparison.py tests/test_report_comparison_cli.py tests/test_citation_link_check.py tests/test_citation_link_check_cli.py tests/test_report_html_export_cli.py tests/test_offline_report_site_cli.py tests/test_report_matrix_core.py tests/test_report_matrix_cli.py tests/test_research_reading_pack_cli.py tests/test_research_source_audit.py tests/test_research_source_audit_cli.py tests/test_topic_reader_export.py tests/test_report_version_diff.py
+       - run: python scripts/smoke_research_markdown_export.py
+       - run: python scripts/smoke_report_html_export.py
+       - run: python scripts/smoke_research_run_compare.py
+@@ -46,5 +46,6 @@ jobs:
+       - run: python scripts/smoke_research_report_matrix.py
+       - run: python scripts/smoke_research_reading_pack.py
+       - run: python scripts/smoke_research_source_audit.py
++      - run: python scripts/smoke_report_version_diff.py
+       - name: 用已有浏览器验证专题离线阅读页
+         run: python scripts/smoke_topic_reader_export.py
+diff --git a/README.md b/README.md
+index 4fbca9858fd1f53d533212f43de69e4997b1dd0a..073bac5121fc48e7afc6427dba56aedda953c8f8 100644
+--- a/README.md
++++ b/README.md
+@@ -1237,9 +1237,9 @@ deep-research 来源对照 examples/renewables-run.json \
+ 
+ ## 比较两份研究报告
+ 
+-`report-compare` 可以按记录 ID 离线比较两份已保存的研究报告，也可以直接读取两份 UTF-8 Markdown 文件。按记录 ID 比较时，用 `--dir` 指定存放 JSON 记录的目录，位置参数依次填写较早版本和较新版本的 ID；比较以 `report-export` 能从记录生成的 Markdown 内容为准。直接比较文件时，位置参数依次填写旧版和新版报告的路径，无需 `--dir`。命令列出新增、删除、修改及共同段落，显示正文行号和引用来源条目的行号，并忽略同一来源的引用编号重排。指定 `--output` 或 `--out` 可保存 Markdown，省略时在终端显示。`compare-reports` 是同一命令的别名。
++`report-compare` 可以按记录 ID 离线比较两份已保存的研究报告，也可以直接读取两份 UTF-8 Markdown 文件。按记录 ID 比较时，用 `--dir` 指定存放 JSON 记录的目录，位置参数依次填写较早版本和较新版本的 ID；比较以 `report-export` 能从记录生成的 Markdown 内容为准。直接比较文件时，位置参数依次填写旧版和新版报告的路径，无需 `--dir`。命令列出新增、删除、修改及共同段落，显示正文行号和引用来源条目的行号；同一来源仅改变引用编号时单独列出，不把它计作来源新增或删除。指定 `--output` 或 `--out` 可保存 Markdown，省略时在终端显示。`compare-reports` 是同一命令的别名。
+ 
+-比较只读取本地文件，不联网、不调用模型，也无需 API 密钥；它只对照文本和来源变化，不判断事实或结论真伪。有标题时按章节组织差异，同名章节按出现顺序逐一对照，无标题时按段落对照；改动项保留新旧原文，共同段落并列显示两份报告中的文本和位置，来源保留各自的原始引用编号及位置。相同报告明确显示“未发现文本或来源变化。”并列出共同段落，不会改写输入文件。
++比较只读取本地文件，不联网、不调用模型，也无需 API 密钥；它只对照文本和来源变化，不判断事实或结论真伪，也不推断语义是否等价。有标题时按完整父子章节路径组织差异，不同父节下的同名小节分别比较；同一路径重复时按出现顺序逐一对照，无标题时按段落对照。修改项保留新旧原文和逐行差异，其中 `-` 表示旧版删除的行，`+` 表示新版新增的行；共同段落保留两份报告中的文本和位置，来源保留各自的原始引用编号及位置。相同报告明确显示“未发现文本或来源变化。”并列出共同段落，不会改写输入文件。
+ 
+ 安装并激活虚拟环境后，在仓库根目录运行以下命令。示例记录虚构的社区图书馆到馆人数，`import --name` 为每个版本设置记录 ID，JSON 文件名通过 `--output` 指定。
+ 
+@@ -1261,34 +1261,86 @@ cat "$COMPARE_DIR/版本变化.md"
+ 
+ 在输出的“段落变化”中可对照初稿的 42 人和复核后的 47 人。已有记录可直接使用各自的记录 ID。对独立保存的 UTF-8 Markdown 成稿，直接传入两个文件路径即可，先旧版、后新版。
+ 
+-下面的完整示例可单独复制到终端，在仓库根目录创建临时虚拟环境、安装工具、比较两份示例 Markdown 并查看结果。首次安装可能需要联网下载依赖；安装完成后的比较无需联网、模型或 API 密钥。
++完成上述安装并激活环境后，下面的完整示例可直接复制到终端：它在 `$TMPDIR` 中创建两份 UTF-8 Markdown 报告，先在终端比较，再导出到指定路径，最后比较内容完全相同的副本。整个示例无需联网、模型或 API 密钥，也不依赖已有报告文件。机构、数字和 `example.org` 来源网址均为演示内容，不代表真实研究结论。
+ 
+ ```sh
+ export TMPDIR="${TMPDIR:-/tmp}"
+ COMPARE_DEMO_DIR="$(mktemp -d "$TMPDIR/research-report-compare.XXXXXX")"
+-python3 -m venv "$COMPARE_DEMO_DIR/venv"
+-. "$COMPARE_DEMO_DIR/venv/bin/activate"
+-python -m pip install -e .
+-deep-research compare-reports \
+-  examples/report_comparison/old.md \
+-  examples/report_comparison/new.md \
+-  --out "$COMPARE_DEMO_DIR/changes.md"
+-cat "$COMPARE_DEMO_DIR/changes.md"
++cat > "$COMPARE_DEMO_DIR/旧版.md" <<'MARKDOWN'
++# 社区图书馆夜间开放试点评估
++
++## 使用情况
++
++### 观察
++
++试点前三周，工作日夜间平均每周到馆 42 人。[1]
++人数按入口人工记录汇总。
++
++## 服务安排
++
++### 观察
++
++闭馆前由前台提醒读者离馆，并安排巡查。[2]
++
++## 读者反馈
++
++16 份自愿填写的意见中，10 份希望保留周五延时开放。[3]
++
++## 参考文献
++
++[1] 夜间到馆计数记录 — https://example.org/library/night-visits
++[2] 夜间值守排班说明 — https://example.org/library/evening-staffing
++[3] 夜间开放读者意见摘要 — https://example.org/library/reader-feedback
++MARKDOWN
++
++cat > "$COMPARE_DEMO_DIR/新版.md" <<'MARKDOWN'
++# 社区图书馆夜间开放试点评估
++
++## 使用情况
++
++### 观察
++
++试点前三周，工作日夜间平均每周到馆 47 人。[2]
++人数按入口人工记录汇总；本次复核补录两组团体到访。
++
++## 服务安排
++
++### 观察
++
++闭馆前由前台提醒读者离馆，并安排巡查。[3]
++
++## 末班接驳
++
++东侧站点末班车为 22:10，闭馆后的西侧线路仍需核对。[1]
++
++## 参考文献
++
++[1] 公共交通末班时刻核对表 — https://example.org/library/transit-last-service
++[2] 夜间到馆计数复核记录 — https://example.org/library/night-visits
++[3] 夜间值守排班说明 — https://example.org/library/evening-staffing
++MARKDOWN
++
++deep-research report-compare "$COMPARE_DEMO_DIR/旧版.md" "$COMPARE_DEMO_DIR/新版.md"
++deep-research compare-reports "$COMPARE_DEMO_DIR/旧版.md" "$COMPARE_DEMO_DIR/新版.md" \
++  --output "$COMPARE_DEMO_DIR/版本变化.md"
++cat "$COMPARE_DEMO_DIR/版本变化.md"
++
++cp "$COMPARE_DEMO_DIR/旧版.md" "$COMPARE_DEMO_DIR/相同副本.md"
++deep-research report-compare "$COMPARE_DEMO_DIR/旧版.md" "$COMPARE_DEMO_DIR/相同副本.md" \
++  --output "$COMPARE_DEMO_DIR/无变化.md"
++cat "$COMPARE_DEMO_DIR/无变化.md"
+ ```
+ 
+-在仓库根目录复制运行以下命令，可创建临时虚拟环境并安装 CLI；冒烟脚本会取消外层 `TMPDIR`，通过正式 CLI 子进程比较正文和来源，打印完整对比结果，并核验输入报告 SHA-256 前后不变。首次安装需要联网下载依赖：
++结果会分别标出“使用情况 / 观察”的正文修改、“服务安排 / 观察”的共同段落、“读者反馈”的删除及“末班接驳”的新增。同一到馆来源的标题改动列入来源修改，读者意见来源被删除、公交来源被新增；夜间值守来源只从 `[2]` 调整为 `[3]`，单独列入“仅引用编号变化”，保留前后编号和来源行号供核对。最后一份 `无变化.md` 明确显示“未发现文本或来源变化。”，而不是推断两份不同文字的报告语义等价。
++
++在已安装 CLI 的环境中，从仓库根目录运行以下离线冒烟检查，可重复验证文件比较及导出：
+ 
+ ```sh
+-set -eu
+-COMPARE_SMOKE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/research-report-compare-smoke.XXXXXX")"
+-trap 'rm -rf "$COMPARE_SMOKE_DIR"' EXIT
+-python3 -m venv "$COMPARE_SMOKE_DIR/venv"
+-. "$COMPARE_SMOKE_DIR/venv/bin/activate"
+-python -m pip install -e .
++python scripts/smoke_report_version_diff.py
+ env -u TMPDIR python scripts/smoke_research_report_compare.py
+ ```
+ 
+-在 CI 开发检查清单中，另有 `smoke_compare_saved_reports.py` 用于验证已保存记录的比较流程。
++后一脚本通过正式 CLI 子进程打印完整对比结果，并核验输入报告 SHA-256 前后不变；`env -u TMPDIR` 避免继承外层临时目录设置。在 CI 开发检查清单中，另有 `smoke_compare_saved_reports.py` 用于验证已保存记录的比较流程。
+ 
+ Markdown 样例展示了正文改写、章节和引用来源的新增与删除，以及同一来源的引用编号重排。见[报告比较示例](examples/report-compare/README.md)。
+ 
+diff --git a/reports/research-report-version-diff-round2/ci-local.log b/reports/research-report-version-diff-round2/ci-local.log
+new file mode 100644
+index 0000000000000000000000000000000000000000..234ac758dfa1f564114de6a4768b4c293207fe9c
+--- /dev/null
++++ b/reports/research-report-version-diff-round2/ci-local.log
+@@ -0,0 +1,1388 @@
++Looking in indexes: https://mirrors.aliyun.com/pypi/simple/
++Obtaining file:///data/factory-workspaces/auto-20261219-research-report-version-diff
++  Installing build dependencies: started
++  Installing build dependencies: finished with status 'done'
++  Checking if build backend supports build_editable: started
++  Checking if build backend supports build_editable: finished with status 'done'
++  Getting requirements to build editable: started
++  Getting requirements to build editable: finished with status 'done'
++  Preparing editable metadata (pyproject.toml): started
++  Preparing editable metadata (pyproject.toml): finished with status 'done'
++Requirement already satisfied: pypdf>=5 in /tmp/research-report-version-diff-ci-venv/lib/python3.12/site-packages (from deep-research-cli==0.1.0) (7.4.1)
++Requirement already satisfied: reportlab>=4 in /tmp/research-report-version-diff-ci-venv/lib/python3.12/site-packages (from deep-research-cli==0.1.0) (5.1.3)
++Requirement already satisfied: pytest>=8 in /tmp/research-report-version-diff-ci-venv/lib/python3.12/site-packages (from deep-research-cli==0.1.0) (9.2.0)
++Requirement already satisfied: ruff>=0.6 in /tmp/research-report-version-diff-ci-venv/lib/python3.12/site-packages (from deep-research-cli==0.1.0) (0.17.8)
++Requirement already satisfied: playwright>=1.49 in /tmp/research-report-version-diff-ci-venv/lib/python3.12/site-packages (from deep-research-cli==0.1.0) (1.66.0)
++Requirement already satisfied: greenlet<4.0.0,>=3.1.1 in /tmp/research-report-version-diff-ci-venv/lib/python3.12/site-packages (from playwright>=1.49->deep-research-cli==0.1.0) (3.5.6)
++Requirement already satisfied: iniconfig>=2 in /tmp/research-report-version-diff-ci-venv/lib/python3.12/site-packages (from pytest>=8->deep-research-cli==0.1.0) (2.3.1)
++Requirement already satisfied: packaging>=24 in /tmp/research-report-version-diff-ci-venv/lib/python3.12/site-packages (from pytest>=8->deep-research-cli==0.1.0) (26.4)
++Requirement already satisfied: pluggy<2,>=1.6 in /tmp/research-report-version-diff-ci-venv/lib/python3.12/site-packages (from pytest>=8->deep-research-cli==0.1.0) (1.7.0)
++Requirement already satisfied: pygments>=2.15 in /tmp/research-report-version-diff-ci-venv/lib/python3.12/site-packages (from pytest>=8->deep-research-cli==0.1.0) (2.21.0)
++Requirement already satisfied: pillow>=13.0.0 in /tmp/research-report-version-diff-ci-venv/lib/python3.12/site-packages (from reportlab>=4->deep-research-cli==0.1.0) (13.0.0)
++Requirement already satisfied: charset-normalizer in /tmp/research-report-version-diff-ci-venv/lib/python3.12/site-packages (from reportlab>=4->deep-research-cli==0.1.0) (3.5.3)
++Checking if build backend supports build_editable: started
++Checking if build backend supports build_editable: finished with status 'done'
++Building wheels for collected packages: deep-research-cli
++  Building editable for deep-research-cli (pyproject.toml): started
++  Building editable for deep-research-cli (pyproject.toml): finished with status 'done'
++  Created wheel for deep-research-cli: filename=deep_research_cli-0.1.0-0.editable-py3-none-any.whl size=39766 sha256=263aaa4f58bef97cf29e04577d1e08dcc4e412dfc9898855b02b970e8564a357
++  Stored in directory: /data/factory-tmp/auto-20261219-research-report-version-diff/pip-ephem-wheel-cache-gowl52wd/wheels/44/47/93/88133c85641b312bc613749e7f8253cc453e0f4e5decbf7949
++Successfully built deep-research-cli
++Installing collected packages: deep-research-cli
++  Attempting uninstall: deep-research-cli
++    Found existing installation: deep-research-cli 0.1.0
++    Uninstalling deep-research-cli-0.1.0:
++      Successfully uninstalled deep-research-cli-0.1.0
++Successfully installed deep-research-cli-0.1.0
++All checks passed!
++........................................................................ [ 25%]
++........................................................................ [ 50%]
++........................................................................ [ 76%]
++....................................................................     [100%]
++284 passed in 145.50s (0:02:25)
++执行正式 CLI：/tmp/research-report-version-diff-ci-venv/bin/deep-research report-export /data/factory-tmp/auto-20261219-research-report-version-diff/research-markdown-export-xcf5dpz6/research-project.json --format markdown --out /data/factory-tmp/auto-20261219-research-report-version-diff/research-markdown-export-xcf5dpz6/research-report.md
++来源字段提示：电网基础设施观察 缺少作者、发布日期
++来源字段提示：可再生能源政策简报 缺少作者、发布日期
++已导出Markdown研究报告：/data/factory-tmp/auto-20261219-research-report-version-diff/research-markdown-export-xcf5dpz6/research-report.md
++执行正式 CLI：/tmp/research-report-version-diff-ci-venv/bin/deep-research report-export /data/factory-tmp/auto-20261219-research-report-version-diff/research-markdown-export-xcf5dpz6/empty-project.json --format markdown --out /data/factory-tmp/auto-20261219-research-report-version-diff/research-markdown-export-xcf5dpz6/empty-report.md
++来源字段提示：仅有元数据的来源 缺少作者、发布日期
++来源字段提示：第二个仅有元数据的来源 缺少作者、发布日期
++已导出Markdown研究报告：/data/factory-tmp/auto-20261219-research-report-version-diff/research-markdown-export-xcf5dpz6/empty-report.md
++研究 Markdown 报告冒烟验证通过：正文、引用、来源锚点和空结果提示均匹配。
++已导出离线 HTML 研究报告：/data/factory-tmp/auto-20261219-research-report-version-diff/report-html-export-tbvk8ctz/研究报告.html
++离线 HTML 冒烟验证通过：标题、章节、可点击来源和单文件资源均匹配。
++执行正式 CLI：/tmp/research-report-version-diff-ci-venv/bin/deep-research run-compare '/data/factory-tmp/auto-20261219-research-report-version-diff/research-run-compare-a6ngew3y/旧记录.json' '/data/factory-tmp/auto-20261219-research-report-version-diff/research-run-compare-a6ngew3y/新记录.json' --out '/data/factory-tmp/auto-20261219-research-report-version-diff/research-run-compare-a6ngew3y/研究对照.md'
++# 研究记录比较
++
++> 本报告仅描述两次保存记录的变化，不判断事实正误；变化不代表事实已被修正。
++
++## 新增来源
++
++### 来源 ID：new-evaluation
++
++**之后（after）**
++
++[1](#after-source-new-evaluation) 新记录的二十户复核评估
++
++https://example.org/run-compare/new-evaluation
++
++## 移除来源
++
++### 来源 ID：old-observation
++
++**之前（before）**
++
++[1](#before-source-old-observation) 旧记录的十二户现场观察
++
++https://example.org/run-compare/old-observation
++
++## 修改来源
++
++无修改来源。
++
++## 变化章节
++
++### 研究结论（修改）
++
++**之前（before）**
++
++- 旧结论：试点仅覆盖十二户家庭 [1]。
++
++**之后（after）**
++
++- 新结论：试点已覆盖二十户家庭 [1]。
++
++### 证据与发现（修改）
++
++**之前（before）**
++
++### 发现 1
++
++旧记录原文：覆盖十二户家庭。 [1](#before-source-old-observation)
++
++> 旧记录原文：覆盖十二户家庭。 [1](#before-source-old-observation)
++
++### 发现 2
++
++两次研究保存了相同的电网接入原文。 [2](#before-source-stable-grid)
++
++> 两次研究保存了相同的电网接入原文。 [2](#before-source-stable-grid)
++
++原始来源内容：
++
++```json
++{
++  "old-observation": {
++    "text": "旧记录原文：覆盖十二户家庭。",
++    "summary": "现场观察覆盖十二户。"
++  },
++  "stable-grid": {
++    "text": "两次研究保存了相同的电网接入原文。",
++    "summary": "电网接入条件保持不变。"
++  }
++}
++```
++
++**之后（after）**
++
++### 发现 1
++
++新记录原文：覆盖二十户家庭。 [1](#after-source-new-evaluation)
++
++> 新记录原文：覆盖二十户家庭。 [1](#after-source-new-evaluation)
++
++### 发现 2
++
++两次研究保存了相同的电网接入原文。 [2](#after-source-stable-grid)
++
++> 两次研究保存了相同的电网接入原文。 [2](#after-source-stable-grid)
++
++原始来源内容：
++
++```json
++{
++  "new-evaluation": {
++    "text": "新记录原文：覆盖二十户家庭。",
++    "summary": "复核记录覆盖二十户。"
++  },
++  "stable-grid": {
++    "text": "两次研究保存了相同的电网接入原文。",
++    "summary": "电网接入条件保持不变。"
++  }
++}
++```
++
++### 参考文献（修改）
++
++**之前（before）**
++
++[1]. [旧记录的十二户现场观察](<https://example.org/run-compare/old-observation>)
++[2]. [两次研究共用的电网记录](<https://example.org/run-compare/stable-grid>)
++
++**之后（after）**
++
++[1]. [新记录的二十户复核评估](<https://example.org/run-compare/new-evaluation>)
++[2]. [两次研究共用的电网记录](<https://example.org/run-compare/stable-grid>)
++
++## 之前研究（before）
++
++### 研究报告：社区储能试点覆盖了多少户家庭？
++
++项目 ID：`smoke-before`
++
++#### 目录
++
++- [研究问题](#before-research-question)
++- [研究结论](#before-conclusions)
++- [证据与发现](#before-findings)
++- [参考文献](#before-references)
++
++<a id="before-research-question"></a>
++#### 研究问题
++
++社区储能试点覆盖了多少户家庭？
++
++<a id="before-conclusions"></a>
++#### 研究结论
++
++- 旧结论：试点仅覆盖十二户家庭 [1]。
++
++<a id="before-findings"></a>
++#### 证据与发现
++
++##### 发现 1
++
++旧记录原文：覆盖十二户家庭。 [1](#before-source-old-observation)
++
++> 旧记录原文：覆盖十二户家庭。 [1](#before-source-old-observation)
++
++##### 发现 2
++
++两次研究保存了相同的电网接入原文。 [2](#before-source-stable-grid)
++
++> 两次研究保存了相同的电网接入原文。 [2](#before-source-stable-grid)
++
++<a id="before-references"></a>
++#### 参考文献
++
++<a id="before-source-old-observation"></a>
++[1]. [旧记录的十二户现场观察](<https://example.org/run-compare/old-observation>)
++<a id="before-source-stable-grid"></a>
++[2]. [两次研究共用的电网记录](<https://example.org/run-compare/stable-grid>)
++
++### 完整原始来源记录
++
++#### 来源 ID：old-observation
++
++[1](#before-source-old-observation) 旧记录的十二户现场观察
++
++https://example.org/run-compare/old-observation
++
++```json
++{
++  "id": "old-observation",
++  "title": "旧记录的十二户现场观察",
++  "url": "https://example.org/run-compare/old-observation",
++  "summary": "现场观察覆盖十二户。",
++  "text": "旧记录原文：覆盖十二户家庭。"
++}
++```
++
++#### 来源 ID：stable-grid
++
++[2](#before-source-stable-grid) 两次研究共用的电网记录
++
++https://example.org/run-compare/stable-grid
++
++```json
++{
++  "id": "stable-grid",
++  "title": "两次研究共用的电网记录",
++  "url": "https://example.org/run-compare/stable-grid",
++  "summary": "电网接入条件保持不变。",
++  "text": "两次研究保存了相同的电网接入原文。"
++}
++```
++
++## 之后研究（after）
++
++### 研究报告：社区储能试点覆盖了多少户家庭？
++
++项目 ID：`smoke-after`
++
++#### 目录
++
++- [研究问题](#after-research-question)
++- [研究结论](#after-conclusions)
++- [证据与发现](#after-findings)
++- [参考文献](#after-references)
++
++<a id="after-research-question"></a>
++#### 研究问题
++
++社区储能试点覆盖了多少户家庭？
++
++<a id="after-conclusions"></a>
++#### 研究结论
++
++- 新结论：试点已覆盖二十户家庭 [1]。
++
++<a id="after-findings"></a>
++#### 证据与发现
++
++##### 发现 1
++
++新记录原文：覆盖二十户家庭。 [1](#after-source-new-evaluation)
++
++> 新记录原文：覆盖二十户家庭。 [1](#after-source-new-evaluation)
++
++##### 发现 2
++
++两次研究保存了相同的电网接入原文。 [2](#after-source-stable-grid)
++
++> 两次研究保存了相同的电网接入原文。 [2](#after-source-stable-grid)
++
++<a id="after-references"></a>
++#### 参考文献
++
++<a id="after-source-new-evaluation"></a>
++[1]. [新记录的二十户复核评估](<https://example.org/run-compare/new-evaluation>)
++<a id="after-source-stable-grid"></a>
++[2]. [两次研究共用的电网记录](<https://example.org/run-compare/stable-grid>)
++
++### 完整原始来源记录
++
++#### 来源 ID：new-evaluation
++
++[1](#after-source-new-evaluation) 新记录的二十户复核评估
++
++https://example.org/run-compare/new-evaluation
++
++```json
++{
++  "id": "new-evaluation",
++  "title": "新记录的二十户复核评估",
++  "url": "https://example.org/run-compare/new-evaluation",
++  "summary": "复核记录覆盖二十户。",
++  "text": "新记录原文：覆盖二十户家庭。"
++}
++```
++
++#### 来源 ID：stable-grid
++
++[2](#after-source-stable-grid) 两次研究共用的电网记录
++
++https://example.org/run-compare/stable-grid
++
++```json
++{
++  "id": "stable-grid",
++  "title": "两次研究共用的电网记录",
++  "url": "https://example.org/run-compare/stable-grid",
++  "summary": "电网接入条件保持不变。",
++  "text": "两次研究保存了相同的电网接入原文。"
++}
++```
++已导出研究记录比较 Markdown：/data/factory-tmp/auto-20261219-research-report-version-diff/research-run-compare-a6ngew3y/研究对照.md
++执行正式 CLI：/tmp/research-report-version-diff-ci-venv/bin/deep-research run-compare '/data/factory-tmp/auto-20261219-research-report-version-diff/research-run-compare-a6ngew3y/旧记录.json' '/data/factory-tmp/auto-20261219-research-report-version-diff/research-run-compare-a6ngew3y/旧记录.json' --output '/data/factory-tmp/auto-20261219-research-report-version-diff/research-run-compare-a6ngew3y/相同记录对照.md'
++# 研究记录比较
++
++> 本报告仅描述两次保存记录的变化，不判断事实正误；变化不代表事实已被修正。
++
++未发现来源或报告章节变化，两次研究结果的比较内容相同。
++
++## 新增来源
++
++无新增来源。
++
++## 移除来源
++
++无移除来源。
++
++## 修改来源
++
++无修改来源。
++
++## 变化章节
++
++未发现研究问题、研究结论、证据与发现或参考文献章节变化。
++
++## 之前研究（before）
++
++### 研究报告：社区储能试点覆盖了多少户家庭？
++
++项目 ID：`smoke-before`
++
++#### 目录
++
++- [研究问题](#before-research-question)
++- [研究结论](#before-conclusions)
++- [证据与发现](#before-findings)
++- [参考文献](#before-references)
++
++<a id="before-research-question"></a>
++#### 研究问题
++
++社区储能试点覆盖了多少户家庭？
++
++<a id="before-conclusions"></a>
++#### 研究结论
++
++- 旧结论：试点仅覆盖十二户家庭 [1]。
++
++<a id="before-findings"></a>
++#### 证据与发现
++
++##### 发现 1
++
++旧记录原文：覆盖十二户家庭。 [1](#before-source-old-observation)
++
++> 旧记录原文：覆盖十二户家庭。 [1](#before-source-old-observation)
++
++##### 发现 2
++
++两次研究保存了相同的电网接入原文。 [2](#before-source-stable-grid)
++
++> 两次研究保存了相同的电网接入原文。 [2](#before-source-stable-grid)
++
++<a id="before-references"></a>
++#### 参考文献
++
++<a id="before-source-old-observation"></a>
++[1]. [旧记录的十二户现场观察](<https://example.org/run-compare/old-observation>)
++<a id="before-source-stable-grid"></a>
++[2]. [两次研究共用的电网记录](<https://example.org/run-compare/stable-grid>)
++
++### 完整原始来源记录
++
++#### 来源 ID：old-observation
++
++[1](#before-source-old-observation) 旧记录的十二户现场观察
++
++https://example.org/run-compare/old-observation
++
++```json
++{
++  "id": "old-observation",
++  "title": "旧记录的十二户现场观察",
++  "url": "https://example.org/run-compare/old-observation",
++  "summary": "现场观察覆盖十二户。",
++  "text": "旧记录原文：覆盖十二户家庭。"
++}
++```
++
++#### 来源 ID：stable-grid
++
++[2](#before-source-stable-grid) 两次研究共用的电网记录
++
++https://example.org/run-compare/stable-grid
++
++```json
++{
++  "id": "stable-grid",
++  "title": "两次研究共用的电网记录",
++  "url": "https://example.org/run-compare/stable-grid",
++  "summary": "电网接入条件保持不变。",
++  "text": "两次研究保存了相同的电网接入原文。"
++}
++```
++
++## 之后研究（after）
++
++### 研究报告：社区储能试点覆盖了多少户家庭？
++
++项目 ID：`smoke-before`
++
++#### 目录
++
++- [研究问题](#after-research-question)
++- [研究结论](#after-conclusions)
++- [证据与发现](#after-findings)
++- [参考文献](#after-references)
++
++<a id="after-research-question"></a>
++#### 研究问题
++
++社区储能试点覆盖了多少户家庭？
++
++<a id="after-conclusions"></a>
++#### 研究结论
++
++- 旧结论：试点仅覆盖十二户家庭 [1]。
++
++<a id="after-findings"></a>
++#### 证据与发现
++
++##### 发现 1
++
++旧记录原文：覆盖十二户家庭。 [1](#after-source-old-observation)
++
++> 旧记录原文：覆盖十二户家庭。 [1](#after-source-old-observation)
++
++##### 发现 2
++
++两次研究保存了相同的电网接入原文。 [2](#after-source-stable-grid)
++
++> 两次研究保存了相同的电网接入原文。 [2](#after-source-stable-grid)
++
++<a id="after-references"></a>
++#### 参考文献
++
++<a id="after-source-old-observation"></a>
++[1]. [旧记录的十二户现场观察](<https://example.org/run-compare/old-observation>)
++<a id="after-source-stable-grid"></a>
++[2]. [两次研究共用的电网记录](<https://example.org/run-compare/stable-grid>)
++
++### 完整原始来源记录
++
++#### 来源 ID：old-observation
++
++[1](#after-source-old-observation) 旧记录的十二户现场观察
++
++https://example.org/run-compare/old-observation
++
++```json
++{
++  "id": "old-observation",
++  "title": "旧记录的十二户现场观察",
++  "url": "https://example.org/run-compare/old-observation",
++  "summary": "现场观察覆盖十二户。",
++  "text": "旧记录原文：覆盖十二户家庭。"
++}
++```
++
++#### 来源 ID：stable-grid
++
++[2](#after-source-stable-grid) 两次研究共用的电网记录
++
++https://example.org/run-compare/stable-grid
++
++```json
++{
++  "id": "stable-grid",
++  "title": "两次研究共用的电网记录",
++  "url": "https://example.org/run-compare/stable-grid",
++  "summary": "电网接入条件保持不变。",
++  "text": "两次研究保存了相同的电网接入原文。"
++}
++```
++已导出研究记录比较 Markdown：/data/factory-tmp/auto-20261219-research-report-version-diff/research-run-compare-a6ngew3y/相同记录对照.md
++执行正式 CLI：/tmp/research-report-version-diff-ci-venv/bin/deep-research run-compare '/data/factory-tmp/auto-20261219-research-report-version-diff/research-run-compare-a6ngew3y/不存在的记录.json' '/data/factory-tmp/auto-20261219-research-report-version-diff/research-run-compare-a6ngew3y/新记录.json' --out '/data/factory-tmp/auto-20261219-research-report-version-diff/research-run-compare-a6ngew3y/缺失记录对照.md'
++deep-research：未找到研究记录文件：/data/factory-tmp/auto-20261219-research-report-version-diff/research-run-compare-a6ngew3y/不存在的记录.json
++执行正式 CLI：/tmp/research-report-version-diff-ci-venv/bin/deep-research run-compare '/data/factory-tmp/auto-20261219-research-report-version-diff/research-run-compare-a6ngew3y/旧记录.json' '/data/factory-tmp/auto-20261219-research-report-version-diff/research-run-compare-a6ngew3y/不存在的记录.json' --out '/data/factory-tmp/auto-20261219-research-report-version-diff/research-run-compare-a6ngew3y/缺失记录对照.md'
++deep-research：未找到研究记录文件：/data/factory-tmp/auto-20261219-research-report-version-diff/research-run-compare-a6ngew3y/不存在的记录.json
++研究记录对照冒烟验证通过：来源增减、变化章节、两侧引用、无变化与缺失提示及输入只读。
++=== online source-check ===
++$ /tmp/research-report-version-diff-ci-venv/bin/python -m deep_research source-check /data/factory-tmp/auto-20261219-research-report-version-diff/source-check-smoke-gx281k3f/research-run.json --timeout 1
++# 已保存研究来源链接检查
++
++研究记录：`/data/factory-tmp/auto-20261219-research-report-version-diff/source-check-smoke-gx281k3f/research-run.json`
++
++共检查 3 条 HTTP(S) 来源链接：可访问 1 条、失效 1 条、发生重定向 1 条、无法连接 0 条。
++
++## 检查明细
++
++- **可访问** `source-success` 本地成功来源：HTTP 200；[来源链接](<http://127.0.0.1:36853/success>)
++- **失效** `source-missing` 本地 404 来源：HTTP 404；[来源链接](<http://127.0.0.1:36853/missing>)
++- **发生重定向** `source-redirect` 本地重定向来源：重定向后 HTTP 200；最终地址：http://127.0.0.1:36853/redirect-target；[来源链接](<http://127.0.0.1:36853/redirect>)
++=== offline source-check ===
++$ /tmp/research-report-version-diff-ci-venv/bin/python -m deep_research source-check /data/factory-tmp/auto-20261219-research-report-version-diff/source-check-smoke-gx281k3f/research-run.json --timeout 1
++# 已保存研究来源链接检查
++
++研究记录：`/data/factory-tmp/auto-20261219-research-report-version-diff/source-check-smoke-gx281k3f/research-run.json`
++
++共检查 3 条 HTTP(S) 来源链接：可访问 0 条、失效 0 条、发生重定向 0 条、无法连接 3 条。
++
++无法连接不一定代表链接失效，也可能由网络、DNS 或站点访问限制导致。
++
++## 检查明细
++
++- **无法连接** `source-success` 本地成功来源：[Errno 111] Connection refused；[来源链接](<http://127.0.0.1:36853/success>)
++- **无法连接** `source-missing` 本地 404 来源：[Errno 111] Connection refused；[来源链接](<http://127.0.0.1:36853/missing>)
++- **无法连接** `source-redirect` 本地重定向来源：[Errno 111] Connection refused；[来源链接](<http://127.0.0.1:36853/redirect>)
++source-check smoke passed: local success, 404, redirect, offline, and read-only JSON
++{"检查": "真实本地文档导入", "命令": "/tmp/research-report-version-diff-ci-venv/bin/python -m deep_research import '/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/来源甲' --name local-shade-a --output '/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/甲/报告.json'", "退出码": 0, "标准输出": "支持的文件（1 个）：\n  午后遮阳棚甲方测温记录.txt\n\n已读取 1 个文件，跳过 0 个。\n  已读取：午后遮阳棚甲方测温记录.txt\n已保存研究项目：/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/甲/报告.json", "标准错误": ""}
++{"检查": "通过公开会话接口保存结论", "命令": "/tmp/research-report-version-diff-ci-venv/bin/python -c '\nimport json\nimport sys\nfrom deep_research.resume_session import load_session, save_session\nproject = load_session(sys.argv[1])\nproject['\"'\"'question'\"'\"'] = sys.argv[2]\nproject['\"'\"'conclusions'\"'\"'] = json.loads(sys.argv[3])\nsave_session(sys.argv[1], project)\n' '/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/甲/报告.json' '社区设施观察甲' '[{\"text\": \"结论甲：午后遮阳棚下的体感温度低于露天路段。\", \"source_id\": \"local-1\"}, {\"text\": \"待核实：午后遮阳棚在周末是否改变风速。\"}]'", "退出码": 0, "标准输出": "", "标准错误": ""}
++{"检查": "真实本地文档导入", "命令": "/tmp/research-report-version-diff-ci-venv/bin/python -m deep_research import '/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/来源乙' --name local-shade-b --output '/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/乙/报告.json'", "退出码": 0, "标准输出": "支持的文件（1 个）：\n  午后遮阳棚乙方测温记录.txt\n\n已读取 1 个文件，跳过 0 个。\n  已读取：午后遮阳棚乙方测温记录.txt\n已保存研究项目：/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/乙/报告.json", "标准错误": ""}
++{"检查": "通过公开会话接口保存结论", "命令": "/tmp/research-report-version-diff-ci-venv/bin/python -c '\nimport json\nimport sys\nfrom deep_research.resume_session import load_session, save_session\nproject = load_session(sys.argv[1])\nproject['\"'\"'question'\"'\"'] = sys.argv[2]\nproject['\"'\"'conclusions'\"'\"'] = json.loads(sys.argv[3])\nsave_session(sys.argv[1], project)\n' '/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/乙/报告.json' '社区设施观察乙' '[{\"text\": \"结论乙：午后遮阳棚下的体感温度高于露天路段。\", \"source_id\": \"local-1\"}]'", "退出码": 0, "标准输出": "", "标准错误": ""}
++{"检查": "中文搜索帮助", "命令": "/tmp/research-report-version-diff-ci-venv/bin/python -m deep_research report-search --help", "退出码": 0, "标准输出": "用法： deep-research report-search [-h] --dir 报告目录 [--run 记录ID或报告路径]\n                                   [--limit 条数] [--out Markdown路径]\n                                   关键词\n\n在 --dir 指定的本地报告目录中搜索关键词，覆盖研究标题、结论、发现、已保存引用原文和 Markdown\n正文，不联网或调用模型。结果仅显示命中片段明确关联的引用。终端与 Markdown 导出均直接显示来源链接，无关联时明确提示。\n\n位置参数：\n  关键词               要搜索的关键词\n\n选项：\n  -h, --help        显示此帮助信息并退出\n  --dir 报告目录        要搜索的本地报告目录\n  --run 记录ID或报告路径   只搜索指定记录或 Markdown 文件，填写记录 ID 或报告目录中的 JSON/Markdown 路径\n  --limit 条数        最多返回的命中条数，必须为正整数（默认：不限制）\n  --out Markdown路径  将命中清单和来源链接导出为 Markdown", "标准错误": ""}
++{"检查": "中文关键词跨记录搜索", "命令": "/tmp/research-report-version-diff-ci-venv/bin/python -m deep_research report-search '午后遮阳棚' --dir '/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告'", "退出码": 0, "标准输出": "研究标题：社区设施观察乙\n记录ID：local-shade-b\n路径：/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/乙/报告.json\n相对路径：乙/报告.json\n行号：33\n位置：结论 [编号 1]\n原文：结论乙：午后遮阳棚下的体感温度高于露天路段。\n来源：[1] [午后遮阳棚乙方测温记录.txt](<file:///data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/%E6%9D%A5%E6%BA%90%E4%B9%99/%E5%8D%88%E5%90%8E%E9%81%AE%E9%98%B3%E6%A3%9A%E4%B9%99%E6%96%B9%E6%B5%8B%E6%B8%A9%E8%AE%B0%E5%BD%95.txt>)\n条目引用：[1]\n查看引用 [1]：deep-research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/乙/报告.json' --citation 1\n查看证据：deep-research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/乙/报告.json' --conclusion 1\n\n研究标题：社区设施观察乙\n记录ID：local-shade-b\n路径：/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/乙/报告.json\n相对路径：乙/报告.json\n行号：9\n位置：发现 [编号 1]\n原文：乙方原始摘录：午后遮阳棚下的体感温度比露天路段高三度。\n来源：[1] [午后遮阳棚乙方测温记录.txt](<file:///data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/%E6%9D%A5%E6%BA%90%E4%B9%99/%E5%8D%88%E5%90%8E%E9%81%AE%E9%98%B3%E6%A3%9A%E4%B9%99%E6%96%B9%E6%B5%8B%E6%B8%A9%E8%AE%B0%E5%BD%95.txt>)\n条目引用：[1]\n查看引用 [1]：deep-research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/乙/报告.json' --citation 1\n查看证据：deep-research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/乙/报告.json' --finding 1\n\n研究标题：社区设施观察乙\n记录ID：local-shade-b\n标题：午后遮阳棚乙方测温记录.txt\n路径：/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/乙/报告.json\n相对路径：乙/报告.json\n行号：9\n位置：引用 [编号 1]\n原文：乙方原始摘录：午后遮阳棚下的体感温度比露天路段高三度。\n来源：[1] [午后遮阳棚乙方测温记录.txt](<file:///data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/%E6%9D%A5%E6%BA%90%E4%B9%99/%E5%8D%88%E5%90%8E%E9%81%AE%E9%98%B3%E6%A3%9A%E4%B9%99%E6%96%B9%E6%B5%8B%E6%B8%A9%E8%AE%B0%E5%BD%95.txt>)\n条目引用：[1]\n查看引用 [1]：deep-research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/乙/报告.json' --citation 1\n\n研究标题：社区设施观察甲\n记录ID：local-shade-a\n路径：/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/甲/报告.json\n相对路径：甲/报告.json\n行号：33\n位置：结论 [编号 1]\n原文：结论甲：午后遮阳棚下的体感温度低于露天路段。\n来源：[1] [午后遮阳棚甲方测温记录.txt](<file:///data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/%E6%9D%A5%E6%BA%90%E7%94%B2/%E5%8D%88%E5%90%8E%E9%81%AE%E9%98%B3%E6%A3%9A%E7%94%B2%E6%96%B9%E6%B5%8B%E6%B8%A9%E8%AE%B0%E5%BD%95.txt>)\n条目引用：[1]\n查看引用 [1]：deep-research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/甲/报告.json' --citation 1\n查看证据：deep-research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/甲/报告.json' --conclusion 1\n\n研究标题：社区设施观察甲\n记录ID：local-shade-a\n路径：/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/甲/报告.json\n相对路径：甲/报告.json\n行号：37\n位置：结论 [编号 2]\n原文：待核实：午后遮阳棚在周末是否改变风速。\n来源：该片段未关联来源链接。\n条目引用：该片段未标注引用\n查看证据：deep-research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/甲/报告.json' --conclusion 2\n\n研究标题：社区设施观察甲\n记录ID：local-shade-a\n路径：/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/甲/报告.json\n相对路径：甲/报告.json\n行号：9\n位置：发现 [编号 1]\n原文：甲方原始摘录：午后遮阳棚下的体感温度比露天路段低三度。\n来源：[1] [午后遮阳棚甲方测温记录.txt](<file:///data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/%E6%9D%A5%E6%BA%90%E7%94%B2/%E5%8D%88%E5%90%8E%E9%81%AE%E9%98%B3%E6%A3%9A%E7%94%B2%E6%96%B9%E6%B5%8B%E6%B8%A9%E8%AE%B0%E5%BD%95.txt>)\n条目引用：[1]\n查看引用 [1]：deep-research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/甲/报告.json' --citation 1\n查看证据：deep-research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/甲/报告.json' --finding 1\n\n研究标题：社区设施观察甲\n记录ID：local-shade-a\n标题：午后遮阳棚甲方测温记录.txt\n路径：/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/甲/报告.json\n相对路径：甲/报告.json\n行号：9\n位置：引用 [编号 1]\n原文：甲方原始摘录：午后遮阳棚下的体感温度比露天路段低三度。\n来源：[1] [午后遮阳棚甲方测温记录.txt](<file:///data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/%E6%9D%A5%E6%BA%90%E7%94%B2/%E5%8D%88%E5%90%8E%E9%81%AE%E9%98%B3%E6%A3%9A%E7%94%B2%E6%96%B9%E6%B5%8B%E6%B8%A9%E8%AE%B0%E5%BD%95.txt>)\n条目引用：[1]\n查看引用 [1]：deep-research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/甲/报告.json' --citation 1", "标准错误": ""}
++{"检查": "按记录 ID 或 JSON 路径限定", "命令": "/tmp/research-report-version-diff-ci-venv/bin/python -m deep_research report-search '午后遮阳棚' --dir '/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告' --run local-shade-a", "退出码": 0, "标准输出": "研究标题：社区设施观察甲\n记录ID：local-shade-a\n路径：/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/甲/报告.json\n相对路径：甲/报告.json\n行号：33\n位置：结论 [编号 1]\n原文：结论甲：午后遮阳棚下的体感温度低于露天路段。\n来源：[1] [午后遮阳棚甲方测温记录.txt](<file:///data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/%E6%9D%A5%E6%BA%90%E7%94%B2/%E5%8D%88%E5%90%8E%E9%81%AE%E9%98%B3%E6%A3%9A%E7%94%B2%E6%96%B9%E6%B5%8B%E6%B8%A9%E8%AE%B0%E5%BD%95.txt>)\n条目引用：[1]\n查看引用 [1]：deep-research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/甲/报告.json' --citation 1\n查看证据：deep-research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/甲/报告.json' --conclusion 1\n\n研究标题：社区设施观察甲\n记录ID：local-shade-a\n路径：/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/甲/报告.json\n相对路径：甲/报告.json\n行号：37\n位置：结论 [编号 2]\n原文：待核实：午后遮阳棚在周末是否改变风速。\n来源：该片段未关联来源链接。\n条目引用：该片段未标注引用\n查看证据：deep-research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/甲/报告.json' --conclusion 2\n\n研究标题：社区设施观察甲\n记录ID：local-shade-a\n路径：/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/甲/报告.json\n相对路径：甲/报告.json\n行号：9\n位置：发现 [编号 1]\n原文：甲方原始摘录：午后遮阳棚下的体感温度比露天路段低三度。\n来源：[1] [午后遮阳棚甲方测温记录.txt](<file:///data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/%E6%9D%A5%E6%BA%90%E7%94%B2/%E5%8D%88%E5%90%8E%E9%81%AE%E9%98%B3%E6%A3%9A%E7%94%B2%E6%96%B9%E6%B5%8B%E6%B8%A9%E8%AE%B0%E5%BD%95.txt>)\n条目引用：[1]\n查看引用 [1]：deep-research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/甲/报告.json' --citation 1\n查看证据：deep-research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/甲/报告.json' --finding 1\n\n研究标题：社区设施观察甲\n记录ID：local-shade-a\n标题：午后遮阳棚甲方测温记录.txt\n路径：/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/甲/报告.json\n相对路径：甲/报告.json\n行号：9\n位置：引用 [编号 1]\n原文：甲方原始摘录：午后遮阳棚下的体感温度比露天路段低三度。\n来源：[1] [午后遮阳棚甲方测温记录.txt](<file:///data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/%E6%9D%A5%E6%BA%90%E7%94%B2/%E5%8D%88%E5%90%8E%E9%81%AE%E9%98%B3%E6%A3%9A%E7%94%B2%E6%96%B9%E6%B5%8B%E6%B8%A9%E8%AE%B0%E5%BD%95.txt>)\n条目引用：[1]\n查看引用 [1]：deep-research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/甲/报告.json' --citation 1", "标准错误": ""}
++{"检查": "按记录 ID 或 JSON 路径限定", "命令": "/tmp/research-report-version-diff-ci-venv/bin/python -m deep_research report-search '午后遮阳棚' --dir '/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告' --run '/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/乙/报告.json'", "退出码": 0, "标准输出": "研究标题：社区设施观察乙\n记录ID：local-shade-b\n路径：/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/乙/报告.json\n相对路径：乙/报告.json\n行号：33\n位置：结论 [编号 1]\n原文：结论乙：午后遮阳棚下的体感温度高于露天路段。\n来源：[1] [午后遮阳棚乙方测温记录.txt](<file:///data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/%E6%9D%A5%E6%BA%90%E4%B9%99/%E5%8D%88%E5%90%8E%E9%81%AE%E9%98%B3%E6%A3%9A%E4%B9%99%E6%96%B9%E6%B5%8B%E6%B8%A9%E8%AE%B0%E5%BD%95.txt>)\n条目引用：[1]\n查看引用 [1]：deep-research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/乙/报告.json' --citation 1\n查看证据：deep-research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/乙/报告.json' --conclusion 1\n\n研究标题：社区设施观察乙\n记录ID：local-shade-b\n路径：/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/乙/报告.json\n相对路径：乙/报告.json\n行号：9\n位置：发现 [编号 1]\n原文：乙方原始摘录：午后遮阳棚下的体感温度比露天路段高三度。\n来源：[1] [午后遮阳棚乙方测温记录.txt](<file:///data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/%E6%9D%A5%E6%BA%90%E4%B9%99/%E5%8D%88%E5%90%8E%E9%81%AE%E9%98%B3%E6%A3%9A%E4%B9%99%E6%96%B9%E6%B5%8B%E6%B8%A9%E8%AE%B0%E5%BD%95.txt>)\n条目引用：[1]\n查看引用 [1]：deep-research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/乙/报告.json' --citation 1\n查看证据：deep-research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/乙/报告.json' --finding 1\n\n研究标题：社区设施观察乙\n记录ID：local-shade-b\n标题：午后遮阳棚乙方测温记录.txt\n路径：/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/乙/报告.json\n相对路径：乙/报告.json\n行号：9\n位置：引用 [编号 1]\n原文：乙方原始摘录：午后遮阳棚下的体感温度比露天路段高三度。\n来源：[1] [午后遮阳棚乙方测温记录.txt](<file:///data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/%E6%9D%A5%E6%BA%90%E4%B9%99/%E5%8D%88%E5%90%8E%E9%81%AE%E9%98%B3%E6%A3%9A%E4%B9%99%E6%96%B9%E6%B5%8B%E6%B8%A9%E8%AE%B0%E5%BD%95.txt>)\n条目引用：[1]\n查看引用 [1]：deep-research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/乙/报告.json' --citation 1", "标准错误": ""}
++{"检查": "限制返回一条命中", "命令": "/tmp/research-report-version-diff-ci-venv/bin/python -m deep_research report-search '午后遮阳棚' --dir '/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告' --limit 1", "退出码": 0, "标准输出": "研究标题：社区设施观察乙\n记录ID：local-shade-b\n路径：/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/乙/报告.json\n相对路径：乙/报告.json\n行号：33\n位置：结论 [编号 1]\n原文：结论乙：午后遮阳棚下的体感温度高于露天路段。\n来源：[1] [午后遮阳棚乙方测温记录.txt](<file:///data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/%E6%9D%A5%E6%BA%90%E4%B9%99/%E5%8D%88%E5%90%8E%E9%81%AE%E9%98%B3%E6%A3%9A%E4%B9%99%E6%96%B9%E6%B5%8B%E6%B8%A9%E8%AE%B0%E5%BD%95.txt>)\n条目引用：[1]\n查看引用 [1]：deep-research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/乙/报告.json' --citation 1\n查看证据：deep-research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/乙/报告.json' --conclusion 1", "标准错误": ""}
++{"检查": "无引用片段不借用同报告的引用", "命令": "/tmp/research-report-version-diff-ci-venv/bin/python -m deep_research report-search '待核实' --dir '/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告'", "退出码": 0, "标准输出": "研究标题：社区设施观察甲\n记录ID：local-shade-a\n路径：/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/甲/报告.json\n相对路径：甲/报告.json\n行号：37\n位置：结论 [编号 2]\n原文：待核实：午后遮阳棚在周末是否改变风速。\n来源：该片段未关联来源链接。\n条目引用：该片段未标注引用\n查看证据：deep-research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/甲/报告.json' --conclusion 2", "标准错误": ""}
++{"检查": "研究标题搜索", "命令": "/tmp/research-report-version-diff-ci-venv/bin/python -m deep_research report-search '设施观察甲' --dir '/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告'", "退出码": 0, "标准输出": "研究标题：社区设施观察甲\n记录ID：local-shade-a\n路径：/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/甲/报告.json\n相对路径：甲/报告.json\n行号：12\n位置：标题\n原文：社区设施观察甲\n来源：该片段未关联来源链接。\n条目引用：该片段未标注引用", "标准错误": ""}
++{"检查": "执行搜索结果中的证据回读命令", "命令": "/tmp/research-report-version-diff-ci-venv/bin/python -m deep_research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/甲/报告.json' --citation 1", "退出码": 0, "标准输出": "引用 [1]\n标题：午后遮阳棚甲方测温记录.txt\n来源 ID：local-1\nURL：file:///data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/%E6%9D%A5%E6%BA%90%E7%94%B2/%E5%8D%88%E5%90%8E%E9%81%AE%E9%98%B3%E6%A3%9A%E7%94%B2%E6%96%B9%E6%B5%8B%E6%B8%A9%E8%AE%B0%E5%BD%95.txt\n原文：\n甲方原始摘录：午后遮阳棚下的体感温度比露天路段低三度。\n已保存证据摘录：\n甲方原始摘录：午后遮阳棚下的体感温度比露天路段低三度。", "标准错误": ""}
++{"检查": "执行搜索结果中的证据回读命令", "命令": "/tmp/research-report-version-diff-ci-venv/bin/python -m deep_research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/甲/报告.json' --conclusion 1", "退出码": 0, "标准输出": "结论 [1]\n内容：结论甲：午后遮阳棚下的体感温度低于露天路段。\n关联引用：[1]\n\n引用 [1]\n标题：午后遮阳棚甲方测温记录.txt\n来源 ID：local-1\nURL：file:///data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/%E6%9D%A5%E6%BA%90%E7%94%B2/%E5%8D%88%E5%90%8E%E9%81%AE%E9%98%B3%E6%A3%9A%E7%94%B2%E6%96%B9%E6%B5%8B%E6%B8%A9%E8%AE%B0%E5%BD%95.txt\n原文：\n甲方原始摘录：午后遮阳棚下的体感温度比露天路段低三度。\n已保存证据摘录：\n甲方原始摘录：午后遮阳棚下的体感温度比露天路段低三度。", "标准错误": ""}
++{"检查": "执行搜索结果中的证据回读命令", "命令": "/tmp/research-report-version-diff-ci-venv/bin/python -m deep_research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/甲/报告.json' --conclusion 2", "退出码": 0, "标准输出": "结论 [2]\n内容：待核实：午后遮阳棚在周末是否改变风速。\n关联引用：无", "标准错误": ""}
++{"检查": "执行搜索结果中的证据回读命令", "命令": "/tmp/research-report-version-diff-ci-venv/bin/python -m deep_research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/甲/报告.json' --finding 1", "退出码": 0, "标准输出": "发现 [1]\n内容：甲方原始摘录：午后遮阳棚下的体感温度比露天路段低三度。\n关联引用：[1]\n\n引用 [1]\n标题：午后遮阳棚甲方测温记录.txt\n来源 ID：local-1\nURL：file:///data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/%E6%9D%A5%E6%BA%90%E7%94%B2/%E5%8D%88%E5%90%8E%E9%81%AE%E9%98%B3%E6%A3%9A%E7%94%B2%E6%96%B9%E6%B5%8B%E6%B8%A9%E8%AE%B0%E5%BD%95.txt\n原文：\n甲方原始摘录：午后遮阳棚下的体感温度比露天路段低三度。\n已保存证据摘录：\n甲方原始摘录：午后遮阳棚下的体感温度比露天路段低三度。", "标准错误": ""}
++{"检查": "执行搜索结果中的证据回读命令", "命令": "/tmp/research-report-version-diff-ci-venv/bin/python -m deep_research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/乙/报告.json' --citation 1", "退出码": 0, "标准输出": "引用 [1]\n标题：午后遮阳棚乙方测温记录.txt\n来源 ID：local-1\nURL：file:///data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/%E6%9D%A5%E6%BA%90%E4%B9%99/%E5%8D%88%E5%90%8E%E9%81%AE%E9%98%B3%E6%A3%9A%E4%B9%99%E6%96%B9%E6%B5%8B%E6%B8%A9%E8%AE%B0%E5%BD%95.txt\n原文：\n乙方原始摘录：午后遮阳棚下的体感温度比露天路段高三度。\n已保存证据摘录：\n乙方原始摘录：午后遮阳棚下的体感温度比露天路段高三度。", "标准错误": ""}
++{"检查": "执行搜索结果中的证据回读命令", "命令": "/tmp/research-report-version-diff-ci-venv/bin/python -m deep_research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/乙/报告.json' --conclusion 1", "退出码": 0, "标准输出": "结论 [1]\n内容：结论乙：午后遮阳棚下的体感温度高于露天路段。\n关联引用：[1]\n\n引用 [1]\n标题：午后遮阳棚乙方测温记录.txt\n来源 ID：local-1\nURL：file:///data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/%E6%9D%A5%E6%BA%90%E4%B9%99/%E5%8D%88%E5%90%8E%E9%81%AE%E9%98%B3%E6%A3%9A%E4%B9%99%E6%96%B9%E6%B5%8B%E6%B8%A9%E8%AE%B0%E5%BD%95.txt\n原文：\n乙方原始摘录：午后遮阳棚下的体感温度比露天路段高三度。\n已保存证据摘录：\n乙方原始摘录：午后遮阳棚下的体感温度比露天路段高三度。", "标准错误": ""}
++{"检查": "执行搜索结果中的证据回读命令", "命令": "/tmp/research-report-version-diff-ci-venv/bin/python -m deep_research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告/乙/报告.json' --finding 1", "退出码": 0, "标准输出": "发现 [1]\n内容：乙方原始摘录：午后遮阳棚下的体感温度比露天路段高三度。\n关联引用：[1]\n\n引用 [1]\n标题：午后遮阳棚乙方测温记录.txt\n来源 ID：local-1\nURL：file:///data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/%E6%9D%A5%E6%BA%90%E4%B9%99/%E5%8D%88%E5%90%8E%E9%81%AE%E9%98%B3%E6%A3%9A%E4%B9%99%E6%96%B9%E6%B5%8B%E6%B8%A9%E8%AE%B0%E5%BD%95.txt\n原文：\n乙方原始摘录：午后遮阳棚下的体感温度比露天路段高三度。\n已保存证据摘录：\n乙方原始摘录：午后遮阳棚下的体感温度比露天路段高三度。", "标准错误": ""}
++{"检查": "无匹配", "命令": "/tmp/research-report-version-diff-ci-venv/bin/python -m deep_research report-search '绝对不存在的月面饮水设施' --dir '/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/报告'", "退出码": 0, "标准输出": "未找到匹配内容。", "标准错误": ""}
++{"检查": "空报告目录", "命令": "/tmp/research-report-version-diff-ci-venv/bin/python -m deep_research report-search '午后遮阳棚' --dir '/data/factory-tmp/auto-20261219-research-report-version-diff/local-report-search-chsu406g/空库'", "退出码": 0, "标准输出": "报告目录中没有可搜索的研究记录。", "标准错误": ""}
++冒烟通过：2 份真实导入报告，7 条独立结果，20 次真实子进程；网络与模型调用为零，原始 JSON 字节未变。
++验收工作目录：/data/factory-tmp/auto-20261219-research-report-version-diff/local-passage-search-d81q__7z
++命令清单：/data/factory-tmp/auto-20261219-research-report-version-diff/local-passage-search-d81q__7z/artifacts/commands.json
++输入哈希清单：/data/factory-tmp/auto-20261219-research-report-version-diff/local-passage-search-d81q__7z/artifacts/input-hashes.json
++阶段：中文段落搜索
++工作目录：/data/factory-tmp/auto-20261219-research-report-version-diff/local-passage-search-d81q__7z
++命令：/tmp/research-report-version-diff-ci-venv/bin/python -m deep_research report-search '蓝花楹' --dir /data/factory-tmp/auto-20261219-research-report-version-diff/local-passage-search-d81q__7z/reports --out /data/factory-tmp/auto-20261219-research-report-version-diff/local-passage-search-d81q__7z/artifacts/matching-results.md
++退出码：0
++标准输出文件：/data/factory-tmp/auto-20261219-research-report-version-diff/local-passage-search-d81q__7z/artifacts/中文段落搜索.stdout.txt
++标准错误文件：/data/factory-tmp/auto-20261219-research-report-version-diff/local-passage-search-d81q__7z/artifacts/中文段落搜索.stderr.txt
++结果产物：/data/factory-tmp/auto-20261219-research-report-version-diff/local-passage-search-d81q__7z/artifacts/matching-results.md
++阶段：来源映射回读
++工作目录：/data/factory-tmp/auto-20261219-research-report-version-diff/local-passage-search-d81q__7z
++命令：/tmp/research-report-version-diff-ci-venv/bin/python -m deep_research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/local-passage-search-d81q__7z/reports/引用映射.json' --citation 2
++退出码：0
++标准输出文件：/data/factory-tmp/auto-20261219-research-report-version-diff/local-passage-search-d81q__7z/artifacts/来源映射回读.stdout.txt
++标准错误文件：/data/factory-tmp/auto-20261219-research-report-version-diff/local-passage-search-d81q__7z/artifacts/来源映射回读.stderr.txt
++阶段：空结果搜索
++工作目录：/data/factory-tmp/auto-20261219-research-report-version-diff/local-passage-search-d81q__7z
++命令：/tmp/research-report-version-diff-ci-venv/bin/python -m deep_research report-search '绝无此词-LOCAL-PASSAGE-731' --dir /data/factory-tmp/auto-20261219-research-report-version-diff/local-passage-search-d81q__7z/reports --out /data/factory-tmp/auto-20261219-research-report-version-diff/local-passage-search-d81q__7z/artifacts/empty-results.md
++退出码：0
++标准输出文件：/data/factory-tmp/auto-20261219-research-report-version-diff/local-passage-search-d81q__7z/artifacts/空结果搜索.stdout.txt
++标准错误文件：/data/factory-tmp/auto-20261219-research-report-version-diff/local-passage-search-d81q__7z/artifacts/空结果搜索.stderr.txt
++结果产物：/data/factory-tmp/auto-20261219-research-report-version-diff/local-passage-search-d81q__7z/artifacts/empty-results.md
++夹具目录：/data/factory-tmp/auto-20261219-research-report-version-diff/local-passage-search-d81q__7z/reports
++命令清单：/data/factory-tmp/auto-20261219-research-report-version-diff/local-passage-search-d81q__7z/artifacts/commands.json
++输入哈希清单：/data/factory-tmp/auto-20261219-research-report-version-diff/local-passage-search-d81q__7z/artifacts/input-hashes.json
++本地段落搜索冒烟验收通过：中文命中、路径与章节隔离、逐条来源归属、目录范围、未引用提示、空结果及输入只读。
++{"检查":"report-search 帮助","命令":"python -m deep_research report-search --help","退出码":0,"标准输出":"用法： deep-research report-search [-h] --dir 报告目录 [--run 记录ID或报告路径]\n                                   [--limit 条数] [--out Markdown路径]\n                                   关键词\n\n在 --dir 指定的本地报告目录中搜索关键词，覆盖研究标题、结论、发现、已保存引用原文和 Markdown\n正文，不联网或调用模型。结果仅显示命中片段明确关联的引用。终端与 Markdown 导出均直接显示来源链接，无关联时明确提示。\n\n位置参数：\n  关键词               要搜索的关键词\n\n选项：\n  -h, --help        显示此帮助信息并退出\n  --dir 报告目录        要搜索的本地报告目录\n  --run 记录ID或报告路径   只搜索指定记录或 Markdown 文件，填写记录 ID 或报告目录中的 JSON/Markdown 路径\n  --limit 条数        最多返回的命中条数，必须为正整数（默认：不限制）\n  --out Markdown路径  将命中清单和来源链接导出为 Markdown"}
++{"检查":"中文关键词跨报告搜索","命令":"python -m deep_research report-search '午后' --dir '/data/factory-tmp/auto-20261219-research-report-version-diff/saved-report-search-smoke-9n0c_lhl/保存的脱敏报告'","退出码":0,"标准输出":"研究标题：脱敏演示：归档的遮阳设施记录\n记录ID：遮阳棚\n路径：/data/factory-tmp/auto-20261219-research-report-version-diff/saved-report-search-smoke-9n0c_lhl/保存的脱敏报告/归档/遮阳棚.json\n相对路径：归档/遮阳棚.json\n行号：5\n位置：结论 [编号 1]\n原文：结论丁：午后归档遮阳棚下仍记录到较低体感温度。\n来源：[1] [归档报告的遮阳棚测温记录](<https://example.org/report-search/archived-shade>)\n条目引用：[1]\n查看引用 [1]：deep-research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/saved-report-search-smoke-9n0c_lhl/保存的脱敏报告/归档/遮阳棚.json' --citation 1\n查看证据：deep-research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/saved-report-search-smoke-9n0c_lhl/保存的脱敏报告/归档/遮阳棚.json' --conclusion 1\n\n研究标题：脱敏演示：归档的遮阳设施记录\n记录ID：遮阳棚\n路径：/data/factory-tmp/auto-20261219-research-report-version-diff/saved-report-search-smoke-9n0c_lhl/保存的脱敏报告/归档/遮阳棚.json\n相对路径：归档/遮阳棚.json\n行号：14\n位置：发现 [编号 1]\n原文：脱敏摘录：午后归档遮阳棚下记录到较低体感温度。\n来源：[1] [归档报告的遮阳棚测温记录](<https://example.org/report-search/archived-shade>)\n条目引用：[1]\n查看引用 [1]：deep-research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/saved-report-search-smoke-9n0c_lhl/保存的脱敏报告/归档/遮阳棚.json' --citation 1\n查看证据：deep-research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/saved-report-search-smoke-9n0c_lhl/保存的脱敏报告/归档/遮阳棚.json' --finding 1\n\n研究标题：脱敏演示：归档的遮阳设施记录\n记录ID：遮阳棚\n标题：归档报告的遮阳棚测温记录\n路径：/data/factory-tmp/auto-20261219-research-report-version-diff/saved-report-search-smoke-9n0c_lhl/保存的脱敏报告/归档/遮阳棚.json\n相对路径：归档/遮阳棚.json\n行号：14\n位置：引用 [编号 1]\n原文：脱敏摘录：午后归档遮阳棚下记录到较低体感温度。\n来源：[1] [归档报告的遮阳棚测温记录](<https://example.org/report-search/archived-shade>)\n条目引用：[1]\n查看引用 [1]：deep-research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/saved-report-search-smoke-9n0c_lhl/保存的脱敏报告/归档/遮阳棚.json' --citation 1\n\n研究标题：脱敏演示：街道树荫降温观察\n记录ID：街树\n路径：/data/factory-tmp/auto-20261219-research-report-version-diff/saved-report-search-smoke-9n0c_lhl/保存的脱敏报告/街树.json\n相对路径：街树.json\n行号：5\n位置：结论 [编号 1]\n原文：结论丙：午后街树树荫降低步道表面温度。\n来源：[1] [报告丙的街树温度记录](<https://example.org/report-search/tree>)\n条目引用：[1]\n查看引用 [1]：deep-research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/saved-report-search-smoke-9n0c_lhl/保存的脱敏报告/街树.json' --citation 1\n查看证据：deep-research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/saved-report-search-smoke-9n0c_lhl/保存的脱敏报告/街树.json' --conclusion 1\n\n研究标题：脱敏演示：街道树荫降温观察\n记录ID：街树\n路径：/data/factory-tmp/auto-20261219-research-report-version-diff/saved-report-search-smoke-9n0c_lhl/保存的脱敏报告/街树.json\n相对路径：街树.json\n行号：14\n位置：发现 [编号 1]\n原文：脱敏摘录：午后街树树荫覆盖处的步道表面温度较低。\n来源：[1] [报告丙的街树温度记录](<https://example.org/report-search/tree>)\n条目引用：[1]\n查看引用 [1]：deep-research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/saved-report-search-smoke-9n0c_lhl/保存的脱敏报告/街树.json' --citation 1\n查看证据：deep-research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/saved-report-search-smoke-9n0c_lhl/保存的脱敏报告/街树.json' --finding 1\n\n研究标题：脱敏演示：街道树荫降温观察\n记录ID：街树\n标题：报告丙的街树温度记录\n路径：/data/factory-tmp/auto-20261219-research-report-version-diff/saved-report-search-smoke-9n0c_lhl/保存的脱敏报告/街树.json\n相对路径：街树.json\n行号：14\n位置：引用 [编号 1]\n原文：脱敏摘录：午后街树树荫覆盖处的步道表面温度较低。\n来源：[1] [报告丙的街树温度记录](<https://example.org/report-search/tree>)\n条目引用：[1]\n查看引用 [1]：deep-research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/saved-report-search-smoke-9n0c_lhl/保存的脱敏报告/街树.json' --citation 1\n\n研究标题：脱敏演示：社区遮阳设施效果观察\n记录ID：遮阳棚\n路径：/data/factory-tmp/auto-20261219-research-report-version-diff/saved-report-search-smoke-9n0c_lhl/保存的脱敏报告/遮阳棚.json\n相对路径：遮阳棚.json\n行号：5\n位置：结论 [编号 1]\n原文：结论甲：午后遮阳棚下的体感温度低于露天路段。\n来源：[1] [报告甲的遮阳棚测温记录](<https://example.org/report-search/shade>)\n条目引用：[1]\n查看引用 [1]：deep-research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/saved-report-search-smoke-9n0c_lhl/保存的脱敏报告/遮阳棚.json' --citation 1\n查看证据：deep-research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/saved-report-search-smoke-9n0c_lhl/保存的脱敏报告/遮阳棚.json' --conclusion 1\n\n研究标题：脱敏演示：社区遮阳设施效果观察\n记录ID：遮阳棚\n路径：/data/factory-tmp/auto-20261219-research-report-version-diff/saved-report-search-smoke-9n0c_lhl/保存的脱敏报告/遮阳棚.json\n相对路径：遮阳棚.json\n行号：14\n位置：发现 [编号 1]\n原文：脱敏摘录：午后遮阳棚下记录到较低体感温度。\n来源：[1] [报告甲的遮阳棚测温记录](<https://example.org/report-search/shade>)\n条目引用：[1]\n查看引用 [1]：deep-research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/saved-report-search-smoke-9n0c_lhl/保存的脱敏报告/遮阳棚.json' --citation 1\n查看证据：deep-research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/saved-report-search-smoke-9n0c_lhl/保存的脱敏报告/遮阳棚.json' --finding 1\n\n研究标题：脱敏演示：社区遮阳设施效果观察\n记录ID：遮阳棚\n标题：报告甲的遮阳棚测温记录\n路径：/data/factory-tmp/auto-20261219-research-report-version-diff/saved-report-search-smoke-9n0c_lhl/保存的脱敏报告/遮阳棚.json\n相对路径：遮阳棚.json\n行号：14\n位置：引用 [编号 1]\n原文：脱敏摘录：午后遮阳棚下记录到较低体感温度。\n来源：[1] [报告甲的遮阳棚测温记录](<https://example.org/report-search/shade>)\n条目引用：[1]\n查看引用 [1]：deep-research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/saved-report-search-smoke-9n0c_lhl/保存的脱敏报告/遮阳棚.json' --citation 1"}
++{"检查":"打开 遮阳棚.json 的搜索证据","命令":"python -m deep_research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/saved-report-search-smoke-9n0c_lhl/保存的脱敏报告/归档/遮阳棚.json' --citation 1","退出码":0,"标准输出":"引用 [1]\n标题：归档报告的遮阳棚测温记录\n来源 ID：demo-archived-shade-source\nURL：https://example.org/report-search/archived-shade\n原文：\n脱敏摘录：午后归档遮阳棚下记录到较低体感温度。\n已保存证据摘录：\n脱敏摘录：午后归档遮阳棚下记录到较低体感温度。"}
++{"检查":"打开 遮阳棚.json 的搜索证据","命令":"python -m deep_research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/saved-report-search-smoke-9n0c_lhl/保存的脱敏报告/归档/遮阳棚.json' --conclusion 1","退出码":0,"标准输出":"结论 [1]\n内容：结论丁：午后归档遮阳棚下仍记录到较低体感温度。\n关联引用：[1]\n\n引用 [1]\n标题：归档报告的遮阳棚测温记录\n来源 ID：demo-archived-shade-source\nURL：https://example.org/report-search/archived-shade\n原文：\n脱敏摘录：午后归档遮阳棚下记录到较低体感温度。\n已保存证据摘录：\n脱敏摘录：午后归档遮阳棚下记录到较低体感温度。"}
++{"检查":"打开 遮阳棚.json 的搜索证据","命令":"python -m deep_research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/saved-report-search-smoke-9n0c_lhl/保存的脱敏报告/归档/遮阳棚.json' --finding 1","退出码":0,"标准输出":"发现 [1]\n内容：脱敏摘录：午后归档遮阳棚下记录到较低体感温度。\n关联引用：[1]\n\n引用 [1]\n标题：归档报告的遮阳棚测温记录\n来源 ID：demo-archived-shade-source\nURL：https://example.org/report-search/archived-shade\n原文：\n脱敏摘录：午后归档遮阳棚下记录到较低体感温度。\n已保存证据摘录：\n脱敏摘录：午后归档遮阳棚下记录到较低体感温度。"}
++{"检查":"打开 街树.json 的搜索证据","命令":"python -m deep_research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/saved-report-search-smoke-9n0c_lhl/保存的脱敏报告/街树.json' --citation 1","退出码":0,"标准输出":"引用 [1]\n标题：报告丙的街树温度记录\n来源 ID：demo-tree-source\nURL：https://example.org/report-search/tree\n原文：\n脱敏摘录：午后街树树荫覆盖处的步道表面温度较低。\n已保存证据摘录：\n脱敏摘录：午后街树树荫覆盖处的步道表面温度较低。"}
++{"检查":"打开 街树.json 的搜索证据","命令":"python -m deep_research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/saved-report-search-smoke-9n0c_lhl/保存的脱敏报告/街树.json' --conclusion 1","退出码":0,"标准输出":"结论 [1]\n内容：结论丙：午后街树树荫降低步道表面温度。\n关联引用：[1]\n\n引用 [1]\n标题：报告丙的街树温度记录\n来源 ID：demo-tree-source\nURL：https://example.org/report-search/tree\n原文：\n脱敏摘录：午后街树树荫覆盖处的步道表面温度较低。\n已保存证据摘录：\n脱敏摘录：午后街树树荫覆盖处的步道表面温度较低。"}
++{"检查":"打开 街树.json 的搜索证据","命令":"python -m deep_research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/saved-report-search-smoke-9n0c_lhl/保存的脱敏报告/街树.json' --finding 1","退出码":0,"标准输出":"发现 [1]\n内容：脱敏摘录：午后街树树荫覆盖处的步道表面温度较低。\n关联引用：[1]\n\n引用 [1]\n标题：报告丙的街树温度记录\n来源 ID：demo-tree-source\nURL：https://example.org/report-search/tree\n原文：\n脱敏摘录：午后街树树荫覆盖处的步道表面温度较低。\n已保存证据摘录：\n脱敏摘录：午后街树树荫覆盖处的步道表面温度较低。"}
++{"检查":"打开 遮阳棚.json 的搜索证据","命令":"python -m deep_research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/saved-report-search-smoke-9n0c_lhl/保存的脱敏报告/遮阳棚.json' --citation 1","退出码":0,"标准输出":"引用 [1]\n标题：报告甲的遮阳棚测温记录\n来源 ID：demo-shade-source\nURL：https://example.org/report-search/shade\n原文：\n脱敏摘录：午后遮阳棚下记录到较低体感温度。\n已保存证据摘录：\n脱敏摘录：午后遮阳棚下记录到较低体感温度。"}
++{"检查":"打开 遮阳棚.json 的搜索证据","命令":"python -m deep_research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/saved-report-search-smoke-9n0c_lhl/保存的脱敏报告/遮阳棚.json' --conclusion 1","退出码":0,"标准输出":"结论 [1]\n内容：结论甲：午后遮阳棚下的体感温度低于露天路段。\n关联引用：[1]\n\n引用 [1]\n标题：报告甲的遮阳棚测温记录\n来源 ID：demo-shade-source\nURL：https://example.org/report-search/shade\n原文：\n脱敏摘录：午后遮阳棚下记录到较低体感温度。\n已保存证据摘录：\n脱敏摘录：午后遮阳棚下记录到较低体感温度。"}
++{"检查":"打开 遮阳棚.json 的搜索证据","命令":"python -m deep_research report-evidence '/data/factory-tmp/auto-20261219-research-report-version-diff/saved-report-search-smoke-9n0c_lhl/保存的脱敏报告/遮阳棚.json' --finding 1","退出码":0,"标准输出":"发现 [1]\n内容：脱敏摘录：午后遮阳棚下记录到较低体感温度。\n关联引用：[1]\n\n引用 [1]\n标题：报告甲的遮阳棚测温记录\n来源 ID：demo-shade-source\nURL：https://example.org/report-search/shade\n原文：\n脱敏摘录：午后遮阳棚下记录到较低体感温度。\n已保存证据摘录：\n脱敏摘录：午后遮阳棚下记录到较低体感温度。"}
++{"检查":"无匹配查询","命令":"python -m deep_research report-search '完全不存在的检索词ZQX731' --dir '/data/factory-tmp/auto-20261219-research-report-version-diff/saved-report-search-smoke-9n0c_lhl/保存的脱敏报告'","退出码":0,"标准输出":"未找到匹配内容。"}
++{"验收":"通过","匹配报告":["归档/遮阳棚.json","街树.json","遮阳棚.json"],"无匹配":true,"实际执行的report-evidence命令":9,"网络调用":0,"输入SHA256":{"归档/遮阳棚.json":"43b52d52768eb881d32a53f08163ac0f3b5fabaede324846bff781f77313ba5b","街树.json":"eaf01d36c51112f96d5062a929544fbe2504eefc54919b8e92067b6b17ad0477","遮阳棚.json":"0bc3c574f004f16c77273cbf81048bd8e80b05f970fde3dad28e84c859ecf924","饮水点.json":"d354590d4a6d7d63f3fa5d6fc7c9fa3fa31990f39c12918042b594252e0d9f7d"},"输入未修改":true}
++执行正式 CLI：/tmp/research-report-version-diff-ci-venv/bin/python -m deep_research report-search '树荫' --dir /data/factory-tmp/auto-20261219-research-report-version-diff/report-fulltext-search-84bhzbqt/reports
++执行正式 CLI：/tmp/research-report-version-diff-ci-venv/bin/python -m deep_research report-search '绝无此词' --dir /data/factory-tmp/auto-20261219-research-report-version-diff/report-fulltext-search-84bhzbqt/reports
++执行正式 CLI：/tmp/research-report-version-diff-ci-venv/bin/python -m deep_research report-search '树荫' --dir /data/factory-tmp/auto-20261219-research-report-version-diff/report-fulltext-search-84bhzbqt/reports --out '/data/factory-tmp/auto-20261219-research-report-version-diff/report-fulltext-search-84bhzbqt/exports/搜索结果.md'
++JSON/Markdown 报告全文搜索冒烟验证通过：跨文件路径、行号、命中上下文、无命中提示及只读导出均符合预期。
++执行仓库 CLI 入口：/tmp/research-report-version-diff-ci-venv/bin/python -m deep_research.cli import /data/factory-tmp/auto-20261219-research-report-version-diff/report-comparison-smoke-axkr7yml/before --name garden-before --output /data/factory-tmp/auto-20261219-research-report-version-diff/report-comparison-smoke-axkr7yml/records/first.json
++支持的文件（1 个）：
++  volunteer-log.txt
++
++已读取 1 个文件，跳过 0 个。
++  已读取：volunteer-log.txt
++已保存研究项目：/data/factory-tmp/auto-20261219-research-report-version-diff/report-comparison-smoke-axkr7yml/records/first.json
++正式 CLI 退出码：0
++执行仓库 CLI 入口：/tmp/research-report-version-diff-ci-venv/bin/python -m deep_research.cli import /data/factory-tmp/auto-20261219-research-report-version-diff/report-comparison-smoke-axkr7yml/after --name garden-after --output /data/factory-tmp/auto-20261219-research-report-version-diff/report-comparison-smoke-axkr7yml/records/second.json
++支持的文件（1 个）：
++  soil-sensors.txt
++
++已读取 1 个文件，跳过 0 个。
++  已读取：soil-sensors.txt
++已保存研究项目：/data/factory-tmp/auto-20261219-research-report-version-diff/report-comparison-smoke-axkr7yml/records/second.json
++正式 CLI 退出码：0
++执行仓库 CLI 入口：/tmp/research-report-version-diff-ci-venv/bin/python -m deep_research.cli report-compare garden-before garden-after --dir /data/factory-tmp/auto-20261219-research-report-version-diff/report-comparison-smoke-axkr7yml/records
++# 报告文本比较
++
++- 对比前：`/data/factory-tmp/auto-20261219-research-report-version-diff/report-comparison-smoke-axkr7yml/records/first.json`
++- 对比后：`/data/factory-tmp/auto-20261219-research-report-version-diff/report-comparison-smoke-axkr7yml/records/second.json`
++- 比较方向：对比前（较早版本） → 对比后（较新版本）
++
++变化摘要：章节新增 0、删除 0、修改 2；来源新增 1、删除 1、修改 0、仅重编号 0。
++
++文本变化不自动代表事实已被修正，请结合来源和上下文人工核对。
++
++## 章节变化
++
++### 修改 · 研究结论
++
++**逐行差异**
++
++```diff
++--- /data/factory-tmp/auto-20261219-research-report-version-diff/report-comparison-smoke-axkr7yml/records/first.json / 研究结论
+++++ /data/factory-tmp/auto-20261219-research-report-version-diff/report-comparison-smoke-axkr7yml/records/second.json / 研究结论
++@@ -1 +1 @@
++-- 夏季灌溉用水减少 12%。
+++- 夏季灌溉用水减少 18%。
++```
++
++### 修改 · 证据与发现 / 发现 1
++
++**逐行差异**
++
++```diff
++--- /data/factory-tmp/auto-20261219-research-report-version-diff/report-comparison-smoke-axkr7yml/records/first.json / 证据与发现 / 发现 1
+++++ /data/factory-tmp/auto-20261219-research-report-version-diff/report-comparison-smoke-axkr7yml/records/second.json / 证据与发现 / 发现 1
++@@ -1,3 +1,3 @@
++-志愿者每周记录 6 小时维护工作。 [1](#source-local-1)
+++土壤湿度传感器每周校准。 [1](#source-local-1)
++
++-> 志愿者每周记录 6 小时维护工作。 [1](#source-local-1)
+++> 土壤湿度传感器每周校准。 [1](#source-local-1)
++```
++
++## 段落变化
++
++### 修改 · 研究结论
++
++正文位置：对比前第18行；对比后第18行
++
++**原文**
++
++> - 夏季灌溉用水减少 12%。
++
++**新文**
++
++> - 夏季灌溉用水减少 18%。
++
++### 修改 · 证据与发现 / 发现 1
++
++正文位置：对比前第25行；对比后第25行
++
++**原文**
++
++> 志愿者每周记录 6 小时维护工作。 [1](#source-local-1)
++
++**新文**
++
++> 土壤湿度传感器每周校准。 [1](#source-local-1)
++
++### 修改 · 证据与发现 / 发现 1
++
++正文位置：对比前第27行；对比后第27行
++
++**原文**
++
++> > 志愿者每周记录 6 小时维护工作。 [1](#source-local-1)
++
++**新文**
++
++> > 土壤湿度传感器每周校准。 [1](#source-local-1)
++
++## 来源变化
++
++### 新增 · `url:file:///data/factory-tmp/auto-20261219-research-report-version-diff/report-comparison-smoke-axkr7yml/after/soil-sensors.txt`
++
++来源位置：对比后第33行
++
++**新文**
++
++> [1] soil-sensors.txt. file:///data/factory-tmp/auto-20261219-research-report-version-diff/report-comparison-smoke-axkr7yml/after/soil-sensors.txt
++
++### 删除 · `url:file:///data/factory-tmp/auto-20261219-research-report-version-diff/report-comparison-smoke-axkr7yml/before/volunteer-log.txt`
++
++来源位置：对比前第33行
++
++**原文**
++
++> [1] volunteer-log.txt. file:///data/factory-tmp/auto-20261219-research-report-version-diff/report-comparison-smoke-axkr7yml/before/volunteer-log.txt
++
++## 共同段落
++
++### 研究问题
++
++正文位置：对比前第13行；对比后第13行
++
++**对比前**
++
++> 社区屋顶菜园如何影响夏季灌溉用水？
++正式 CLI 退出码：0
++执行仓库 CLI 入口：/tmp/research-report-version-diff-ci-venv/bin/python -m deep_research.cli report-compare garden-before garden-after --dir /data/factory-tmp/auto-20261219-research-report-version-diff/report-comparison-smoke-axkr7yml/records --output '/data/factory-tmp/auto-20261219-research-report-version-diff/report-comparison-smoke-axkr7yml/存量记录比较.md'
++已导出双报告比较 Markdown：/data/factory-tmp/auto-20261219-research-report-version-diff/report-comparison-smoke-axkr7yml/存量记录比较.md
++正式 CLI 退出码：0
++执行仓库 CLI 入口：/tmp/research-report-version-diff-ci-venv/bin/python -m deep_research.cli report-compare '/data/factory-tmp/auto-20261219-research-report-version-diff/report-comparison-smoke-axkr7yml/旧版脱敏报告.md' '/data/factory-tmp/auto-20261219-research-report-version-diff/report-comparison-smoke-axkr7yml/新版脱敏报告.md'
++# 报告文本比较
++
++- 对比前：`/data/factory-tmp/auto-20261219-research-report-version-diff/report-comparison-smoke-axkr7yml/旧版脱敏报告.md`
++- 对比后：`/data/factory-tmp/auto-20261219-research-report-version-diff/report-comparison-smoke-axkr7yml/新版脱敏报告.md`
++- 比较方向：对比前（较早版本） → 对比后（较新版本）
++
++变化摘要：章节新增 1、删除 1、修改 1；来源新增 1、删除 1、修改 0、仅重编号 0。
++
++文本变化不自动代表事实已被修正，请结合来源和上下文人工核对。
++
++## 章节变化
++
++### 删除 · 风险
++
++### 新增 · 维护计划
++
++### 修改 · 主要发现
++
++**逐行差异**
++
++```diff
++--- /data/factory-tmp/auto-20261219-research-report-version-diff/report-comparison-smoke-axkr7yml/旧版脱敏报告.md / 主要发现
+++++ /data/factory-tmp/auto-20261219-research-report-version-diff/report-comparison-smoke-axkr7yml/新版脱敏报告.md / 主要发现
++@@ -1 +1 @@
++-社区屋顶菜园让夏季灌溉用水减少 12%。[1]
+++社区屋顶菜园让夏季灌溉用水减少 18%。[1]
++```
++
++## 段落变化
++
++### 修改 · 主要发现
++
++正文位置：对比前第5行；对比后第5行
++
++**原文**
++
++> 社区屋顶菜园让夏季灌溉用水减少 12%。[1]
++
++**新文**
++
++> 社区屋顶菜园让夏季灌溉用水减少 18%。[1]
++
++### 删除 · 风险
++
++正文位置：对比前第9行
++
++**原文**
++
++> 志愿者每周需要 6 小时维护工作。[2]
++
++### 新增 · 维护计划
++
++正文位置：对比后第9行
++
++**新文**
++
++> 2027 年将每周校准土壤湿度传感器。[2]
++
++## 来源变化
++
++### 新增 · `url:https://example.org/soil-sensors`
++
++来源位置：对比后第14行
++
++**新文**
++
++> [2] 土壤湿度传感记录 (https://example.org/soil-sensors)
++
++### 删除 · `url:https://example.org/volunteer-log`
++
++来源位置：对比前第14行
++
++**原文**
++
++> [2] 园艺志愿者工作日志 (https://example.org/volunteer-log)
++正式 CLI 退出码：0
++执行仓库 CLI 入口：/tmp/research-report-version-diff-ci-venv/bin/python -m deep_research.cli report-compare '/data/factory-tmp/auto-20261219-research-report-version-diff/report-comparison-smoke-axkr7yml/旧版脱敏报告.md' '/data/factory-tmp/auto-20261219-research-report-version-diff/report-comparison-smoke-axkr7yml/新版脱敏报告.md' --output '/data/factory-tmp/auto-20261219-research-report-version-diff/report-comparison-smoke-axkr7yml/正文与来源比较.md'
++已导出双报告比较 Markdown：/data/factory-tmp/auto-20261219-research-report-version-diff/report-comparison-smoke-axkr7yml/正文与来源比较.md
++正式 CLI 退出码：0
++执行仓库 CLI 入口：/tmp/research-report-version-diff-ci-venv/bin/python -m deep_research.cli report-compare '/data/factory-tmp/auto-20261219-research-report-version-diff/report-comparison-smoke-axkr7yml/旧版脱敏报告.md' '/data/factory-tmp/auto-20261219-research-report-version-diff/report-comparison-smoke-axkr7yml/旧版脱敏报告.md'
++# 报告文本比较
++
++- 对比前：`/data/factory-tmp/auto-20261219-research-report-version-diff/report-comparison-smoke-axkr7yml/旧版脱敏报告.md`
++- 对比后：`/data/factory-tmp/auto-20261219-research-report-version-diff/report-comparison-smoke-axkr7yml/旧版脱敏报告.md`
++- 比较方向：对比前（较早版本） → 对比后（较新版本）
++
++变化摘要：章节新增 0、删除 0、修改 0；来源新增 0、删除 0、修改 0、仅重编号 0。
++
++文本变化不自动代表事实已被修正，请结合来源和上下文人工核对。
++
++未发现文本或来源变化。
++
++## 共同段落
++
++### 主要发现
++
++正文位置：对比前第5行；对比后第5行
++
++**对比前**
++
++> 社区屋顶菜园让夏季灌溉用水减少 12%。[1]
++
++### 风险
++
++正文位置：对比前第9行；对比后第9行
++
++**对比前**
++
++> 志愿者每周需要 6 小时维护工作。[2]
++正式 CLI 退出码：0
++执行仓库 CLI 入口：/tmp/research-report-version-diff-ci-venv/bin/python -m deep_research.cli report-compare '/data/factory-tmp/auto-20261219-research-report-version-diff/report-comparison-smoke-axkr7yml/旧版脱敏报告.md' '/data/factory-tmp/auto-20261219-research-report-version-diff/report-comparison-smoke-axkr7yml/旧版脱敏报告.md' --output '/data/factory-tmp/auto-20261219-research-report-version-diff/report-comparison-smoke-axkr7yml/完全相同报告.md'
++已导出双报告比较 Markdown：/data/factory-tmp/auto-20261219-research-report-version-diff/report-comparison-smoke-axkr7yml/完全相同报告.md
++正式 CLI 退出码：0
++执行仓库 CLI 入口：/tmp/research-report-version-diff-ci-venv/bin/python -m deep_research.cli report-compare '/data/factory-tmp/auto-20261219-research-report-version-diff/report-comparison-smoke-axkr7yml/重排编号前.md' '/data/factory-tmp/auto-20261219-research-report-version-diff/report-comparison-smoke-axkr7yml/重排编号后.md'
++# 报告文本比较
++
++- 对比前：`/data/factory-tmp/auto-20261219-research-report-version-diff/report-comparison-smoke-axkr7yml/重排编号前.md`
++- 对比后：`/data/factory-tmp/auto-20261219-research-report-version-diff/report-comparison-smoke-axkr7yml/重排编号后.md`
++- 比较方向：对比前（较早版本） → 对比后（较新版本）
++
++变化摘要：章节新增 0、删除 0、修改 0；来源新增 0、删除 0、修改 0、仅重编号 2。
++
++文本变化不自动代表事实已被修正，请结合来源和上下文人工核对。
++
++正文与来源内容未变，仅引用编号变化。
++
++## 仅引用编号变化
++
++### `url:https://example.org/volunteer-log`
++
++引用编号：[2] → [1]
++
++来源位置：对比前第12行；对比后第11行
++
++### `url:https://example.org/water-meter`
++
++引用编号：[1] → [2]
++
++来源位置：对比前第11行；对比后第12行
++
++## 共同段落
++
++### 主要发现
++
++正文位置：对比前第5行；对比后第5行
++
++**对比前**
++
++> 灌溉计量显示夏季用水减少 12%。[1]
++
++**对比后**
++
++> 灌溉计量显示夏季用水减少 12%。[2]
++
++### 主要发现
++
++正文位置：对比前第7行；对比后第7行
++
++**对比前**
++
++> 志愿者每周记录 6 小时维护工作。[2]
++
++**对比后**
++
++> 志愿者每周记录 6 小时维护工作。[1]
++正式 CLI 退出码：0
++执行仓库 CLI 入口：/tmp/research-report-version-diff-ci-venv/bin/python -m deep_research.cli report-compare '/data/factory-tmp/auto-20261219-research-report-version-diff/report-comparison-smoke-axkr7yml/重排编号前.md' '/data/factory-tmp/auto-20261219-research-report-version-diff/report-comparison-smoke-axkr7yml/重排编号后.md' --output '/data/factory-tmp/auto-20261219-research-report-version-diff/report-comparison-smoke-axkr7yml/重排编号比较.md'
++已导出双报告比较 Markdown：/data/factory-tmp/auto-20261219-research-report-version-diff/report-comparison-smoke-axkr7yml/重排编号比较.md
++正式 CLI 退出码：0
++PASS 按导入的存量记录 ID 比较，终端和 Markdown 均列出研究结论及新增、删除来源。
++PASS 正文变化与章节变化均出现在报告对比输出中。
++PASS 来源新增与删除均被识别并分别标记。
++PASS 完全相同报告导出的 Markdown 显示未发现文本或来源变化。
++PASS 单纯引用编号重排不会报告来源变化。
++PASS 四组比较的终端和 Markdown 内容一致，十次 CLI 调用的输入 SHA-256 保持不变。
++PASS 十次 CLI 调用均加载网络防护，没有尝试使用网络。
++执行正式 CLI：/tmp/research-report-version-diff-ci-venv/bin/deep-research compare-reports '/data/factory-tmp/auto-20261219-research-report-version-diff/research-report-compare-0siu1ox5/旧版.md' '/data/factory-tmp/auto-20261219-research-report-version-diff/research-report-compare-0siu1ox5/新版.md'
++# 报告文本比较
++
++- 对比前：`/data/factory-tmp/auto-20261219-research-report-version-diff/research-report-compare-0siu1ox5/旧版.md`
++- 对比后：`/data/factory-tmp/auto-20261219-research-report-version-diff/research-report-compare-0siu1ox5/新版.md`
++- 比较方向：对比前（较早版本） → 对比后（较新版本）
++
++变化摘要：章节新增 1、删除 1、修改 1；来源新增 1、删除 1、修改 0、仅重编号 0。
++
++文本变化不自动代表事实已被修正，请结合来源和上下文人工核对。
++
++## 章节变化
++
++### 删除 · 旧版风险
++
++### 新增 · 新版计划
++
++### 修改 · 共同发现
++
++**逐行差异**
++
++```diff
++--- /data/factory-tmp/auto-20261219-research-report-version-diff/research-report-compare-0siu1ox5/旧版.md / 共同发现
+++++ /data/factory-tmp/auto-20261219-research-report-version-diff/research-report-compare-0siu1ox5/新版.md / 共同发现
++@@ -1,3 +1,3 @@
++ 报告仅汇总本地记录，不作因果判断。
++
++-工作日夜间平均每周到馆 42 人。[1]
+++工作日夜间平均每周到馆 47 人。[1]
++```
++
++## 段落变化
++
++### 修改 · 共同发现
++
++正文位置：对比前第7行；对比后第7行
++
++**原文**
++
++> 工作日夜间平均每周到馆 42 人。[1]
++
++**新文**
++
++> 工作日夜间平均每周到馆 47 人。[1]
++
++### 删除 · 旧版风险
++
++正文位置：对比前第11行
++
++**原文**
++
++> 初稿指出，周末开放时间仍需核实。[2]
++
++### 新增 · 新版计划
++
++正文位置：对比后第11行
++
++**新文**
++
++> 新版计划增加周末开放时间试点。[2]
++
++## 来源变化
++
++### 新增 · `url:https://example.org/new-maintenance`
++
++来源位置：对比后第16行
++
++**新文**
++
++> [2] 新版维护日志 (https://example.org/new-maintenance)
++
++### 删除 · `url:https://example.org/old-maintenance`
++
++来源位置：对比前第16行
++
++**原文**
++
++> [2] 初稿维护日志 (https://example.org/old-maintenance)
++
++## 共同段落
++
++### 共同发现
++
++正文位置：对比前第5行；对比后第5行
++
++**对比前**
++
++> 报告仅汇总本地记录，不作因果判断。
++执行正式 CLI：/tmp/research-report-version-diff-ci-venv/bin/deep-research compare-reports '/data/factory-tmp/auto-20261219-research-report-version-diff/research-report-compare-0siu1ox5/旧版.md' '/data/factory-tmp/auto-20261219-research-report-version-diff/research-report-compare-0siu1ox5/新版.md' --out '/data/factory-tmp/auto-20261219-research-report-version-diff/research-report-compare-0siu1ox5/版本变化.md'
++已导出双报告比较 Markdown：/data/factory-tmp/auto-20261219-research-report-version-diff/research-report-compare-0siu1ox5/版本变化.md
++输入报告 SHA-256（调用前后完全一致）：旧版.md=1faa24e2b300c4af200ec8322cf349bc93b1ce1f3fbaa6a2b3af97aead6f52e6；新版.md=5ad0efe8830a1628b35abdb34fd6c1269fb758152a4e5cc43c8e4d50e9b3b2c6；旧版副本.md=1faa24e2b300c4af200ec8322cf349bc93b1ce1f3fbaa6a2b3af97aead6f52e6
++执行正式 CLI：/tmp/research-report-version-diff-ci-venv/bin/deep-research compare-reports '/data/factory-tmp/auto-20261219-research-report-version-diff/research-report-compare-0siu1ox5/旧版.md' '/data/factory-tmp/auto-20261219-research-report-version-diff/research-report-compare-0siu1ox5/旧版副本.md'
++# 报告文本比较
++
++- 对比前：`/data/factory-tmp/auto-20261219-research-report-version-diff/research-report-compare-0siu1ox5/旧版.md`
++- 对比后：`/data/factory-tmp/auto-20261219-research-report-version-diff/research-report-compare-0siu1ox5/旧版副本.md`
++- 比较方向：对比前（较早版本） → 对比后（较新版本）
++
++变化摘要：章节新增 0、删除 0、修改 0；来源新增 0、删除 0、修改 0、仅重编号 0。
++
++文本变化不自动代表事实已被修正，请结合来源和上下文人工核对。
++
++未发现文本或来源变化。
++
++## 共同段落
++
++### 共同发现
++
++正文位置：对比前第5行；对比后第5行
++
++**对比前**
++
++> 报告仅汇总本地记录，不作因果判断。
++
++### 共同发现
++
++正文位置：对比前第7行；对比后第7行
++
++**对比前**
++
++> 工作日夜间平均每周到馆 42 人。[1]
++
++### 旧版风险
++
++正文位置：对比前第11行；对比后第11行
++
++**对比前**
++
++> 初稿指出，周末开放时间仍需核实。[2]
++执行正式 CLI：/tmp/research-report-version-diff-ci-venv/bin/deep-research compare-reports '/data/factory-tmp/auto-20261219-research-report-version-diff/research-report-compare-0siu1ox5/旧版.md' '/data/factory-tmp/auto-20261219-research-report-version-diff/research-report-compare-0siu1ox5/旧版副本.md' --out '/data/factory-tmp/auto-20261219-research-report-version-diff/research-report-compare-0siu1ox5/无变化.md'
++已导出双报告比较 Markdown：/data/factory-tmp/auto-20261219-research-report-version-diff/research-report-compare-0siu1ox5/无变化.md
++输入报告 SHA-256（调用前后完全一致）：旧版.md=1faa24e2b300c4af200ec8322cf349bc93b1ce1f3fbaa6a2b3af97aead6f52e6；新版.md=5ad0efe8830a1628b35abdb34fd6c1269fb758152a4e5cc43c8e4d50e9b3b2c6；旧版副本.md=1faa24e2b300c4af200ec8322cf349bc93b1ce1f3fbaa6a2b3af97aead6f52e6
++通过：真实导出并核验中文章节修改、新增、删除，以及来源 URL 新增、删除。
++通过：不同路径的相同内容显示无变化，两次 CLI 调用均未修改任何输入字节。
++执行真实 CLI：/tmp/research-report-version-diff-ci-venv/bin/python -m deep_research.cli report-compare '/data/factory-tmp/auto-20261219-research-report-version-diff/compare-saved-reports-jx9hv0d2/旧版.md' '/data/factory-tmp/auto-20261219-research-report-version-diff/compare-saved-reports-jx9hv0d2/新版.md' --output '/data/factory-tmp/auto-20261219-research-report-version-diff/compare-saved-reports-jx9hv0d2/比较结果.md'
++已导出双报告比较 Markdown：/data/factory-tmp/auto-20261219-research-report-version-diff/compare-saved-reports-jx9hv0d2/比较结果.md
++PASS 新增、删除、共同段落及正文/来源行号均符合预期。
++PASS 两份输入报告的 SHA-256 未变化；原报告保持只读。
++=== citation-link-check ===
++$ /tmp/research-report-version-diff-ci-venv/bin/python -m deep_research citation-link-check /data/factory-tmp/auto-20261219-research-report-version-diff/citation-link-check-smoke-lunwynyr/project.json --report /data/factory-tmp/auto-20261219-research-report-version-diff/citation-link-check-smoke-lunwynyr/report.md --out /data/factory-tmp/auto-20261219-research-report-version-diff/citation-link-check-smoke-lunwynyr/nested/citation-links.md --timeout 0.25
++已导出引用链接检查清单：/data/factory-tmp/auto-20261219-research-report-version-diff/citation-link-check-smoke-lunwynyr/nested/citation-links.md
++共检查 10 个不同链接：可访问 3 个、明确失效 2 个、需要身份验证 1 个、访问受限 2 个、请求失败 2 个。
++正式 CLI 退出码：0
++Markdown 核验通过：中文分类、HTTP 依据及精确引用行列均正确
++输入核验通过：项目 JSON 与原 Markdown 报告逐字节不变
++本地 HTTP 服务已停止；以下为实际导出的 Markdown：
++# 报告引用链接检查
++
++报告：`/data/factory-tmp/auto-20261219-research-report-version-diff/citation-link-check-smoke-lunwynyr/report.md`
++
++共检查 10 个不同的 HTTP(S) 链接：可访问 3 个、明确失效 2 个、需要身份验证 1 个、访问受限 2 个、请求失败 2 个。
++
++## 检查明细
++
++- **可访问** [打开链接](<http://127.0.0.1:38803/success>)；HTTP 200；重复链接：同一网址对应多个引用来源
++  - 引用 [1]（来源 1）：第 6 行，第 12 列；章节“引用链接”；上下文：来源 success：[1](<http://127.0.0.1:38803/success>)
++  - 引用 [10]（来源 10）：第 15 行，第 14 列；章节“引用链接”；上下文：来源 duplicate：[10](<http://127.0.0.1:38803/success>)
++- **可访问** [打开链接](<http://127.0.0.1:38803/redirect>)；HTTP 200；已跟随重定向
++  - 引用 [2]（来源 2）：第 7 行，第 13 列；章节“引用链接”；上下文：来源 redirect：[2](<http://127.0.0.1:38803/redirect>)
++- **明确失效** [打开链接](<http://127.0.0.1:38803/missing>)；HTTP 404；资源不存在
++  - 引用 [3]（来源 3）：第 8 行，第 12 列；章节“引用链接”；上下文：来源 missing：[3](<http://127.0.0.1:38803/missing>)
++- **访问受限** [打开链接](<http://127.0.0.1:38803/forbidden>)；HTTP 403；访问受限
++  - 引用 [4]（来源 4）：第 9 行，第 14 列；章节“引用链接”；上下文：来源 forbidden：[4](<http://127.0.0.1:38803/forbidden>)
++- **访问受限** [打开链接](<http://127.0.0.1:38803/rate-limited>)；HTTP 429；访问受限
++  - 引用 [5]（来源 5）：第 10 行，第 17 列；章节“引用链接”；上下文：来源 rate-limited：[5](<http://127.0.0.1:38803/rate-limited>)
++- **明确失效** [打开链接](<http://127.0.0.1:38803/gone>)；HTTP 410；资源不存在
++  - 引用 [6]（来源 6）：第 11 行，第 9 列；章节“引用链接”；上下文：来源 gone：[6](<http://127.0.0.1:38803/gone>)
++- **需要身份验证** [打开链接](<http://127.0.0.1:38803/unauthorized>)；HTTP 401；需要身份验证
++  - 引用 [7]（来源 7）：第 12 行，第 17 列；章节“引用链接”；上下文：来源 unauthorized：[7](<http://127.0.0.1:38803/unauthorized>)
++- **请求失败** [打开链接](<http://127.0.0.1:38803/timeout>)；请求超时
++  - 引用 [8]（来源 8）：第 13 行，第 12 列；章节“引用链接”；上下文：来源 timeout：[8](<http://127.0.0.1:38803/timeout>)
++- **请求失败** [打开链接](<http://127.0.0.1:38803/credentials>)；链接含认证凭据，出于安全考虑拒绝发送请求
++  - 引用 [9]（来源 9）：第 14 行，第 16 列；章节“引用链接”；上下文：来源 credentials：[9](<http://127.0.0.1:38803/credentials>)
++- **可访问** [打开链接](<http://127.0.0.1:38803/head-unsupported>)；HTTP 200
++  - 引用 [11]（来源 11）：第 16 行，第 21 列；章节“引用链接”；上下文：来源 head-unsupported：[11](<http://127.0.0.1:38803/head-unsupported>)
++
++访问受限、超时或请求失败不代表链接已失效；403、429 和网络故障不会标记为明确失效。
++citation-link-check 冒烟验证通过：成功、重定向、HEAD 回退、404/410、401/403/429、超时、凭据保护、重复 URL 去重、引用位置、输入不变与请求隐私
++执行仓库 CLI：/tmp/research-report-version-diff-ci-venv/bin/python -m deep_research report-matrix '/data/factory-tmp/auto-20261219-research-report-version-diff/research-report-matrix-smoke-9zyklzfg/储能评估.md' '/data/factory-tmp/auto-20261219-research-report-version-diff/research-report-matrix-smoke-9zyklzfg/电力灵活性评估.md' --out '/data/factory-tmp/auto-20261219-research-report-version-diff/research-report-matrix-smoke-9zyklzfg/结果/主题对照.md'
++已生成报告矩阵：/data/factory-tmp/auto-20261219-research-report-version-diff/research-report-matrix-smoke-9zyklzfg/结果/主题对照.md
++冒烟验证通过：两份真实 Markdown 报告均保留结论与来源，且展示缺失主题和引用提示。
++执行正式 CLI：/tmp/research-report-version-diff-ci-venv/bin/python -m deep_research research-reading-pack '/data/factory-tmp/auto-20261219-research-report-version-diff/research-reading-pack-fi02j3u_/报告甲.md' '/data/factory-tmp/auto-20261219-research-report-version-diff/research-reading-pack-fi02j3u_/报告乙.md' --out '/data/factory-tmp/auto-20261219-research-report-version-diff/research-reading-pack-fi02j3u_/资料包/城市降温阅读包.md'
++执行正式 CLI：/tmp/research-report-version-diff-ci-venv/bin/python -m deep_research research-reading-pack '/data/factory-tmp/auto-20261219-research-report-version-diff/research-reading-pack-fi02j3u_/报告甲.md' '/data/factory-tmp/auto-20261219-research-report-version-diff/research-reading-pack-fi02j3u_/报告甲.md' --out '/data/factory-tmp/auto-20261219-research-report-version-diff/research-reading-pack-fi02j3u_/重复输入.md'
++执行正式 CLI：/tmp/research-report-version-diff-ci-venv/bin/python -m deep_research research-reading-pack '/data/factory-tmp/auto-20261219-research-report-version-diff/research-reading-pack-fi02j3u_/不存在的报告.md' --out '/data/factory-tmp/auto-20261219-research-report-version-diff/research-reading-pack-fi02j3u_/缺失输入.md'
++执行正式 CLI：/tmp/research-report-version-diff-ci-venv/bin/python -m deep_research research-reading-pack /data/factory-tmp/auto-20261219-research-report-version-diff/research-reading-pack-fi02j3u_ --out '/data/factory-tmp/auto-20261219-research-report-version-diff/research-reading-pack-fi02j3u_/非文件输入.md'
++执行正式 CLI：/tmp/research-report-version-diff-ci-venv/bin/python -m deep_research research-reading-pack '/data/factory-tmp/auto-20261219-research-report-version-diff/research-reading-pack-fi02j3u_/报告甲.md' --out '/data/factory-tmp/auto-20261219-research-report-version-diff/research-reading-pack-fi02j3u_/报告甲.md'
++研究阅读资料包冒烟验证通过：报告顺序、来源索引和输入保护均匹配。
++执行正式 CLI：/tmp/research-report-version-diff-ci-venv/bin/python -m deep_research research-source-audit '/data/factory-tmp/auto-20261219-research-report-version-diff/research-source-audit-1xhzngm7/城市降温研究甲.md'
++执行正式 CLI：/tmp/research-report-version-diff-ci-venv/bin/python -m deep_research research-source-audit '/data/factory-tmp/auto-20261219-research-report-version-diff/research-source-audit-1xhzngm7/城市降温研究甲.md' --out '/data/factory-tmp/auto-20261219-research-report-version-diff/research-source-audit-1xhzngm7/核对结果/1份报告来源清单.md'
++执行正式 CLI：/tmp/research-report-version-diff-ci-venv/bin/python -m deep_research research-source-audit '/data/factory-tmp/auto-20261219-research-report-version-diff/research-source-audit-1xhzngm7/城市降温研究甲.md' '/data/factory-tmp/auto-20261219-research-report-version-diff/research-source-audit-1xhzngm7/凉屋顶研究乙.md'
++执行正式 CLI：/tmp/research-report-version-diff-ci-venv/bin/python -m deep_research research-source-audit '/data/factory-tmp/auto-20261219-research-report-version-diff/research-source-audit-1xhzngm7/城市降温研究甲.md' '/data/factory-tmp/auto-20261219-research-report-version-diff/research-source-audit-1xhzngm7/凉屋顶研究乙.md' --out '/data/factory-tmp/auto-20261219-research-report-version-diff/research-source-audit-1xhzngm7/核对结果/2份报告来源清单.md'
++执行正式 CLI：/tmp/research-report-version-diff-ci-venv/bin/python -m deep_research research-source-audit '/data/factory-tmp/auto-20261219-research-report-version-diff/research-source-audit-1xhzngm7/城市降温研究甲.md' '/data/factory-tmp/auto-20261219-research-report-version-diff/research-source-audit-1xhzngm7/不存在的报告.md' --out '/data/factory-tmp/auto-20261219-research-report-version-diff/research-source-audit-1xhzngm7/无效输入-不存在的报告.md.md'
++执行正式 CLI：/tmp/research-report-version-diff-ci-venv/bin/python -m deep_research research-source-audit '/data/factory-tmp/auto-20261219-research-report-version-diff/research-source-audit-1xhzngm7/城市降温研究甲.md' /data/factory-tmp/auto-20261219-research-report-version-diff/research-source-audit-1xhzngm7 --out '/data/factory-tmp/auto-20261219-research-report-version-diff/research-source-audit-1xhzngm7/无效输入-research-source-audit-1xhzngm7.md'
++执行正式 CLI：/tmp/research-report-version-diff-ci-venv/bin/python -m deep_research research-source-audit '/data/factory-tmp/auto-20261219-research-report-version-diff/research-source-audit-1xhzngm7/城市降温研究甲.md' '/data/factory-tmp/auto-20261219-research-report-version-diff/research-source-audit-1xhzngm7/凉屋顶研究乙.md' --out '/data/factory-tmp/auto-20261219-research-report-version-diff/research-source-audit-1xhzngm7/城市降温研究甲.md'
++执行正式 CLI：/tmp/research-report-version-diff-ci-venv/bin/python -m deep_research research-source-audit '/data/factory-tmp/auto-20261219-research-report-version-diff/research-source-audit-1xhzngm7/城市降温研究甲.md' '/data/factory-tmp/auto-20261219-research-report-version-diff/research-source-audit-1xhzngm7/凉屋顶研究乙.md' --out '/data/factory-tmp/auto-20261219-research-report-version-diff/research-source-audit-1xhzngm7/凉屋顶研究乙.md'
++研究报告来源核对冒烟通过：单/多报告、终端/导出、中文错误、输入保护和零网络访问。
++$ deep-research report-compare '旧版.md' '新版.md'
++# 报告文本比较
++
++- 对比前：`旧版.md`
++- 对比后：`新版.md`
++- 比较方向：对比前（较早版本） → 对比后（较新版本）
++
++变化摘要：章节新增 1、删除 1、修改 1；来源新增 1、删除 1、修改 0、仅重编号 0。
++
++文本变化不自动代表事实已被修正，请结合来源和上下文人工核对。
++
++## 章节变化
++
++### 删除 · 旧版风险
++
++### 新增 · 新版计划
++
++### 修改 · 北馆 / 运行记录
++
++**逐行差异**
++
++```diff
++--- 旧版.md / 北馆 / 运行记录
+++++ 新版.md / 北馆 / 运行记录
++@@ -1,2 +1,2 @@
++-北馆夜间平均每周到馆 42 人。[1](#source-visits)
+++北馆夜间平均每周到馆 47 人。[1](#source-visits)
++ 北馆开放时段为 19 时至 21 时。
++```
++
++## 段落变化
++
++### 修改 · 北馆 / 运行记录
++
++正文位置：对比前第29–30行；对比后第29–30行
++
++**原文**
++
++> 北馆夜间平均每周到馆 42 人。[1](#source-visits)
++> 北馆开放时段为 19 时至 21 时。
++
++**新文**
++
++> 北馆夜间平均每周到馆 47 人。[1](#source-visits)
++> 北馆开放时段为 19 时至 21 时。
++
++### 删除 · 旧版风险
++
++正文位置：对比前第41行
++
++**原文**
++
++> 初稿指出，周末开放时间仍需核实。[2](#source-old-maintenance)
++
++### 新增 · 新版计划
++
++正文位置：对比后第41行
++
++**新文**
++
++> 新版计划增加周末开放时间试点。[2](#source-new-maintenance)
++
++## 来源变化
++
++### 新增 · `url:https://example.org/new-maintenance`
++
++来源位置：对比后第49行
++
++**新文**
++
++> [2] [新版维护日志](<https://example.org/new-maintenance>). 示例服务组. 2026-05-03
++
++### 删除 · `url:https://example.org/old-maintenance`
++
++来源位置：对比前第49行
++
++**原文**
++
++> [2] [初稿维护日志](<https://example.org/old-maintenance>). 示例服务组. 2026-05-02
++
++## 共同段落
++
++### 研究问题
++
++正文位置：对比前第13行；对比后第13行
++
++**对比前**
++
++> 社区图书馆夜间开放记录有哪些版本变化？
++
++### 研究结论
++
++正文位置：对比前第18行；对比后第18行
++
++**对比前**
++
++> - 报告仅汇总本地记录，不作因果判断。
++
++### 证据与发现
++
++正文位置：对比前第23行；对比后第23行
++
++**对比前**
++
++> 项目来源中没有可用的证据摘录。
++
++### 南馆 / 运行记录
++
++正文位置：对比前第36–37行；对比后第36–37行
++
++**对比前**
++
++> 南馆夜间平均每周到馆 9 人。[1](#source-visits)
++> 南馆开放时段为 18 时至 20 时。
++$ deep-research report-compare '旧版.md' '新版.md' --out comparison.md
++已导出双报告比较 Markdown：comparison.md
++终端/导出内容一致，导出文件：comparison.md
++$ deep-research report-compare '仅编号旧版.md' '仅编号新版.md'
++# 报告文本比较
++
++- 对比前：`仅编号旧版.md`
++- 对比后：`仅编号新版.md`
++- 比较方向：对比前（较早版本） → 对比后（较新版本）
++
++变化摘要：章节新增 0、删除 0、修改 0；来源新增 0、删除 0、修改 0、仅重编号 2。
++
++文本变化不自动代表事实已被修正，请结合来源和上下文人工核对。
++
++正文与来源内容未变，仅引用编号变化。
++
++## 仅引用编号变化
++
++### `url:https://example.org/library-visits`
++
++引用编号：[1] → [2]
++
++来源位置：对比前第35行；对比后第37行
++
++### `url:https://example.org/old-maintenance`
++
++引用编号：[2] → [1]
++
++来源位置：对比前第37行；对比后第35行
++
++## 共同段落
++
++### 研究问题
++
++正文位置：对比前第13行；对比后第13行
++
++**对比前**
++
++> 社区图书馆夜间开放记录有哪些版本变化？
++
++### 研究结论
++
++正文位置：对比前第18行；对比后第18行
++
++**对比前**
++
++> - 报告仅汇总本地记录，不作因果判断。
++
++### 证据与发现
++
++正文位置：对比前第23行；对比后第23行
++
++**对比前**
++
++> 项目来源中没有可用的证据摘录。
++
++### 夜间记录
++
++正文位置：对比前第27行；对比后第27行
++
++**对比前**
++
++> 北馆开放记录保持不变。[1](#source-visits)
++
++**对比后**
++
++> 北馆开放记录保持不变。[2](#source-visits)
++
++### 夜间记录
++
++正文位置：对比前第29行；对比后第29行
++
++**对比前**
++
++> 维护日志的文字保持不变。[2](#source-old-maintenance)
++
++**对比后**
++
++> 维护日志的文字保持不变。[1](#source-old-maintenance)
++$ deep-research report-compare '仅编号旧版.md' '仅编号新版.md' --out renumbering-comparison.md
++已导出双报告比较 Markdown：renumbering-comparison.md
++终端/导出内容一致，导出文件：renumbering-comparison.md
++$ deep-research report-compare '旧版.md' '旧版副本.md'
++# 报告文本比较
++
++- 对比前：`旧版.md`
++- 对比后：`旧版副本.md`
++- 比较方向：对比前（较早版本） → 对比后（较新版本）
++
++变化摘要：章节新增 0、删除 0、修改 0；来源新增 0、删除 0、修改 0、仅重编号 0。
++
++文本变化不自动代表事实已被修正，请结合来源和上下文人工核对。
++
++未发现文本或来源变化。
++
++## 共同段落
++
++### 研究问题
++
++正文位置：对比前第13行；对比后第13行
++
++**对比前**
++
++> 社区图书馆夜间开放记录有哪些版本变化？
++
++### 研究结论
++
++正文位置：对比前第18行；对比后第18行
++
++**对比前**
++
++> - 报告仅汇总本地记录，不作因果判断。
++
++### 证据与发现
++
++正文位置：对比前第23行；对比后第23行
++
++**对比前**
++
++> 项目来源中没有可用的证据摘录。
++
++### 北馆 / 运行记录
++
++正文位置：对比前第29–30行；对比后第29–30行
++
++**对比前**
++
++> 北馆夜间平均每周到馆 42 人。[1](#source-visits)
++> 北馆开放时段为 19 时至 21 时。
++
++### 南馆 / 运行记录
++
++正文位置：对比前第36–37行；对比后第36–37行
++
++**对比前**
++
++> 南馆夜间平均每周到馆 9 人。[1](#source-visits)
++> 南馆开放时段为 18 时至 20 时。
++
++### 旧版风险
++
++正文位置：对比前第41行；对比后第41行
++
++**对比前**
++
++> 初稿指出，周末开放时间仍需核实。[2](#source-old-maintenance)
++$ deep-research report-compare '旧版.md' '旧版副本.md' --out identical-comparison.md
++已导出双报告比较 Markdown：identical-comparison.md
++终端/导出内容一致，导出文件：identical-comparison.md
++输入 SHA-256 在全部 6 次正式 CLI 调用前后完全一致：
++5935df960d39ef9ee1b495b8c175e3195389146df23c92672af10c0c07a6d2a7  旧版.md
++cd19b2cfc3ef96a20ee00050412c988ac3f7639750e2a4b3461e533f42e34e78  新版.md
++872b0f90e6b799625731040e4e30d5ee283193eed393707eb52a9062fc5d0878  仅编号旧版.md
++88684491d121fd376e2977f758372fadc3daa6194313fbcc8032313f11fb43c0  仅编号新版.md
++5935df960d39ef9ee1b495b8c175e3195389146df23c92672af10c0c07a6d2a7  旧版副本.md
++通过：章节增删改、父级定位、逐行差异、来源增删、仅编号变化、无变化、离线与输入只读。
++执行正式 CLI：/tmp/research-report-version-diff-ci-venv/bin/python -m deep_research report-export '/data/factory-tmp/auto-20261219-research-report-version-diff/topic-reader-export-45l6j7k6/项目1.json' --format markdown --title '街道树荫观察报告' --out '/data/factory-tmp/auto-20261219-research-report-version-diff/topic-reader-export-45l6j7k6/报告1.md'
++已导出Markdown研究报告：/data/factory-tmp/auto-20261219-research-report-version-diff/topic-reader-export-45l6j7k6/报告1.md
++执行正式 CLI：/tmp/research-report-version-diff-ci-venv/bin/python -m deep_research report-export '/data/factory-tmp/auto-20261219-research-report-version-diff/topic-reader-export-45l6j7k6/项目2.json' --format markdown --title '凉屋顶节能比较报告' --out '/data/factory-tmp/auto-20261219-research-report-version-diff/topic-reader-export-45l6j7k6/报告2.md'
++已导出Markdown研究报告：/data/factory-tmp/auto-20261219-research-report-version-diff/topic-reader-export-45l6j7k6/报告2.md
++执行正式 CLI：/tmp/research-report-version-diff-ci-venv/bin/python -m deep_research topic-reader-export '报告1.md' '报告2.md' --title '城市降温专题阅读册' --out '专题阅读册.html'
++已导出专题阅读册：专题阅读册.html
++专题阅读册冒烟通过：2 份真实格式报告、顺序与正文、重名章节、同编号来源和唯一锚点。
++Chromium file:// 断网检查通过：输入原字节不变，外网请求、console.error、pageerror、HTTP 5xx 均为 0。
++浏览器：Chromium 160.0.8195.19；缓存：/root/.cache/ms-playwright/chromium-1259/chrome-linux64/chrome
++截图：/data/factory-tmp/auto-20261219-research-report-version-diff/topic-reader-export-45l6j7k6/阅读册.png
++导航验证记录：/data/factory-tmp/auto-20261219-research-report-version-diff/topic-reader-export-45l6j7k6/navigation-verification.json
++临时样例与阅读册：/data/factory-tmp/auto-20261219-research-report-version-diff/topic-reader-export-45l6j7k6
+diff --git a/reports/research-report-version-diff-round2/cli-transcript.txt b/reports/research-report-version-diff-round2/cli-transcript.txt
+new file mode 100644
+index 0000000000000000000000000000000000000000..96c58b5781321c93286fa83136f4a17fd5078700
+--- /dev/null
++++ b/reports/research-report-version-diff-round2/cli-transcript.txt
+@@ -0,0 +1,260 @@
++$ deep-research report-compare '旧版.md' '新版.md'
++# 报告文本比较
++
++- 对比前：`旧版.md`
++- 对比后：`新版.md`
++- 比较方向：对比前（较早版本） → 对比后（较新版本）
++
++变化摘要：章节新增 1、删除 1、修改 1；来源新增 1、删除 1、修改 0、仅重编号 0。
++
++文本变化不自动代表事实已被修正，请结合来源和上下文人工核对。
++
++## 章节变化
++
++### 删除 · 旧版风险
++
++### 新增 · 新版计划
++
++### 修改 · 北馆 / 运行记录
++
++**逐行差异**
++
++```diff
++--- 旧版.md / 北馆 / 运行记录
+++++ 新版.md / 北馆 / 运行记录
++@@ -1,2 +1,2 @@
++-北馆夜间平均每周到馆 42 人。[1](#source-visits)
+++北馆夜间平均每周到馆 47 人。[1](#source-visits)
++ 北馆开放时段为 19 时至 21 时。
++```
++
++## 段落变化
++
++### 修改 · 北馆 / 运行记录
++
++正文位置：对比前第29–30行；对比后第29–30行
++
++**原文**
++
++> 北馆夜间平均每周到馆 42 人。[1](#source-visits)
++> 北馆开放时段为 19 时至 21 时。
++
++**新文**
++
++> 北馆夜间平均每周到馆 47 人。[1](#source-visits)
++> 北馆开放时段为 19 时至 21 时。
++
++### 删除 · 旧版风险
++
++正文位置：对比前第41行
++
++**原文**
++
++> 初稿指出，周末开放时间仍需核实。[2](#source-old-maintenance)
++
++### 新增 · 新版计划
++
++正文位置：对比后第41行
++
++**新文**
++
++> 新版计划增加周末开放时间试点。[2](#source-new-maintenance)
++
++## 来源变化
++
++### 新增 · `url:https://example.org/new-maintenance`
++
++来源位置：对比后第49行
++
++**新文**
++
++> [2] [新版维护日志](<https://example.org/new-maintenance>). 示例服务组. 2026-05-03
++
++### 删除 · `url:https://example.org/old-maintenance`
++
++来源位置：对比前第49行
++
++**原文**
++
++> [2] [初稿维护日志](<https://example.org/old-maintenance>). 示例服务组. 2026-05-02
++
++## 共同段落
++
++### 研究问题
++
++正文位置：对比前第13行；对比后第13行
++
++**对比前**
++
++> 社区图书馆夜间开放记录有哪些版本变化？
++
++### 研究结论
++
++正文位置：对比前第18行；对比后第18行
++
++**对比前**
++
++> - 报告仅汇总本地记录，不作因果判断。
++
++### 证据与发现
++
++正文位置：对比前第23行；对比后第23行
++
++**对比前**
++
++> 项目来源中没有可用的证据摘录。
++
++### 南馆 / 运行记录
++
++正文位置：对比前第36–37行；对比后第36–37行
++
++**对比前**
++
++> 南馆夜间平均每周到馆 9 人。[1](#source-visits)
++> 南馆开放时段为 18 时至 20 时。
++$ deep-research report-compare '旧版.md' '新版.md' --out comparison.md
++已导出双报告比较 Markdown：comparison.md
++$ deep-research report-compare '仅编号旧版.md' '仅编号新版.md'
++# 报告文本比较
++
++- 对比前：`仅编号旧版.md`
++- 对比后：`仅编号新版.md`
++- 比较方向：对比前（较早版本） → 对比后（较新版本）
++
++变化摘要：章节新增 0、删除 0、修改 0；来源新增 0、删除 0、修改 0、仅重编号 2。
++
++文本变化不自动代表事实已被修正，请结合来源和上下文人工核对。
++
++正文与来源内容未变，仅引用编号变化。
++
++## 仅引用编号变化
++
++### `url:https://example.org/library-visits`
++
++引用编号：[1] → [2]
++
++来源位置：对比前第35行；对比后第37行
++
++### `url:https://example.org/old-maintenance`
++
++引用编号：[2] → [1]
++
++来源位置：对比前第37行；对比后第35行
++
++## 共同段落
++
++### 研究问题
++
++正文位置：对比前第13行；对比后第13行
++
++**对比前**
++
++> 社区图书馆夜间开放记录有哪些版本变化？
++
++### 研究结论
++
++正文位置：对比前第18行；对比后第18行
++
++**对比前**
++
++> - 报告仅汇总本地记录，不作因果判断。
++
++### 证据与发现
++
++正文位置：对比前第23行；对比后第23行
++
++**对比前**
++
++> 项目来源中没有可用的证据摘录。
++
++### 夜间记录
++
++正文位置：对比前第27行；对比后第27行
++
++**对比前**
++
++> 北馆开放记录保持不变。[1](#source-visits)
++
++**对比后**
++
++> 北馆开放记录保持不变。[2](#source-visits)
++
++### 夜间记录
++
++正文位置：对比前第29行；对比后第29行
++
++**对比前**
++
++> 维护日志的文字保持不变。[2](#source-old-maintenance)
++
++**对比后**
++
++> 维护日志的文字保持不变。[1](#source-old-maintenance)
++$ deep-research report-compare '仅编号旧版.md' '仅编号新版.md' --out renumbering-comparison.md
++已导出双报告比较 Markdown：renumbering-comparison.md
++$ deep-research report-compare '旧版.md' '旧版副本.md'
++# 报告文本比较
++
++- 对比前：`旧版.md`
++- 对比后：`旧版副本.md`
++- 比较方向：对比前（较早版本） → 对比后（较新版本）
++
++变化摘要：章节新增 0、删除 0、修改 0；来源新增 0、删除 0、修改 0、仅重编号 0。
++
++文本变化不自动代表事实已被修正，请结合来源和上下文人工核对。
++
++未发现文本或来源变化。
++
++## 共同段落
++
++### 研究问题
++
++正文位置：对比前第13行；对比后第13行
++
++**对比前**
++
++> 社区图书馆夜间开放记录有哪些版本变化？
++
++### 研究结论
++
++正文位置：对比前第18行；对比后第18行
++
++**对比前**
++
++> - 报告仅汇总本地记录，不作因果判断。
++
++### 证据与发现
++
++正文位置：对比前第23行；对比后第23行
++
++**对比前**
++
++> 项目来源中没有可用的证据摘录。
++
++### 北馆 / 运行记录
++
++正文位置：对比前第29–30行；对比后第29–30行
++
++**对比前**
++
++> 北馆夜间平均每周到馆 42 人。[1](#source-visits)
++> 北馆开放时段为 19 时至 21 时。
++
++### 南馆 / 运行记录
++
++正文位置：对比前第36–37行；对比后第36–37行
++
++**对比前**
++
++> 南馆夜间平均每周到馆 9 人。[1](#source-visits)
++> 南馆开放时段为 18 时至 20 时。
++
++### 旧版风险
++
++正文位置：对比前第41行；对比后第41行
++
++**对比前**
++
++> 初稿指出，周末开放时间仍需核实。[2](#source-old-maintenance)
++$ deep-research report-compare '旧版.md' '旧版副本.md' --out identical-comparison.md
++已导出双报告比较 Markdown：identical-comparison.md
+diff --git a/reports/research-report-version-diff-round2/comparison.export-terminal.txt b/reports/research-report-version-diff-round2/comparison.export-terminal.txt
+new file mode 100644
+index 0000000000000000000000000000000000000000..a0a2f8a693531c0404b510034f56f5b73f86e3f2
+--- /dev/null
++++ b/reports/research-report-version-diff-round2/comparison.export-terminal.txt
+@@ -0,0 +1 @@
++已导出双报告比较 Markdown：comparison.md
+diff --git a/reports/research-report-version-diff-round2/comparison.md b/reports/research-report-version-diff-round2/comparison.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..dc91fe3aa5bbd37eb3a969d0077567c0c405505f
+--- /dev/null
++++ b/reports/research-report-version-diff-round2/comparison.md
+@@ -0,0 +1,113 @@
++# 报告文本比较
++
++- 对比前：`旧版.md`
++- 对比后：`新版.md`
++- 比较方向：对比前（较早版本） → 对比后（较新版本）
++
++变化摘要：章节新增 1、删除 1、修改 1；来源新增 1、删除 1、修改 0、仅重编号 0。
++
++文本变化不自动代表事实已被修正，请结合来源和上下文人工核对。
++
++## 章节变化
++
++### 删除 · 旧版风险
++
++### 新增 · 新版计划
++
++### 修改 · 北馆 / 运行记录
++
++**逐行差异**
++
++```diff
++--- 旧版.md / 北馆 / 运行记录
+++++ 新版.md / 北馆 / 运行记录
++@@ -1,2 +1,2 @@
++-北馆夜间平均每周到馆 42 人。[1](#source-visits)
+++北馆夜间平均每周到馆 47 人。[1](#source-visits)
++ 北馆开放时段为 19 时至 21 时。
++```
++
++## 段落变化
++
++### 修改 · 北馆 / 运行记录
++
++正文位置：对比前第29–30行；对比后第29–30行
++
++**原文**
++
++> 北馆夜间平均每周到馆 42 人。[1](#source-visits)
++> 北馆开放时段为 19 时至 21 时。
++
++**新文**
++
++> 北馆夜间平均每周到馆 47 人。[1](#source-visits)
++> 北馆开放时段为 19 时至 21 时。
++
++### 删除 · 旧版风险
++
++正文位置：对比前第41行
++
++**原文**
++
++> 初稿指出，周末开放时间仍需核实。[2](#source-old-maintenance)
++
++### 新增 · 新版计划
++
++正文位置：对比后第41行
++
++**新文**
++
++> 新版计划增加周末开放时间试点。[2](#source-new-maintenance)
++
++## 来源变化
++
++### 新增 · `url:https://example.org/new-maintenance`
++
++来源位置：对比后第49行
++
++**新文**
++
++> [2] [新版维护日志](<https://example.org/new-maintenance>). 示例服务组. 2026-05-03
++
++### 删除 · `url:https://example.org/old-maintenance`
++
++来源位置：对比前第49行
++
++**原文**
++
++> [2] [初稿维护日志](<https://example.org/old-maintenance>). 示例服务组. 2026-05-02
++
++## 共同段落
++
++### 研究问题
++
++正文位置：对比前第13行；对比后第13行
++
++**对比前**
++
++> 社区图书馆夜间开放记录有哪些版本变化？
++
++### 研究结论
++
++正文位置：对比前第18行；对比后第18行
++
++**对比前**
++
++> - 报告仅汇总本地记录，不作因果判断。
++
++### 证据与发现
++
++正文位置：对比前第23行；对比后第23行
++
++**对比前**
++
++> 项目来源中没有可用的证据摘录。
++
++### 南馆 / 运行记录
++
++正文位置：对比前第36–37行；对比后第36–37行
++
++**对比前**
++
++> 南馆夜间平均每周到馆 9 人。[1](#source-visits)
++> 南馆开放时段为 18 时至 20 时。
+diff --git a/reports/research-report-version-diff-round2/comparison.terminal.txt b/reports/research-report-version-diff-round2/comparison.terminal.txt
+new file mode 100644
+index 0000000000000000000000000000000000000000..dc91fe3aa5bbd37eb3a969d0077567c0c405505f
+--- /dev/null
++++ b/reports/research-report-version-diff-round2/comparison.terminal.txt
+@@ -0,0 +1,113 @@
++# 报告文本比较
++
++- 对比前：`旧版.md`
++- 对比后：`新版.md`
++- 比较方向：对比前（较早版本） → 对比后（较新版本）
++
++变化摘要：章节新增 1、删除 1、修改 1；来源新增 1、删除 1、修改 0、仅重编号 0。
++
++文本变化不自动代表事实已被修正，请结合来源和上下文人工核对。
++
++## 章节变化
++
++### 删除 · 旧版风险
++
++### 新增 · 新版计划
++
++### 修改 · 北馆 / 运行记录
++
++**逐行差异**
++
++```diff
++--- 旧版.md / 北馆 / 运行记录
+++++ 新版.md / 北馆 / 运行记录
++@@ -1,2 +1,2 @@
++-北馆夜间平均每周到馆 42 人。[1](#source-visits)
+++北馆夜间平均每周到馆 47 人。[1](#source-visits)
++ 北馆开放时段为 19 时至 21 时。
++```
++
++## 段落变化
++
++### 修改 · 北馆 / 运行记录
++
++正文位置：对比前第29–30行；对比后第29–30行
++
++**原文**
++
++> 北馆夜间平均每周到馆 42 人。[1](#source-visits)
++> 北馆开放时段为 19 时至 21 时。
++
++**新文**
++
++> 北馆夜间平均每周到馆 47 人。[1](#source-visits)
++> 北馆开放时段为 19 时至 21 时。
++
++### 删除 · 旧版风险
++
++正文位置：对比前第41行
++
++**原文**
++
++> 初稿指出，周末开放时间仍需核实。[2](#source-old-maintenance)
++
++### 新增 · 新版计划
++
++正文位置：对比后第41行
++
++**新文**
++
++> 新版计划增加周末开放时间试点。[2](#source-new-maintenance)
++
++## 来源变化
++
++### 新增 · `url:https://example.org/new-maintenance`
++
++来源位置：对比后第49行
++
++**新文**
++
++> [2] [新版维护日志](<https://example.org/new-maintenance>). 示例服务组. 2026-05-03
++
++### 删除 · `url:https://example.org/old-maintenance`
++
++来源位置：对比前第49行
++
++**原文**
++
++> [2] [初稿维护日志](<https://example.org/old-maintenance>). 示例服务组. 2026-05-02
++
++## 共同段落
++
++### 研究问题
++
++正文位置：对比前第13行；对比后第13行
++
++**对比前**
++
++> 社区图书馆夜间开放记录有哪些版本变化？
++
++### 研究结论
++
++正文位置：对比前第18行；对比后第18行
++
++**对比前**
++
++> - 报告仅汇总本地记录，不作因果判断。
++
++### 证据与发现
++
++正文位置：对比前第23行；对比后第23行
++
++**对比前**
++
++> 项目来源中没有可用的证据摘录。
++
++### 南馆 / 运行记录
++
++正文位置：对比前第36–37行；对比后第36–37行
++
++**对比前**
++
++> 南馆夜间平均每周到馆 9 人。[1](#source-visits)
++> 南馆开放时段为 18 时至 20 时。
+diff --git a/reports/research-report-version-diff-round2/identical-comparison.export-terminal.txt b/reports/research-report-version-diff-round2/identical-comparison.export-terminal.txt
+new file mode 100644
+index 0000000000000000000000000000000000000000..ad8a8c35cfaebceeede6fc640a6ddb19eff02f9a
+--- /dev/null
++++ b/reports/research-report-version-diff-round2/identical-comparison.export-terminal.txt
+@@ -0,0 +1 @@
++已导出双报告比较 Markdown：identical-comparison.md
+diff --git a/reports/research-report-version-diff-round2/identical-comparison.md b/reports/research-report-version-diff-round2/identical-comparison.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..98e12ad099e8e53a37d9a1612f0be244769ad564
+--- /dev/null
++++ b/reports/research-report-version-diff-round2/identical-comparison.md
+@@ -0,0 +1,63 @@
++# 报告文本比较
++
++- 对比前：`旧版.md`
++- 对比后：`旧版副本.md`
++- 比较方向：对比前（较早版本） → 对比后（较新版本）
++
++变化摘要：章节新增 0、删除 0、修改 0；来源新增 0、删除 0、修改 0、仅重编号 0。
++
++文本变化不自动代表事实已被修正，请结合来源和上下文人工核对。
++
++未发现文本或来源变化。
++
++## 共同段落
++
++### 研究问题
++
++正文位置：对比前第13行；对比后第13行
++
++**对比前**
++
++> 社区图书馆夜间开放记录有哪些版本变化？
++
++### 研究结论
++
++正文位置：对比前第18行；对比后第18行
++
++**对比前**
++
++> - 报告仅汇总本地记录，不作因果判断。
++
++### 证据与发现
++
++正文位置：对比前第23行；对比后第23行
++
++**对比前**
++
++> 项目来源中没有可用的证据摘录。
++
++### 北馆 / 运行记录
++
++正文位置：对比前第29–30行；对比后第29–30行
++
++**对比前**
++
++> 北馆夜间平均每周到馆 42 人。[1](#source-visits)
++> 北馆开放时段为 19 时至 21 时。
++
++### 南馆 / 运行记录
++
++正文位置：对比前第36–37行；对比后第36–37行
++
++**对比前**
++
++> 南馆夜间平均每周到馆 9 人。[1](#source-visits)
++> 南馆开放时段为 18 时至 20 时。
++
++### 旧版风险
++
++正文位置：对比前第41行；对比后第41行
++
++**对比前**
++
++> 初稿指出，周末开放时间仍需核实。[2](#source-old-maintenance)
+diff --git a/reports/research-report-version-diff-round2/identical-comparison.terminal.txt b/reports/research-report-version-diff-round2/identical-comparison.terminal.txt
+new file mode 100644
+index 0000000000000000000000000000000000000000..98e12ad099e8e53a37d9a1612f0be244769ad564
+--- /dev/null
++++ b/reports/research-report-version-diff-round2/identical-comparison.terminal.txt
+@@ -0,0 +1,63 @@
++# 报告文本比较
++
++- 对比前：`旧版.md`
++- 对比后：`旧版副本.md`
++- 比较方向：对比前（较早版本） → 对比后（较新版本）
++
++变化摘要：章节新增 0、删除 0、修改 0；来源新增 0、删除 0、修改 0、仅重编号 0。
++
++文本变化不自动代表事实已被修正，请结合来源和上下文人工核对。
++
++未发现文本或来源变化。
++
++## 共同段落
++
++### 研究问题
++
++正文位置：对比前第13行；对比后第13行
++
++**对比前**
++
++> 社区图书馆夜间开放记录有哪些版本变化？
++
++### 研究结论
++
++正文位置：对比前第18行；对比后第18行
++
++**对比前**
++
++> - 报告仅汇总本地记录，不作因果判断。
++
++### 证据与发现
++
++正文位置：对比前第23行；对比后第23行
++
++**对比前**
++
++> 项目来源中没有可用的证据摘录。
++
++### 北馆 / 运行记录
++
++正文位置：对比前第29–30行；对比后第29–30行
++
++**对比前**
++
++> 北馆夜间平均每周到馆 42 人。[1](#source-visits)
++> 北馆开放时段为 19 时至 21 时。
++
++### 南馆 / 运行记录
++
++正文位置：对比前第36–37行；对比后第36–37行
++
++**对比前**
++
++> 南馆夜间平均每周到馆 9 人。[1](#source-visits)
++> 南馆开放时段为 18 时至 20 时。
++
++### 旧版风险
++
++正文位置：对比前第41行；对比后第41行
++
++**对比前**
++
++> 初稿指出，周末开放时间仍需核实。[2](#source-old-maintenance)
+diff --git a/reports/research-report-version-diff-round2/input-sha256.txt b/reports/research-report-version-diff-round2/input-sha256.txt
+new file mode 100644
+index 0000000000000000000000000000000000000000..80689471250df6c0f2128c991a8f754cd8fd479b
+--- /dev/null
++++ b/reports/research-report-version-diff-round2/input-sha256.txt
+@@ -0,0 +1,5 @@
++5935df960d39ef9ee1b495b8c175e3195389146df23c92672af10c0c07a6d2a7  旧版.md
++cd19b2cfc3ef96a20ee00050412c988ac3f7639750e2a4b3461e533f42e34e78  新版.md
++872b0f90e6b799625731040e4e30d5ee283193eed393707eb52a9062fc5d0878  仅编号旧版.md
++88684491d121fd376e2977f758372fadc3daa6194313fbcc8032313f11fb43c0  仅编号新版.md
++5935df960d39ef9ee1b495b8c175e3195389146df23c92672af10c0c07a6d2a7  旧版副本.md
+diff --git a/reports/research-report-version-diff-round2/renumbering-comparison.export-terminal.txt b/reports/research-report-version-diff-round2/renumbering-comparison.export-terminal.txt
+new file mode 100644
+index 0000000000000000000000000000000000000000..a093ac33325c12fd725914f39e2d5ba0d275b234
+--- /dev/null
++++ b/reports/research-report-version-diff-round2/renumbering-comparison.export-terminal.txt
+@@ -0,0 +1 @@
++已导出双报告比较 Markdown：renumbering-comparison.md
+diff --git a/reports/research-report-version-diff-round2/renumbering-comparison.md b/reports/research-report-version-diff-round2/renumbering-comparison.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..4b1f8f07a9fcb725c22415a7cba292213d2a052b
+--- /dev/null
++++ b/reports/research-report-version-diff-round2/renumbering-comparison.md
+@@ -0,0 +1,75 @@
++# 报告文本比较
++
++- 对比前：`仅编号旧版.md`
++- 对比后：`仅编号新版.md`
++- 比较方向：对比前（较早版本） → 对比后（较新版本）
++
++变化摘要：章节新增 0、删除 0、修改 0；来源新增 0、删除 0、修改 0、仅重编号 2。
++
++文本变化不自动代表事实已被修正，请结合来源和上下文人工核对。
++
++正文与来源内容未变，仅引用编号变化。
++
++## 仅引用编号变化
++
++### `url:https://example.org/library-visits`
++
++引用编号：[1] → [2]
++
++来源位置：对比前第35行；对比后第37行
++
++### `url:https://example.org/old-maintenance`
++
++引用编号：[2] → [1]
++
++来源位置：对比前第37行；对比后第35行
++
++## 共同段落
++
++### 研究问题
++
++正文位置：对比前第13行；对比后第13行
++
++**对比前**
++
++> 社区图书馆夜间开放记录有哪些版本变化？
++
++### 研究结论
++
++正文位置：对比前第18行；对比后第18行
++
++**对比前**
++
++> - 报告仅汇总本地记录，不作因果判断。
++
++### 证据与发现
++
++正文位置：对比前第23行；对比后第23行
++
++**对比前**
++
++> 项目来源中没有可用的证据摘录。
++
++### 夜间记录
++
++正文位置：对比前第27行；对比后第27行
++
++**对比前**
++
++> 北馆开放记录保持不变。[1](#source-visits)
++
++**对比后**
++
++> 北馆开放记录保持不变。[2](#source-visits)
++
++### 夜间记录
++
++正文位置：对比前第29行；对比后第29行
++
++**对比前**
++
++> 维护日志的文字保持不变。[2](#source-old-maintenance)
++
++**对比后**
++
++> 维护日志的文字保持不变。[1](#source-old-maintenance)
+diff --git a/reports/research-report-version-diff-round2/renumbering-comparison.terminal.txt b/reports/research-report-version-diff-round2/renumbering-comparison.terminal.txt
+new file mode 100644
+index 0000000000000000000000000000000000000000..4b1f8f07a9fcb725c22415a7cba292213d2a052b
+--- /dev/null
++++ b/reports/research-report-version-diff-round2/renumbering-comparison.terminal.txt
+@@ -0,0 +1,75 @@
++# 报告文本比较
++
++- 对比前：`仅编号旧版.md`
++- 对比后：`仅编号新版.md`
++- 比较方向：对比前（较早版本） → 对比后（较新版本）
++
++变化摘要：章节新增 0、删除 0、修改 0；来源新增 0、删除 0、修改 0、仅重编号 2。
++
++文本变化不自动代表事实已被修正，请结合来源和上下文人工核对。
++
++正文与来源内容未变，仅引用编号变化。
++
++## 仅引用编号变化
++
++### `url:https://example.org/library-visits`
++
++引用编号：[1] → [2]
++
++来源位置：对比前第35行；对比后第37行
++
++### `url:https://example.org/old-maintenance`
++
++引用编号：[2] → [1]
++
++来源位置：对比前第37行；对比后第35行
++
++## 共同段落
++
++### 研究问题
++
++正文位置：对比前第13行；对比后第13行
++
++**对比前**
++
++> 社区图书馆夜间开放记录有哪些版本变化？
++
++### 研究结论
++
++正文位置：对比前第18行；对比后第18行
++
++**对比前**
++
++> - 报告仅汇总本地记录，不作因果判断。
++
++### 证据与发现
++
++正文位置：对比前第23行；对比后第23行
++
++**对比前**
++
++> 项目来源中没有可用的证据摘录。
++
++### 夜间记录
++
++正文位置：对比前第27行；对比后第27行
++
++**对比前**
++
++> 北馆开放记录保持不变。[1](#source-visits)
++
++**对比后**
++
++> 北馆开放记录保持不变。[2](#source-visits)
++
++### 夜间记录
++
++正文位置：对比前第29行；对比后第29行
++
++**对比前**
++
++> 维护日志的文字保持不变。[2](#source-old-maintenance)
++
++**对比后**
++
++> 维护日志的文字保持不变。[1](#source-old-maintenance)
+diff --git "a/reports/research-report-version-diff-round2/\344\273\205\347\274\226\345\217\267\346\226\260\347\211\210.md" "b/reports/research-report-version-diff-round2/\344\273\205\347\274\226\345\217\267\346\226\260\347\211\210.md"
+new file mode 100644
+index 0000000000000000000000000000000000000000..bfb4381f99fd7a4a09f8ccab61fcf96b349acfcd
+--- /dev/null
++++ "b/reports/research-report-version-diff-round2/\344\273\205\347\274\226\345\217\267\346\226\260\347\211\210.md"
+@@ -0,0 +1,37 @@
++# 社区图书馆夜间开放报告
++
++## 目录
++
++- [研究问题](#research-question)
++- [研究结论](#conclusions)
++- [证据与发现](#findings)
++- [参考文献](#references)
++
++<a id="research-question"></a>
++## 研究问题
++
++社区图书馆夜间开放记录有哪些版本变化？
++
++<a id="conclusions"></a>
++## 研究结论
++
++- 报告仅汇总本地记录，不作因果判断。
++
++<a id="findings"></a>
++## 证据与发现
++
++项目来源中没有可用的证据摘录。
++
++## 夜间记录
++
++北馆开放记录保持不变。[2](#source-visits)
++
++维护日志的文字保持不变。[1](#source-old-maintenance)
++
++<a id="references"></a>
++## 参考文献
++
++<a id="source-old-maintenance"></a>
++[1]. [初稿维护日志](<https://example.org/old-maintenance>). 示例服务组. 2026-05-02
++<a id="source-visits"></a>
++[2]. [到馆登记表](<https://example.org/library-visits>). 示例服务组. 2026-05-01
+diff --git "a/reports/research-report-version-diff-round2/\344\273\205\347\274\226\345\217\267\346\227\247\347\211\210.md" "b/reports/research-report-version-diff-round2/\344\273\205\347\274\226\345\217\267\346\227\247\347\211\210.md"
+new file mode 100644
+index 0000000000000000000000000000000000000000..356b12a7ba5de84af701fea3ce86da97bbb74a75
+--- /dev/null
++++ "b/reports/research-report-version-diff-round2/\344\273\205\347\274\226\345\217\267\346\227\247\347\211\210.md"
+@@ -0,0 +1,37 @@
++# 社区图书馆夜间开放报告
++
++## 目录
++
++- [研究问题](#research-question)
++- [研究结论](#conclusions)
++- [证据与发现](#findings)
++- [参考文献](#references)
++
++<a id="research-question"></a>
++## 研究问题
++
++社区图书馆夜间开放记录有哪些版本变化？
++
++<a id="conclusions"></a>
++## 研究结论
++
++- 报告仅汇总本地记录，不作因果判断。
++
++<a id="findings"></a>
++## 证据与发现
++
++项目来源中没有可用的证据摘录。
++
++## 夜间记录
++
++北馆开放记录保持不变。[1](#source-visits)
++
++维护日志的文字保持不变。[2](#source-old-maintenance)
++
++<a id="references"></a>
++## 参考文献
++
++<a id="source-visits"></a>
++[1]. [到馆登记表](<https://example.org/library-visits>). 示例服务组. 2026-05-01
++<a id="source-old-maintenance"></a>
++[2]. [初稿维护日志](<https://example.org/old-maintenance>). 示例服务组. 2026-05-02
+diff --git "a/reports/research-report-version-diff-round2/\346\226\260\347\211\210.md" "b/reports/research-report-version-diff-round2/\346\226\260\347\211\210.md"
+new file mode 100644
+index 0000000000000000000000000000000000000000..c9048ef1c55ca0a7ffd6ff9e7838e8d04e99f72a
+--- /dev/null
++++ "b/reports/research-report-version-diff-round2/\346\226\260\347\211\210.md"
+@@ -0,0 +1,49 @@
++# 社区图书馆夜间开放报告
++
++## 目录
++
++- [研究问题](#research-question)
++- [研究结论](#conclusions)
++- [证据与发现](#findings)
++- [参考文献](#references)
++
++<a id="research-question"></a>
++## 研究问题
++
++社区图书馆夜间开放记录有哪些版本变化？
++
++<a id="conclusions"></a>
++## 研究结论
++
++- 报告仅汇总本地记录，不作因果判断。
++
++<a id="findings"></a>
++## 证据与发现
++
++项目来源中没有可用的证据摘录。
++
++## 北馆
++
++### 运行记录
++
++北馆夜间平均每周到馆 47 人。[1](#source-visits)
++北馆开放时段为 19 时至 21 时。
++
++## 南馆
++
++### 运行记录
++
++南馆夜间平均每周到馆 9 人。[1](#source-visits)
++南馆开放时段为 18 时至 20 时。
++
++## 新版计划
++
++新版计划增加周末开放时间试点。[2](#source-new-maintenance)
++
++<a id="references"></a>
++## 参考文献
++
++<a id="source-visits"></a>
++[1]. [到馆登记表](<https://example.org/library-visits>). 示例服务组. 2026-05-01
++<a id="source-new-maintenance"></a>
++[2]. [新版维护日志](<https://example.org/new-maintenance>). 示例服务组. 2026-05-03
+diff --git "a/reports/research-report-version-diff-round2/\346\227\247\347\211\210.md" "b/reports/research-report-version-diff-round2/\346\227\247\347\211\210.md"
+new file mode 100644
+index 0000000000000000000000000000000000000000..4ad14e8301ad90bf7df6ebd41d4c407b53ea72dc
+--- /dev/null
++++ "b/reports/research-report-version-diff-round2/\346\227\247\347\211\210.md"
+@@ -0,0 +1,49 @@
++# 社区图书馆夜间开放报告
++
++## 目录
++
++- [研究问题](#research-question)
++- [研究结论](#conclusions)
++- [证据与发现](#findings)
++- [参考文献](#references)
++
++<a id="research-question"></a>
++## 研究问题
++
++社区图书馆夜间开放记录有哪些版本变化？
++
++<a id="conclusions"></a>
++## 研究结论
++
++- 报告仅汇总本地记录，不作因果判断。
++
++<a id="findings"></a>
++## 证据与发现
++
++项目来源中没有可用的证据摘录。
++
++## 北馆
++
++### 运行记录
++
++北馆夜间平均每周到馆 42 人。[1](#source-visits)
++北馆开放时段为 19 时至 21 时。
++
++## 南馆
++
++### 运行记录
++
++南馆夜间平均每周到馆 9 人。[1](#source-visits)
++南馆开放时段为 18 时至 20 时。
++
++## 旧版风险
++
++初稿指出，周末开放时间仍需核实。[2](#source-old-maintenance)
++
++<a id="references"></a>
++## 参考文献
++
++<a id="source-visits"></a>
++[1]. [到馆登记表](<https://example.org/library-visits>). 示例服务组. 2026-05-01
++<a id="source-old-maintenance"></a>
++[2]. [初稿维护日志](<https://example.org/old-maintenance>). 示例服务组. 2026-05-02
+diff --git "a/reports/research-report-version-diff-round2/\346\227\247\347\211\210\345\211\257\346\234\254.md" "b/reports/research-report-version-diff-round2/\346\227\247\347\211\210\345\211\257\346\234\254.md"
+new file mode 100644
+index 0000000000000000000000000000000000000000..4ad14e8301ad90bf7df6ebd41d4c407b53ea72dc
+--- /dev/null
++++ "b/reports/research-report-version-diff-round2/\346\227\247\347\211\210\345\211\257\346\234\254.md"
+@@ -0,0 +1,49 @@
++# 社区图书馆夜间开放报告
++
++## 目录
++
++- [研究问题](#research-question)
++- [研究结论](#conclusions)
++- [证据与发现](#findings)
++- [参考文献](#references)
++
++<a id="research-question"></a>
++## 研究问题
++
++社区图书馆夜间开放记录有哪些版本变化？
++
++<a id="conclusions"></a>
++## 研究结论
++
++- 报告仅汇总本地记录，不作因果判断。
++
++<a id="findings"></a>
++## 证据与发现
++
++项目来源中没有可用的证据摘录。
++
++## 北馆
++
++### 运行记录
++
++北馆夜间平均每周到馆 42 人。[1](#source-visits)
++北馆开放时段为 19 时至 21 时。
++
++## 南馆
++
++### 运行记录
++
++南馆夜间平均每周到馆 9 人。[1](#source-visits)
++南馆开放时段为 18 时至 20 时。
++
++## 旧版风险
++
++初稿指出，周末开放时间仍需核实。[2](#source-old-maintenance)
++
++<a id="references"></a>
++## 参考文献
++
++<a id="source-visits"></a>
++[1]. [到馆登记表](<https://example.org/library-visits>). 示例服务组. 2026-05-01
++<a id="source-old-maintenance"></a>
++[2]. [初稿维护日志](<https://example.org/old-maintenance>). 示例服务组. 2026-05-02
+diff --git a/scripts/smoke_report_comparison.py b/scripts/smoke_report_comparison.py
+index d7b5e80f79bd0ed52080b7fa48759dba5efd105c..7b6e6fdbbab4ec2fcb3e8341b0c57bd3407c50fc 100644
+--- a/scripts/smoke_report_comparison.py
++++ b/scripts/smoke_report_comparison.py
+@@ -329,7 +329,12 @@ def main() -> None:
+             renumbered_new,
+             workspace / "重排编号比较.md",
+             environment,
+-            expected=("未发现文本或来源变化",),
++            expected=(
++                "正文与来源内容未变，仅引用编号变化。",
++                "## 仅引用编号变化",
++                "引用编号：[1] → [2]",
++                "引用编号：[2] → [1]",
++            ),
+         )
+         if any(section in renumbered_comparison for section in change_sections):
+             raise AssertionError("单纯引用编号重排被误报为章节、正文或来源变化")
+diff --git a/scripts/smoke_report_version_diff.py b/scripts/smoke_report_version_diff.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..831f21c40f0cd24476b306fd7e6b376322c7523c
+--- /dev/null
++++ b/scripts/smoke_report_version_diff.py
+@@ -0,0 +1,285 @@
++"""通过已安装的正式 CLI 离线核验研究报告版本变化。"""
++
++from __future__ import annotations
++
++import argparse
++import hashlib
++import os
++import shlex
++import shutil
++import subprocess
++import sys
++import tempfile
++from pathlib import Path
++
++from deep_research.report_export import compose_report, render_markdown
++
++MODEL_PREFIXES = (
++    "ANTHROPIC_", "AZURE_", "COHERE_", "DEEPSEEK_", "GEMINI_", "GOOGLE_", "GROQ_",
++    "HF_", "HUGGINGFACE_", "MISTRAL_", "OLLAMA_", "OPENAI_", "OPENROUTER_", "TOGETHER_",
++    "VOYAGE_", "XAI_",
++)
++NETWORK_GUARD = """\
++import os
++import sys
++from pathlib import Path
++
++def deny_network(event, arguments):
++    if event.startswith("socket."):
++        with Path(os.environ["VERSION_DIFF_NETWORK_EVENTS"]).open("a", encoding="utf-8") as log:
++            log.write(event + "\\n")
++        raise RuntimeError("network disabled during report version diff smoke")
++
++sys.addaudithook(deny_network)
++Path(os.environ["VERSION_DIFF_NETWORK_READY"]).touch()
++"""
++NORTH_BEFORE = "北馆夜间平均每周到馆 42 人。[1](#source-visits)"
++NORTH_AFTER = "北馆夜间平均每周到馆 47 人。[1](#source-visits)"
++NORTH_CONTEXT = "北馆开放时段为 19 时至 21 时。"
++SOUTH_TEXT = "南馆夜间平均每周到馆 9 人。[1](#source-visits)"
++VISITS = {
++    "id": "visits", "title": "到馆登记表", "url": "https://example.org/library-visits",
++    "authors": "示例服务组", "date": "2026-05-01",
++}
++OLD_MAINTENANCE = {
++    "id": "old-maintenance", "title": "初稿维护日志",
++    "url": "https://example.org/old-maintenance", "authors": "示例服务组", "date": "2026-05-02",
++}
++NEW_MAINTENANCE = {
++    "id": "new-maintenance", "title": "新版维护日志",
++    "url": "https://example.org/new-maintenance", "authors": "示例服务组", "date": "2026-05-03",
++}
++
++
++def require(text: str, *values: str) -> None:
++    missing = [value for value in values if value not in text]
++    if missing:
++        raise AssertionError(f"缺少预期比较结果：{'；'.join(missing)}")
++
++
++def require_absent(text: str, *values: str) -> None:
++    unexpected = [value for value in values if value in text]
++    if unexpected:
++        raise AssertionError(f"出现不应存在的比较结果：{'；'.join(unexpected)}")
++
++
++def block(markdown: str, heading: str, level: int = 2) -> str:
++    marker = "#" * level
++    _, found, remainder = markdown.partition(f"\n{marker} {heading}\n")
++    if not found:
++        raise AssertionError(f"缺少比较结果标题：{heading}")
++    return remainder.split(f"\n{marker} ", 1)[0]
++
++
++def report(body: str, sources: tuple[dict[str, str], ...]) -> str:
++    rendered = render_markdown(compose_report({
++        "question": "社区图书馆夜间开放记录有哪些版本变化？",
++        "conclusions": ["报告仅汇总本地记录，不作因果判断。"],
++        "sources": list(sources),
++    }, title="社区图书馆夜间开放报告"))
++    reference_anchor = '<a id="references"></a>'
++    if rendered.count(reference_anchor) != 1:
++        raise AssertionError("正式报告导出格式缺少唯一的参考文献锚点")
++    return rendered.replace(reference_anchor, body.strip() + "\n\n" + reference_anchor, 1)
++
++
++def fixtures(workspace: Path) -> tuple[Path, ...]:
++    shared = (
++        f"## 北馆\n\n### 运行记录\n\n{NORTH_BEFORE}\n{NORTH_CONTEXT}\n\n"
++        f"## 南馆\n\n### 运行记录\n\n{SOUTH_TEXT}\n南馆开放时段为 18 时至 20 时。\n\n"
++    )
++    old_body = shared + "## 旧版风险\n\n初稿指出，周末开放时间仍需核实。[2](#source-old-maintenance)"
++    new_body = shared.replace(NORTH_BEFORE, NORTH_AFTER) + (
++        "## 新版计划\n\n新版计划增加周末开放时间试点。[2](#source-new-maintenance)"
++    )
++    numbering_body = (
++        "## 夜间记录\n\n北馆开放记录保持不变。[1](#source-visits)\n\n"
++        "维护日志的文字保持不变。[2](#source-old-maintenance)"
++    )
++    contents = {
++        "旧版.md": report(old_body, (VISITS, OLD_MAINTENANCE)),
++        "新版.md": report(new_body, (VISITS, NEW_MAINTENANCE)),
++        "仅编号旧版.md": report(numbering_body, (VISITS, OLD_MAINTENANCE)),
++        "仅编号新版.md": report(
++            numbering_body.replace("[1]", "[temporary]").replace("[2]", "[1]")
++            .replace("[temporary]", "[2]"),
++            (OLD_MAINTENANCE, VISITS),
++        ),
++    }
++    contents["旧版副本.md"] = contents["旧版.md"]
++    for name, text in contents.items():
++        (workspace / name).write_text(text, encoding="utf-8")
++    return tuple(workspace / name for name in contents)
++
++
++def cli_environment(workspace: Path) -> dict[str, str]:
++    environment = {
++        name: value for name, value in os.environ.items()
++        if name not in {"PYTHONHOME", "PYTHONPATH"}
++        and not name.upper().startswith(MODEL_PREFIXES)
++        and not any(marker in name.upper() for marker in ("KEY", "TOKEN", "SECRET", "CREDENTIAL"))
++    }
++    isolation = workspace / "isolation"
++    isolation.mkdir()
++    (isolation / "sitecustomize.py").write_text(NETWORK_GUARD, encoding="utf-8")
++    environment.update(
++        PATH=os.pathsep.join((str(Path(sys.executable).parent), os.environ.get("PATH", ""))),
++        PYTHONPATH=str(isolation),
++        PYTHONDONTWRITEBYTECODE="1",
++        PYTHONIOENCODING="utf-8",
++        HOME=str(isolation / "home"),
++        XDG_CONFIG_HOME=str(isolation / "config"),
++        XDG_CACHE_HOME=str(isolation / "cache"),
++        XDG_DATA_HOME=str(isolation / "data"),
++        NETRC=os.devnull,
++        TMPDIR=str(workspace),
++    )
++    if shutil.which("deep-research", path=environment["PATH"]) is None:
++        raise RuntimeError("未找到正式 deep-research 命令，请先执行 python -m pip install -e .")
++    return environment
++
++
++def run_cli(
++    arguments: list[str], workspace: Path, environment: dict[str, str],
++    hashes: dict[Path, str], transcript: list[str],
++) -> str:
++    command = ["deep-research", "report-compare", *arguments]
++    command_text = f"$ {shlex.join(command)}\n"
++    print(command_text, end="", flush=True)
++    transcript.append(command_text)
++    invocation = len(transcript)
++    ready = workspace / "isolation" / f"{invocation}.ready"
++    events = workspace / "isolation" / f"{invocation}.events"
++    try:
++        result = subprocess.run(
++            command, cwd=workspace,
++            env={**environment, "VERSION_DIFF_NETWORK_READY": str(ready),
++                 "VERSION_DIFF_NETWORK_EVENTS": str(events)},
++            capture_output=True, text=True, encoding="utf-8", timeout=30, check=False,
++        )
++    finally:
++        for path, digest in hashes.items():
++            if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != digest:
++                raise AssertionError(f"CLI 修改了输入报告的 SHA-256：{path.name}")
++    print(result.stdout, end="", flush=True)
++    transcript.append(result.stdout)
++    if result.stderr:
++        print(result.stderr, end="", file=sys.stderr, flush=True)
++        transcript.append(result.stderr)
++    if not ready.is_file():
++        raise AssertionError("正式 CLI 子进程没有加载离线网络防护")
++    if events.exists():
++        raise AssertionError(f"离线比较尝试访问网络：{events.read_text(encoding='utf-8')}")
++    if result.returncode:
++        raise RuntimeError(f"正式 CLI 退出码：{result.returncode}")
++    return result.stdout
++
++
++def compare(
++    before: str, after: str, output: str, workspace: Path, environment: dict[str, str],
++    hashes: dict[Path, str], transcript: list[str],
++) -> str:
++    terminal = run_cli([before, after], workspace, environment, hashes, transcript)
++    confirmation = run_cli(
++        [before, after, "--out", output], workspace, environment, hashes, transcript,
++    )
++    markdown = (workspace / output).read_text(encoding="utf-8")
++    require(terminal, markdown)
++    require(markdown, "# 报告文本比较\n", f"- 对比前：`{before}`", f"- 对比后：`{after}`")
++    require(confirmation, f"已导出双报告比较 Markdown：{output}")
++    require_absent(markdown + terminal + confirmation, str(workspace), str(Path.cwd()))
++    (workspace / f"{Path(output).stem}.terminal.txt").write_text(terminal, encoding="utf-8")
++    (workspace / f"{Path(output).stem}.export-terminal.txt").write_text(
++        confirmation, encoding="utf-8",
++    )
++    print(f"终端/导出内容一致，导出文件：{output}", flush=True)
++    return markdown
++
++
++def check_changed(markdown: str, before: str, after: str) -> None:
++    sections = block(markdown, "章节变化")
++    require(sections, "### 新增 · 新版计划", "### 删除 · 旧版风险", "### 修改 · 北馆 / 运行记录")
++    require_absent(sections, "南馆 / 运行记录")
++    line_diff = block(sections, "修改 · 北馆 / 运行记录", 3)
++    require(
++        line_diff, "```diff", "--- 旧版.md / 北馆 / 运行记录",
++        "+++ 新版.md / 北馆 / 运行记录", f"-{NORTH_BEFORE}", f"+{NORTH_AFTER}",
++        f" {NORTH_CONTEXT}", "@@",
++    )
++    require_absent(line_diff, SOUTH_TEXT)
++    paragraph = block(block(markdown, "段落变化"), "修改 · 北馆 / 运行记录", 3)
++    before_line = before.splitlines().index(NORTH_BEFORE) + 1
++    after_line = after.splitlines().index(NORTH_AFTER) + 1
++    require(
++        paragraph, f"正文位置：对比前第{before_line}–{before_line + 1}行；"
++        f"对比后第{after_line}–{after_line + 1}行", f"> {NORTH_BEFORE}", f"> {NORTH_AFTER}",
++    )
++    common = block(block(markdown, "共同段落"), "南馆 / 运行记录", 3)
++    require(common, SOUTH_TEXT)
++    require_absent(common, NORTH_BEFORE, NORTH_AFTER)
++    sources = block(markdown, "来源变化")
++    require(
++        sources, "### 删除 · `url:https://example.org/old-maintenance`",
++        "### 新增 · `url:https://example.org/new-maintenance`",
++    )
++    require_absent(sources, "url:https://example.org/library-visits")
++    require_absent(markdown, "## 仅引用编号变化")
++
++
++def check_renumbered(markdown: str) -> None:
++    require(markdown, "正文与来源内容未变，仅引用编号变化。", "## 共同段落")
++    renumberings = block(markdown, "仅引用编号变化")
++    visits = block(renumberings, "`url:https://example.org/library-visits`", 3)
++    maintenance = block(renumberings, "`url:https://example.org/old-maintenance`", 3)
++    require(visits, "引用编号：[1] → [2]", "来源位置：对比前第")
++    require(maintenance, "引用编号：[2] → [1]", "来源位置：对比前第")
++    require_absent(markdown, "## 标题变化", "## 章节变化", "## 段落变化", "## 来源变化", "```diff")
++
++
++def main() -> None:
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("--output-dir", type=Path, help="保留真实 CLI 输出、比较文件和脱敏夹具")
++    args = parser.parse_args()
++    with tempfile.TemporaryDirectory(
++        prefix="report-version-diff-", dir=os.environ.get("TMPDIR"),
++    ) as temporary:
++        workspace = Path(temporary).resolve()
++        inputs = fixtures(workspace)
++        hashes = {path: hashlib.sha256(path.read_bytes()).hexdigest() for path in inputs}
++        environment = cli_environment(workspace)
++        transcript: list[str] = []
++        changed = compare(
++            "旧版.md", "新版.md", "comparison.md", workspace, environment, hashes, transcript,
++        )
++        check_changed(changed, inputs[0].read_text(encoding="utf-8"),
++                      inputs[1].read_text(encoding="utf-8"))
++        renumbered = compare(
++            "仅编号旧版.md", "仅编号新版.md", "renumbering-comparison.md", workspace,
++            environment, hashes, transcript,
++        )
++        check_renumbered(renumbered)
++        identical = compare(
++            "旧版.md", "旧版副本.md", "identical-comparison.md", workspace,
++            environment, hashes, transcript,
++        )
++        require(identical, "未发现文本或来源变化。", "## 共同段落")
++        require_absent(
++            identical, "## 标题变化", "## 章节变化", "## 段落变化", "## 来源变化",
++            "## 仅引用编号变化", "```diff",
++        )
++        digest_text = "".join(f"{digest}  {path.name}\n" for path, digest in hashes.items())
++        (workspace / "input-sha256.txt").write_text(digest_text, encoding="utf-8")
++        (workspace / "cli-transcript.txt").write_text("".join(transcript), encoding="utf-8")
++        print("输入 SHA-256 在全部 6 次正式 CLI 调用前后完全一致：\n" + digest_text, end="")
++        if args.output_dir:
++            destination = args.output_dir.expanduser().resolve()
++            destination.mkdir(parents=True, exist_ok=True)
++            for artifact in sorted(workspace.iterdir()):
++                if artifact.is_file() and artifact.suffix in {".md", ".txt"}:
++                    shutil.copy2(artifact, destination / artifact.name)
++            print(f"真实输出已保留：{destination}")
++        print("通过：章节增删改、父级定位、逐行差异、来源增删、仅编号变化、无变化、离线与输入只读。")
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/src/deep_research/cli.py b/src/deep_research/cli.py
+index a08fb3d23407f040e94d941a1750e4c59bdea818..f2e292b728452b299309cb4ccc5779d2429bc35f 100644
+--- a/src/deep_research/cli.py
++++ b/src/deep_research/cli.py
+@@ -1263,18 +1263,20 @@ def _parser() -> argparse.ArgumentParser:
+         help="离线比较两份 Markdown 报告或已保存的研究记录",
+         description=(
+             "离线对照两份报告中可见的内容与来源变化，供人工复核；"
+-            "不调用模型，也不判断报告结论是否正确。"
++            "展示正文逐行差异，并单独列出仅引用编号变化。"
++            "位置参数依次为旧版、新版，不访问网络、不调用模型，也不修改输入报告。"
++            "文本变化不代表报告结论已被证实。"
+         ),
+     )
+     report_comparison.add_argument(
+         "before_report",
+-        metavar="比较前报告",
+-        help="较早版本的 Markdown 路径，或 --dir 中的记录 ID 或 JSON 路径",
++        metavar="旧版报告",
++        help="旧版（较早版本）的 Markdown 路径，或 --dir 中的记录 ID 或 JSON 路径",
+     )
+     report_comparison.add_argument(
+         "after_report",
+-        metavar="比较后报告",
+-        help="较新版本的 Markdown 路径，或 --dir 中的记录 ID 或 JSON 路径",
++        metavar="新版报告",
++        help="新版（较新版本）的 Markdown 路径，或 --dir 中的记录 ID 或 JSON 路径",
+     )
+     report_comparison.add_argument(
+         "--dir",
+@@ -1288,7 +1290,7 @@ def _parser() -> argparse.ArgumentParser:
+         dest="out",
+         type=Path,
+         metavar="Markdown路径",
+-        help="Markdown 比较结果输出路径（默认显示在终端；--out 为兼容写法）",
++        help="Markdown 比较结果输出路径（省略时终端显示全文；--out 为兼容写法）",
+     )
+ 
+     report_matrix = commands.add_parser(
+diff --git a/src/deep_research/report_comparison.py b/src/deep_research/report_comparison.py
+index 843488ecff45431dfc814bc1500ca08e53f3abca..230356e220bb26afec003d0c8d564432949054b8 100644
+--- a/src/deep_research/report_comparison.py
++++ b/src/deep_research/report_comparison.py
+@@ -3,8 +3,8 @@
+ from __future__ import annotations
+ 
+ import re
+-from dataclasses import dataclass
+-from difflib import SequenceMatcher
++from dataclasses import dataclass, field
++from difflib import SequenceMatcher, unified_diff
+ from pathlib import Path
+ from typing import Literal
+ from urllib.parse import urlsplit, urlunsplit
+@@ -79,6 +79,17 @@ class SourceChange:
+     after_locations: tuple[int, ...] = ()
+ 
+ 
++@dataclass(frozen=True)
++class CitationRenumbering:
++    """Citation labels changed for an otherwise unchanged source entry."""
++
++    identity: str
++    before_keys: tuple[str, ...]
++    after_keys: tuple[str, ...]
++    before_locations: tuple[int, ...] = ()
++    after_locations: tuple[int, ...] = ()
++
++
+ @dataclass(frozen=True)
+ class SectionChange:
+     """A report section added, removed, or modified in content."""
+@@ -86,6 +97,7 @@ class SectionChange:
+     kind: ChangeKind
+     before: str = ""
+     after: str = ""
++    unified_diff: str = field(default="", compare=False)
+ 
+ 
+ @dataclass(frozen=True)
+@@ -108,6 +120,7 @@ class ReportComparison:
+     section_changes: tuple[SectionChange, ...] = ()
+     title_change: TitleChange | None = None
+     common_paragraphs: tuple[CommonParagraph, ...] = ()
++    citation_renumberings: tuple[CitationRenumbering, ...] = ()
+ 
+     @property
+     def has_changes(self) -> bool:
+@@ -651,6 +664,48 @@ def _source_changes(
+     return tuple(changes)
+ 
+ 
++def _citation_renumberings(
++    before_sources: dict[str, dict[str, set[str]]],
++    after_sources: dict[str, dict[str, set[str]]],
++    before_keys: dict[str, str],
++    after_keys: dict[str, str],
++    before_locations: dict[str, tuple[int, ...]],
++    after_locations: dict[str, tuple[int, ...]],
++) -> tuple[CitationRenumbering, ...]:
++    before_labels: dict[str, set[str]] = {}
++    after_labels: dict[str, set[str]] = {}
++    for key, identity in before_keys.items():
++        if key.isdigit():
++            before_labels.setdefault(identity, set()).add(key)
++    for key, identity in after_keys.items():
++        if key.isdigit():
++            after_labels.setdefault(identity, set()).add(key)
++    renumberings = []
++    for identity in sorted(before_sources.keys() & after_sources.keys()):
++        if before_sources[identity].keys() != after_sources[identity].keys():
++            continue
++        previous = before_labels.get(identity, set())
++        current = after_labels.get(identity, set())
++        if not previous or not current or previous == current:
++            continue
++        renumberings.append(
++            CitationRenumbering(
++                identity,
++                tuple(sorted(previous, key=lambda key: (int(key), key))),
++                tuple(sorted(current, key=lambda key: (int(key), key))),
++                before_locations.get(identity, ()),
++                after_locations.get(identity, ()),
++            )
++        )
++    return tuple(renumberings)
++
++
++def _section_lines(lines: list[str], locations: list[tuple[int, int]]) -> list[str]:
++    if not locations:
++        return []
++    return lines[locations[0][0] - 1 : locations[-1][1]]
++
++
+ def compare_reports(before: Path, after: Path) -> ReportComparison:
+     """Compare Markdown paragraph and reference text between two report files.
+ 
+@@ -700,8 +755,29 @@ def compare_report_texts(
+         after_anchors,
+     )
+     changed_section_names = {change.section for change in paragraph_changes}
++    before_lines = before_text.splitlines()
++    after_lines = after_text.splitlines()
+     section_changes = section_changes + tuple(
+-        SectionChange("modified", before=section, after=section)
++        SectionChange(
++            "modified",
++            before=section,
++            after=section,
++            unified_diff="\n".join(
++                unified_diff(
++                    _section_lines(
++                        before_lines,
++                        before_report.paragraph_locations.get(before_section, []),
++                    ),
++                    _section_lines(
++                        after_lines,
++                        after_report.paragraph_locations.get(after_section, []),
++                    ),
++                    fromfile=f"{before} / {before_section}",
++                    tofile=f"{after} / {after_section}",
++                    lineterm="",
++                )
++            ),
++        )
+         for before_section, after_section, section in section_pairs
+         if before_section is not None
+         and after_section is not None
+@@ -728,6 +804,14 @@ def compare_report_texts(
+         common_paragraphs=common_paragraphs,
+         section_changes=section_changes,
+         title_change=title_change,
++        citation_renumberings=_citation_renumberings(
++            before_sources,
++            after_sources,
++            before_keys,
++            after_keys,
++            before_source_locations,
++            after_source_locations,
++        ),
+     )
+ 
+ 
+@@ -758,6 +842,14 @@ def _comparison_positions(
+ 
+ def format_comparison_markdown(comparison: ReportComparison) -> str:
+     """Format a report comparison as a Markdown text-change summary."""
++    section_counts = {
++        kind: sum(change.kind == kind for change in comparison.section_changes)
++        for kind in ("added", "removed", "modified")
++    }
++    source_counts = {
++        kind: sum(change.kind == kind for change in comparison.source_changes)
++        for kind in ("added", "removed", "modified")
++    }
+     metadata = [
+         "# 报告文本比较",
+         "",
+@@ -765,6 +857,13 @@ def format_comparison_markdown(comparison: ReportComparison) -> str:
+         f"- 对比后：`{comparison.after}`",
+         "- 比较方向：对比前（较早版本） → 对比后（较新版本）",
+         "",
++        (
++            f"变化摘要：章节新增 {section_counts['added']}、删除 {section_counts['removed']}、"
++            f"修改 {section_counts['modified']}；来源新增 {source_counts['added']}、"
++            f"删除 {source_counts['removed']}、修改 {source_counts['modified']}、"
++            f"仅重编号 {len(comparison.citation_renumberings)}。"
++        ),
++        "",
+         "文本变化不自动代表事实已被修正，请结合来源和上下文人工核对。",
+     ]
+     labels = {"added": "新增", "removed": "删除", "modified": "修改"}
+@@ -772,7 +871,9 @@ def format_comparison_markdown(comparison: ReportComparison) -> str:
+         *metadata,
+         "",
+     ]
+-    if not comparison.has_changes:
++    if not comparison.has_changes and comparison.citation_renumberings:
++        lines.extend(("正文与来源内容未变，仅引用编号变化。", ""))
++    elif not comparison.has_changes:
+         lines.extend(("未发现文本或来源变化。", ""))
+     if comparison.title_change:
+         change = comparison.title_change
+@@ -789,6 +890,16 @@ def format_comparison_markdown(comparison: ReportComparison) -> str:
+             else:
+                 detail = change.after or change.before
+             lines.extend((f"### {labels[change.kind]} · {detail}", ""))
++            if change.unified_diff:
++                fence = "`" * max(
++                    3,
++                    max(
++                        (len(match[0]) for match in re.finditer(r"`+", change.unified_diff)),
++                        default=0,
++                    )
++                    + 1,
++                )
++                lines.extend(("**逐行差异**", "", f"{fence}diff", change.unified_diff, fence, ""))
+     if comparison.paragraph_changes:
+         lines.extend(("## 段落变化", ""))
+         for change in comparison.paragraph_changes:
+@@ -800,6 +911,30 @@ def format_comparison_markdown(comparison: ReportComparison) -> str:
+                 lines.extend(("**原文**", "", _quote(change.before), ""))
+             if change.after:
+                 lines.extend(("**新文**", "", _quote(change.after), ""))
++    if comparison.citation_renumberings:
++        lines.extend(("## 仅引用编号变化", ""))
++        for renumbering in comparison.citation_renumberings:
++            previous = "、".join(f"[{key}]" for key in renumbering.before_keys)
++            current = "、".join(f"[{key}]" for key in renumbering.after_keys)
++            lines.extend(
++                (
++                    f"### `{renumbering.identity}`",
++                    "",
++                    f"引用编号：{previous} → {current}",
++                    "",
++                )
++            )
++            positions = []
++            if renumbering.before_locations:
++                positions.append(
++                    f"对比前{_format_source_locations(renumbering.before_locations)}"
++                )
++            if renumbering.after_locations:
++                positions.append(
++                    f"对比后{_format_source_locations(renumbering.after_locations)}"
++                )
++            if positions:
++                lines.extend((f"来源位置：{'；'.join(positions)}", ""))
+     if comparison.source_changes:
+         lines.extend(("## 来源变化", ""))
+         for change in comparison.source_changes:
+@@ -833,6 +968,7 @@ def format_comparison_markdown(comparison: ReportComparison) -> str:
+ 
+ 
+ __all__ = [
++    "CitationRenumbering",
+     "CommonParagraph",
+     "ParagraphChange",
+     "ReportComparison",
+diff --git a/tests/test_report_version_diff.py b/tests/test_report_version_diff.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..2bd314a01974c46196f70d4e77cef6312eb47efc
+--- /dev/null
++++ b/tests/test_report_version_diff.py
+@@ -0,0 +1,209 @@
++import pytest
++
++from deep_research import cli
++from deep_research.report_comparison import compare_reports, format_comparison_markdown
++
++
++def _write_reports(tmp_path, before_text, after_text):
++    before = tmp_path / "旧版.md"
++    after = tmp_path / "新版.md"
++    before.write_bytes(before_text.encode("utf-8"))
++    after.write_bytes(after_text.encode("utf-8"))
++    return before, after
++
++
++@pytest.fixture(autouse=True)
++def _forbid_network_and_models(monkeypatch):
++    def fail_if_external_work_is_used(*args, **kwargs):
++        raise AssertionError("report version comparison must remain offline")
++
++    monkeypatch.setattr("socket.create_connection", fail_if_external_work_is_used)
++    monkeypatch.setattr("socket.socket.connect", fail_if_external_work_is_used)
++    monkeypatch.setattr("urllib.request.urlopen", fail_if_external_work_is_used)
++    monkeypatch.setattr("deep_research.citation_check.core.urlopen", fail_if_external_work_is_used)
++    for function_name in ("fetch_source", "search_wikipedia", "synthesize"):
++        monkeypatch.setattr(cli, function_name, fail_if_external_work_is_used)
++
++
++def test_section_unified_diff_preserves_exact_lines_and_old_to_new_direction(tmp_path):
++    before, after = _write_reports(
++        tmp_path,
++        "# 报告\r\n\r\n## 发现\r\n\r\n稳定开头。\r\n旧估计为 20%。\r\n"
++        "删除的观察。\r\n稳定结尾。\r\n",
++        "# 报告\n\n## 发现\n\n稳定开头。\n新估计为 25%。\n新增的观察。\n新增的限制。\n稳定结尾。\n",
++    )
++    original_bytes = {path: path.read_bytes() for path in (before, after)}
++
++    comparison = compare_reports(before, after)
++
++    expected_diff = (
++        f"--- {before} / 发现\n"
++        f"+++ {after} / 发现\n"
++        "@@ -1,4 +1,5 @@\n"
++        " 稳定开头。\n"
++        "-旧估计为 20%。\n"
++        "-删除的观察。\n"
++        "+新估计为 25%。\n"
++        "+新增的观察。\n"
++        "+新增的限制。\n"
++        " 稳定结尾。"
++    )
++    assert len(comparison.section_changes) == 1
++    assert comparison.section_changes[0].unified_diff == expected_diff
++    assert comparison.paragraph_changes[0].before_location == (5, 8)
++    assert comparison.paragraph_changes[0].after_location == (5, 9)
++    assert f"```diff\n{expected_diff}\n```" in format_comparison_markdown(comparison)
++
++    reverse = compare_reports(after, before)
++
++    assert reverse.section_changes[0].unified_diff == (
++        f"--- {after} / 发现\n"
++        f"+++ {before} / 发现\n"
++        "@@ -1,5 +1,4 @@\n"
++        " 稳定开头。\n"
++        "-新估计为 25%。\n"
++        "-新增的观察。\n"
++        "-新增的限制。\n"
++        "+旧估计为 20%。\n"
++        "+删除的观察。\n"
++        " 稳定结尾。"
++    )
++    assert {path: path.read_bytes() for path in original_bytes} == original_bytes
++
++
++def test_same_named_subsections_do_not_match_across_parent_sections(tmp_path):
++    before, after = _write_reports(
++        tmp_path,
++        "# 报告\n\n## 甲地区\n\n### 结果\n\n共同的观察。\n\n"
++        "## 乙地区\n\n### 结果\n\n乙地区旧观察。\n",
++        "# 报告\n\n## 甲地区\n\n### 结果\n\n甲地区新观察。\n\n"
++        "## 乙地区\n\n### 结果\n\n共同的观察。\n",
++    )
++
++    comparison = compare_reports(before, after)
++
++    assert [
++        (change.kind, change.section, change.before, change.after)
++        for change in comparison.paragraph_changes
++    ] == [
++        ("modified", "甲地区 / 结果", "共同的观察。", "甲地区新观察。"),
++        ("modified", "乙地区 / 结果", "乙地区旧观察。", "共同的观察。"),
++    ]
++    assert comparison.common_paragraphs == ()
++    assert [
++        (change.kind, change.before, change.after) for change in comparison.section_changes
++    ] == [
++        ("modified", "甲地区 / 结果", "甲地区 / 结果"),
++        ("modified", "乙地区 / 结果", "乙地区 / 结果"),
++    ]
++    assert "乙地区旧观察。" not in comparison.section_changes[0].unified_diff
++    assert "甲地区新观察。" not in comparison.section_changes[1].unified_diff
++
++
++def test_source_number_swap_has_separate_identity_based_renumberings(tmp_path):
++    before, after = _write_reports(
++        tmp_path,
++        "# 报告\n\n## 发现\n\n结论引用甲[1]与乙[2]。\n\n## 参考文献\n\n"
++        "[1] [甲研究](https://example.org/alpha)\n"
++        "[2] [乙研究](https://example.org/beta)\n",
++        "# 报告\n\n## 发现\n\n结论引用甲[2]与乙[1]。\n\n## 参考文献\n\n"
++        "[1] [乙研究](https://example.org/beta)\n"
++        "[2] [甲研究](https://example.org/alpha)\n",
++    )
++
++    comparison = compare_reports(before, after)
++
++    assert comparison.paragraph_changes == ()
++    assert comparison.section_changes == ()
++    assert comparison.source_changes == ()
++    assert not comparison.has_changes
++    assert len(comparison.common_paragraphs) == 1
++    assert [
++        (
++            renumbering.identity,
++            renumbering.before_keys,
++            renumbering.after_keys,
++            renumbering.before_locations,
++            renumbering.after_locations,
++        )
++        for renumbering in comparison.citation_renumberings
++    ] == [
++        ("url:https://example.org/alpha", ("1",), ("2",), (9,), (10,)),
++        ("url:https://example.org/beta", ("2",), ("1",), (10,), (9,)),
++    ]
++    markdown = format_comparison_markdown(comparison)
++    assert "正文与来源内容未变，仅引用编号变化。" in markdown
++    assert "## 仅引用编号变化" in markdown
++    assert "引用编号：[1] → [2]" in markdown
++    assert "引用编号：[2] → [1]" in markdown
++    assert "## 来源变化" not in markdown
++    assert "## 段落变化" not in markdown
++    assert "```diff" not in markdown
++
++
++def test_edited_source_with_new_number_is_not_classified_as_only_renumbered(tmp_path):
++    before, after = _write_reports(
++        tmp_path,
++        "# 报告\n\n## 发现\n\n参见研究[1]。\n\n## 参考文献\n\n"
++        "[1] [原始研究](https://example.org/study)\n",
++        "# 报告\n\n## 发现\n\n参见研究[2]。\n\n## 参考文献\n\n"
++        "[2] [更新研究](https://example.org/study)\n",
++    )
++
++    comparison = compare_reports(before, after)
++
++    assert comparison.paragraph_changes == ()
++    assert comparison.citation_renumberings == ()
++    assert [(change.kind, change.identity) for change in comparison.source_changes] == [
++        ("modified", "url:https://example.org/study")
++    ]
++    assert comparison.has_changes
++
++
++@pytest.mark.parametrize("report_text", ("", "# 报告\r\n\r\n未变的结论。\r\n"))
++def test_identical_reports_have_no_diff_or_renumbering(tmp_path, report_text):
++    before, after = _write_reports(tmp_path, report_text, report_text)
++
++    comparison = compare_reports(before, after)
++
++    assert not comparison.has_changes
++    assert comparison.title_change is None
++    assert comparison.paragraph_changes == ()
++    assert comparison.section_changes == ()
++    assert comparison.source_changes == ()
++    assert comparison.citation_renumberings == ()
++    markdown = format_comparison_markdown(comparison)
++    assert "未发现文本或来源变化。" in markdown
++    assert "## 仅引用编号变化" not in markdown
++    assert "```diff" not in markdown
++
++
++@pytest.mark.parametrize("command", ("report-compare", "compare-reports"))
++def test_cli_terminal_and_output_share_diff_and_keep_inputs_unchanged(tmp_path, capsys, command):
++    before, after = _write_reports(
++        tmp_path,
++        "# 报告\r\n\r\n## 发现\r\n\r\n旧版估计为 20%。\r\n",
++        "# 报告\n\n## 发现\n\n新版估计为 25%。\n",
++    )
++    original_bytes = {path: path.read_bytes() for path in (before, after)}
++    output = tmp_path / "导出" / "比较.md"
++
++    assert cli.main([command, str(before), str(after)]) == 0
++
++    terminal = capsys.readouterr()
++    assert terminal.err == ""
++    assert f"- 对比前：`{before}`" in terminal.out
++    assert f"- 对比后：`{after}`" in terminal.out
++    assert "比较方向：对比前（较早版本） → 对比后（较新版本）" in terminal.out
++    assert "变化摘要：章节新增 0、删除 0、修改 1；来源新增 0、删除 0、修改 0" in terminal.out
++    assert "```diff\n" in terminal.out
++    assert "-旧版估计为 20%。\n+新版估计为 25%。" in terminal.out
++    assert not output.parent.exists()
++
++    assert cli.main([command, str(before), str(after), "--output", str(output)]) == 0
++
++    exported = capsys.readouterr()
++    assert exported.err == ""
++    assert exported.out == f"已导出双报告比较 Markdown：{output}\n"
++    assert output.read_text(encoding="utf-8") == terminal.out
++    assert {path: path.read_bytes() for path in original_bytes} == original_bytes
