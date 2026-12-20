@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, ai/auto-20261219-research-report-version-diff, ai/auto-20261220-research-offline-html-reading]
   pull_request:
     branches: [main]
 
@@ -59,6 +59,7 @@ jobs:
           TMPDIR: ${{ runner.temp }}
         run: |
           mkdir -p "$TMPDIR/research-offline-html-smoke"
+          git diff --binary "$EXPECTED_SHA^" "$EXPECTED_SHA" > "$TMPDIR/research-offline-html-smoke/commit-diff.diff"
           git diff "$EXPECTED_SHA^" "$EXPECTED_SHA" -- src/deep_research/offline_report_site/core.py tests/test_report_html_export_cli.py tests/test_offline_report_site_cli.py > "$TMPDIR/research-offline-html-smoke/core-changes.diff"
       - name: 保存离线网页、截图与导航验收记录
         uses: actions/upload-artifact@v4
@@ -68,6 +69,7 @@ jobs:
           path: |
             ${{ runner.temp }}/research-offline-html-smoke/report.md
             ${{ runner.temp }}/research-offline-html-smoke/project.json
+            ${{ runner.temp }}/research-offline-html-smoke/commit-diff.diff
             ${{ runner.temp }}/research-offline-html-smoke/core-changes.diff
             ${{ runner.temp }}/research-offline-html-smoke/evidence/report.html
             ${{ runner.temp }}/research-offline-html-smoke/evidence/report.png

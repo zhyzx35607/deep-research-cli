@@ -887,6 +887,11 @@ def export_report_site(
     """Write a self-contained offline reading page for a saved research run."""
     run_file = Path(run_path).resolve()
     output = Path(out_path)
+    output_resolved = output.resolve()
+    if output_resolved == run_file or (
+        report_path is not None and output_resolved == Path(report_path).resolve()
+    ):
+        raise ValueError("网页输出路径不能覆盖研究项目或报告 Markdown")
     data = build_report_site(run_file, report_path=report_path, sections=sections, title=title)
     from .render import render_html as render_page
 
