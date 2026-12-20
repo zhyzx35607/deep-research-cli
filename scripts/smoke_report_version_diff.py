@@ -65,7 +65,7 @@ def require_absent(text: str, *values: str) -> None:
 
 def block(markdown: str, heading: str, level: int = 2) -> str:
     marker = "#" * level
-    prefix, found, remainder = markdown.partition(f"\n{marker} {heading}\n")
+    _, found, remainder = markdown.partition(f"\n{marker} {heading}\n")
     if not found:
         raise AssertionError(f"缺少比较结果标题：{heading}")
     return remainder.split(f"\n{marker} ", 1)[0]

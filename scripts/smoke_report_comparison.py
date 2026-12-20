@@ -329,7 +329,12 @@ def main() -> None:
             renumbered_new,
             workspace / "重排编号比较.md",
             environment,
-            expected=("未发现文本或来源变化",),
+            expected=(
+                "正文与来源内容未变，仅引用编号变化。",
+                "## 仅引用编号变化",
+                "引用编号：[1] → [2]",
+                "引用编号：[2] → [1]",
+            ),
         )
         if any(section in renumbered_comparison for section in change_sections):
             raise AssertionError("单纯引用编号重排被误报为章节、正文或来源变化")

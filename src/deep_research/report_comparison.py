@@ -857,10 +857,12 @@ def format_comparison_markdown(comparison: ReportComparison) -> str:
         f"- 对比后：`{comparison.after}`",
         "- 比较方向：对比前（较早版本） → 对比后（较新版本）",
         "",
-        f"变化摘要：章节新增 {section_counts['added']}、删除 {section_counts['removed']}、"
-        f"修改 {section_counts['modified']}；来源新增 {source_counts['added']}、"
-        f"删除 {source_counts['removed']}、修改 {source_counts['modified']}、"
-        f"仅重编号 {len(comparison.citation_renumberings)}。",
+        (
+            f"变化摘要：章节新增 {section_counts['added']}、删除 {section_counts['removed']}、"
+            f"修改 {section_counts['modified']}；来源新增 {source_counts['added']}、"
+            f"删除 {source_counts['removed']}、修改 {source_counts['modified']}、"
+            f"仅重编号 {len(comparison.citation_renumberings)}。"
+        ),
         "",
         "文本变化不自动代表事实已被修正，请结合来源和上下文人工核对。",
     ]
