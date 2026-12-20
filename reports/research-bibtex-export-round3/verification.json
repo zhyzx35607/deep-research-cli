@@ -1,0 +1,19 @@
+{
+  "executable": "<install-prefix>/venv/bin/deep-research",
+  "working_directory": "<temporary-workspace>",
+  "parser": "bibtexparser 1.4.4",
+  "entry_count": 2,
+  "keys": [
+    "source7",
+    "source7-2"
+  ],
+  "deterministic": true,
+  "inputs_unchanged_byte_for_byte": true,
+  "input_sha256": {
+    "repo/examples/research_bibtex_export/report.md": "1aef307bd626315679672381025cf91038d61ba8b79f158f65b70e435b68ac30",
+    "repo/examples/research_bibtex_export/run.json": "cac4947ecbf109d1068da001e22c62c77de1ce168ccac06c3a2ae830c39c2b44",
+    "<temporary-workspace>/report.md": "1aef307bd626315679672381025cf91038d61ba8b79f158f65b70e435b68ac30",
+    "<temporary-workspace>/run.json": "cac4947ecbf109d1068da001e22c62c77de1ce168ccac06c3a2ae830c39c2b44",
+    "<temporary-workspace>/report.md.sources.json": "cac4947ecbf109d1068da001e22c62c77de1ce168ccac06c3a2ae830c39c2b44"
+  }
+}

@@ -1,0 +1,20 @@
+工作目录（仓库外）：<temporary-workspace>
+子进程不设置 PYTHONPATH，不使用模块入口兜底。
+独立解析器：bibtexparser 1.4.4
+$ <install-prefix>/venv/bin/deep-research citation-index <temporary-workspace>/report.md --project <temporary-workspace>/run.json --format bibtex --out <temporary-workspace>/citations.bib
+返回码：0
+stdout:
+已导出BibTeX 引用：<temporary-workspace>/citations.bib
+stderr:
+来源字段提示：[7] 未提供作者、年份，仅导出已有字段
+来源字段提示：[99] 未识别来源，已跳过（缺少标题和有效链接）
+$ <install-prefix>/venv/bin/deep-research citation-index <temporary-workspace>/report.md --format bibtex --out <temporary-workspace>/citations-repeat.bib
+返回码：0
+stdout:
+已导出BibTeX 引用：<temporary-workspace>/citations-repeat.bib
+stderr:
+来源字段提示：[7] 未提供作者、年份，仅导出已有字段
+来源字段提示：[99] 未识别来源，已跳过（缺少标题和有效链接）
+输入核对：报告、项目、sidecar 及原始示例均逐字节未变。
+通过：5 处引用导出 2 条来源；唯一稳定键 source7, source7-2；[99] 已提示跳过。
+中文、特殊字符、完整 URL、未知作者/日期和未引用来源均已核对。

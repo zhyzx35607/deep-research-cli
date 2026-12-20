@@ -1,0 +1,1022 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 8929ce20cfb134311aeadeb740916e254e4db365..6a4bf25e1a6319590f42909a83ffc83a4163733c 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -2,7 +2,7 @@ name: CI
+ 
+ on:
+   push:
+-    branches: [main, ai/auto-20261219-research-report-version-diff, ai/auto-20261220-research-offline-html-reading, ai/auto-20261220-research-citation-audit]
++    branches: [main, ai/auto-20261219-research-report-version-diff, ai/auto-20261220-research-offline-html-reading, ai/auto-20261220-research-citation-audit, ai/auto-20261220-research-bibtex-export]
+   pull_request:
+     branches: [main]
+ 
+@@ -31,7 +31,9 @@ jobs:
+           python-version: "3.12"
+       - run: python -m pip install -e ".[dev]"
+       - run: ruff check .
+-      - run: python -m pytest -q tests/test_report_export_cli.py tests/test_run_compare.py tests/test_source_check_cli.py tests/test_saved_report_search.py tests/test_saved_report_search_cli.py tests/test_report_evidence_reader.py tests/test_report_evidence_cli.py tests/test_report_comparison.py tests/test_report_comparison_cli.py tests/test_citation_link_check.py tests/test_citation_link_check_cli.py tests/test_source_coverage.py tests/test_source_coverage_cli.py tests/test_report_html_export_cli.py tests/test_offline_report_site_cli.py tests/test_report_matrix_core.py tests/test_report_matrix_cli.py tests/test_research_reading_pack_cli.py tests/test_research_source_audit.py tests/test_research_source_audit_cli.py tests/test_topic_reader_export.py tests/test_report_version_diff.py
++      - run: python -m pytest -q tests/test_report_export_cli.py tests/test_run_compare.py tests/test_source_check_cli.py tests/test_saved_report_search.py tests/test_saved_report_search_cli.py tests/test_report_evidence_reader.py tests/test_report_evidence_cli.py tests/test_report_comparison.py tests/test_report_comparison_cli.py tests/test_citation_link_check.py tests/test_citation_link_check_cli.py tests/test_source_coverage.py tests/test_source_coverage_cli.py tests/test_report_html_export_cli.py tests/test_offline_report_site_cli.py tests/test_report_matrix_core.py tests/test_report_matrix_cli.py tests/test_research_reading_pack_cli.py tests/test_research_source_audit.py tests/test_research_source_audit_cli.py tests/test_topic_reader_export.py tests/test_report_version_diff.py tests/test_research_bibtex_export.py
++      - name: 完整回归测试
++        run: python -m pytest -q
+       - run: python scripts/smoke_research_markdown_export.py
+       - run: python scripts/smoke_report_html_export.py
+       - run: python scripts/smoke_research_run_compare.py
+@@ -49,6 +51,16 @@ jobs:
+       - run: python scripts/smoke_research_reading_pack.py
+       - run: python scripts/smoke_research_source_audit.py
+       - run: python scripts/smoke_report_version_diff.py
++      - name: 验证 BibTeX 引文索引导出
++        env:
++          TMPDIR: ${{ runner.temp }}
++        run: python scripts/smoke_research_bibtex_export.py --evidence-dir "$TMPDIR/research-bibtex-export-smoke/evidence"
++      - name: 保存 BibTeX 导出验收记录
++        uses: actions/upload-artifact@v4
++        with:
++          name: research-bibtex-export-${{ env.EXPECTED_SHA }}
++          if-no-files-found: error
++          path: ${{ runner.temp }}/research-bibtex-export-smoke/evidence
+       - name: 用已有浏览器验证专题离线阅读页
+         run: python scripts/smoke_topic_reader_export.py
+       - name: 用已有浏览器验证研究报告离线网页
+diff --git a/README.md b/README.md
+index 7a387cb972b94c6c1a3c48fb9a8e739cdba6f260..cc685b09ecf1985e7664bb80a191469709c7329a 100644
+--- a/README.md
++++ b/README.md
+@@ -1044,41 +1044,40 @@ deep-research report-evidence "$DEMO_DIR/报告甲.json" --citation 1
+ 
+ ## 从已有报告离线生成引用阅读清单
+ 
+-`deep-research citations` 按来源在 Markdown 报告正文中首次出现的顺序列出条目，同一来源只列一次。默认的 Markdown 阅读清单（`--format markdown`）保留来源标题、链接，以及每处引用所在的章节、行列和正文片段。找不到来源或标题时，清单会标为“待核对”。
++`deep-research citations`（等价别名：`deep-research citation-index`）按来源在 Markdown 报告正文中首次出现的顺序列出条目，同一来源只列一次。默认的 Markdown 阅读清单（`--format markdown`）保留来源标题、链接，以及每处引用所在的章节、行列和正文片段。找不到来源或标题时，清单会标为“待核对”。
+ 
+ 若要导入文献管理器，可用 `--format bibtex` 导出 BibTeX（`.bib`），或用 `--format ris` 导出 RIS（`.ris`）。标题和 URL 来自报告或匹配的项目来源，作者和年份取自匹配的来源记录。命令会省略缺失或无法识别的字段，跳过无法匹配的来源，不猜测补全，也不生成空记录。相关提示写入标准错误输出（`stderr`），不会混入导出内容。
+ 
+-在仓库根目录运行以下命令：它会将脱敏项目复制到临时目录，生成一份研究报告，再从报告导出阅读清单、BibTeX 和 RIS。首次安装依赖需要联网；安装完成后，报告生成与导出无需联网或配置 API 密钥。`literature preview` 会用内置 BibTeX 解析器检查导出条目，`cat` 可逐字段检查文件内容：
++在仓库根目录复制运行以下命令，即可把已经保存的[中文报告](examples/research_bibtex_export/report.md)和[来源项目](examples/research_bibtex_export/run.json)导出为 BibTeX 文件。示例不重新生成报告，虚拟环境和输出文件均放在 `$TMPDIR` 下。首次安装依赖可能需要联网；安装完成后，导出无需联网或配置 API 密钥。下方额外安装 `dev` 依赖，仅为末尾烟测使用独立的 `bibtexparser` 解析器复核；普通用户导出不需要该解析器。`literature preview` 会用内置 BibTeX 解析器检查导出条目，`cat` 可逐字段查看文件内容：
+ 
+ ```sh
+-workdir="$(mktemp -d)"
++export TMPDIR="${TMPDIR:-/tmp}"
++workdir="$(mktemp -d "$TMPDIR/research-bibtex-export.XXXXXX")"
+ python3 -m venv "$workdir/venv"
+ . "$workdir/venv/bin/activate"
+-python -m pip install -e .
++python3 -m pip install -e ".[dev]"
++
++deep-research citations examples/research_bibtex_export/report.md \
++  --project examples/research_bibtex_export/run.json \
++  --format bibtex --out "$workdir/refs.bib"
++deep-research literature preview "$workdir/refs.bib"
++cat "$workdir/refs.bib"
++printf 'BibTeX 文件：%s\n' "$workdir/refs.bib"
+ 
+-cp examples/citation_index/run.json "$workdir/library.json"
+-deep-research report-export "$workdir/library.json" --out "$workdir/report.md"
+-deep-research citations "$workdir/report.md" --project "$workdir/library.json" \
+-  --out "$workdir/reading-list.md"
+-deep-research citations "$workdir/report.md" --project "$workdir/library.json" \
+-  --format bibtex \
+-  --out "$workdir/citations.bib"
+-deep-research citations "$workdir/report.md" --project "$workdir/library.json" \
+-  --format ris \
+-  --out "$workdir/citations.ris"
+-deep-research literature preview "$workdir/citations.bib"
+-cat "$workdir/citations.bib"
+-printf '导出文件目录：%s\n' "$workdir"
+-python examples/citation_index/smoke.py
++python3 scripts/smoke_research_bibtex_export.py
+ ```
+ 
+-[脱敏示例报告](examples/citation_index/report.md)有 6 处引用，依次为 `[2] [1] [3] [2] [1] [9]`；`report-export` 生成的报告则包含项目中的全部来源和引用。可对照[示例项目](examples/citation_index/run.json)核对静态示例结果：
++导出只收录报告正文实际引用的来源，不会把项目中未引用的来源或仅列在文末的条目全部带入；同一来源的重复引用合并为一条，并按首次引用顺序输出。引文键由首次引用编号生成（如 `source2`），编号冲突时追加 `-2` 等后缀；同一份输入重复导出时，键与文件内容保持一致。中文标题和作者以 UTF-8 保留，标题、作者中的反斜杠、花括号及 `&`、`%`、`_` 等 BibTeX 特殊字符会转义。
++
++无法匹配的引用会在终端提示并跳过；缺少作者、年份等字段时只导出已有信息，提示不会混入 `.bib` 文件。命令只读取本地报告和项目，不联网补查元数据、不调用模型、不修改原报告或来源项目。安装上述 `dev` 依赖后，可单独运行 `python3 scripts/smoke_research_bibtex_export.py` 验证这条正式 CLI 导出链路。
++
++原有[脱敏示例报告](examples/citation_index/report.md)有 6 处引用，依次为 `[2] [1] [3] [2] [1] [9]`；`report-export` 生成的报告则包含项目中的全部来源和引用。可对照[示例项目](examples/citation_index/run.json)核对静态示例结果：
+ 
+ - [Markdown 阅读清单](examples/citation_index/reading-list.md)合并为 4 条，保留全部 6 处引用的位置，并将无法匹配的 `[9]` 标为“待核对”。
+ - BibTeX 和 RIS 各导出 3 条，顺序为 `[2]`、`[1]`、`[3]`。`[2]` 的作者是社区图书馆，年份取自发布日期 `2025-03-01`；`[1]` 保留资料组和服务组的署名及年份 `2025`。
+ - 导出 BibTeX 或 RIS 时，`[3]` 仅保留标题，终端会提示缺少 URL、作者和年份。`[9]` 只在 `stderr` 中提示跳过。
+ 
+-最后的验证脚本还会用项目副本导出可再生能源报告，逐一核对 20 处引用的位置和 3 个来源链接。
++原有阅读清单示例可用 `python3 examples/citation_index/smoke.py` 验证；该脚本还会用项目副本导出可再生能源报告，逐一核对 20 处引用的位置和 3 个来源链接。
+ 
+ `--project` 指定已保存的研究项目。省略时，命令会在报告旁自动查找 `<报告文件名>.sources.json`（如 `report.md.sources.json`）。省略 `--out` 时，所选格式会直接输出到终端；指定 `--out` 后会写入该文件，并自动创建所需目录。
+ 
+diff --git a/examples/renewables-run.json b/examples/renewables-run.json
+index 164cf256b02e7668ce75c2f49b4391ca2faaa062..74b2f0993f0475765b92109798f110b9e5d581d5 100644
+--- a/examples/renewables-run.json
++++ b/examples/renewables-run.json
+@@ -1354,6 +1354,26 @@
+         "irena-statistics-2024",
+         "cop28-tripling-pledge"
+       ]
++    },
++    {
++      "occurred_at": "2026-12-20T16:06:24.156141Z",
++      "event_type": "报告生成",
++      "summary": "生成离线网页研究报告：renewables.html",
++      "source_ids": [
++        "iea-renewables-2024",
++        "irena-statistics-2024",
++        "cop28-tripling-pledge"
++      ]
++    },
++    {
++      "occurred_at": "2026-12-20T16:06:26.152581Z",
++      "event_type": "报告生成",
++      "summary": "生成离线网页研究报告：研究报告.html",
++      "source_ids": [
++        "iea-renewables-2024",
++        "irena-statistics-2024",
++        "cop28-tripling-pledge"
++      ]
+     }
+   ]
+ }
+diff --git a/examples/research_bibtex_export/README.md b/examples/research_bibtex_export/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..cc47d2505f37ce78f62bad8b9e275a40d428e1fe
+--- /dev/null
++++ b/examples/research_bibtex_export/README.md
+@@ -0,0 +1,34 @@
++# 已有研究报告的离线 BibTeX 导出示例
++
++`report.md` 是已保存的中文报告，`run.json` 是现有来源映射。正文有 5 处引用：两个不同来源故意都先标为 `[7]`，同一试点又以 `[42]` 重复引用，以检查来源合并及引文键冲突处理。`[99]` 无法匹配；背景材料只列在文末，不能导出。第二个来源没有作者或可识别日期，不应补造这些字段。
++
++在仓库根目录安装后复制运行：
++
++```sh
++export TMPDIR="${TMPDIR:-/tmp}"
++workdir="$(mktemp -d "$TMPDIR/research-bibtex-example.XXXXXX")"
++python3 -m venv "$workdir/venv"
++. "$workdir/venv/bin/activate"
++python -m pip install -e ".[dev]"
++cp examples/research_bibtex_export/report.md "$workdir/report.md"
++cp examples/research_bibtex_export/run.json "$workdir/run.json"
++(
++  cd "$workdir"
++  deep-research citation-index report.md --project run.json \
++    --format bibtex --out citations.bib
++  cat citations.bib
++)
++printf 'BibTeX 文件：%s\n' "$workdir/citations.bib"
++python scripts/smoke_research_bibtex_export.py \
++  --evidence-dir "$workdir/evidence"
++```
++
++开发依赖中的 `bibtexparser` 是独立第三方解析器，供 smoke 验证使用，不是产品运行时依赖。smoke 必须找到已经安装的 `deep-research` executable；不会使用 `python -m deep_research` 或 `PYTHONPATH` 兜底。它在仓库外的 `$TMPDIR` 临时工作目录中执行正式命令，打印完整命令、返回码和原始提示，并核对：
++
++- 恰好导出 2 条实际引用的来源，重复引用合并，文末未引用来源和 `[99]` 不生成条目。
++- 两条来源首次引用编号相同，但引文键唯一；重复导出时键和文件逐字节一致。
++- 第三方解析器能读取中文题名、完整 URL、已知作者/年份及 BibTeX 特殊字符转义。
++- 未知作者、未知日期没有被补造；显式 `--project` 与自动读取 `report.md.sources.json` 结果一致。
++- 原始示例、暂存报告、项目及来源 sidecar 均逐字节未变。
++
++不传 `--evidence-dir` 时临时文件自动清理。传入的证据目录必须尚不存在；它会保留 `citations.bib`、重复导出、输入副本、`verification.json` 和含精确命令及返回码的 `transcript.txt`。
+diff --git a/examples/research_bibtex_export/report.md b/examples/research_bibtex_export/report.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..c55c7052d358515b30d09c9fdcbc710c5a64f9ca
+--- /dev/null
++++ b/examples/research_bibtex_export/report.md
+@@ -0,0 +1,19 @@
++# 社区降温：离线 BibTeX 导出验收
++
++## 观察
++
++试点题名为“社区降温 A&B_50%：{试点} #1 $5 ~风^与\水”，证据见 [7](#source-cooling)。
++居民手记见 [7](#source-notes)，原作者和日期未知。
++再次引用同一试点 [42](#source-cooling)，并复核手记 [7](#source-notes)。
++尚未找到的会议记录见 [99]，应提示待核对，而不是编造文献。
++
++## 参考文献
++
++<a id="source-cooling"></a>
++[1]. [社区降温 A&B_50%：{试点} #1 $5 ~风^与\水](<https://example.org/research/cooling?zone=A_B&value=50%25#phase-1>)
++
++<a id="source-notes"></a>
++[2]. [居民体感降温手记](<https://example.org/research/notes?lang=zh&view=full>)
++
++<a id="source-background"></a>
++[3]. [未引用的背景材料（不应导出）](<https://example.org/research/background>)
+diff --git a/examples/research_bibtex_export/run.json b/examples/research_bibtex_export/run.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..f6bc30452426a43e318526658b78935d47790f40
+--- /dev/null
++++ b/examples/research_bibtex_export/run.json
+@@ -0,0 +1,32 @@
++{
++  "run_id": "offline-bibtex-smoke",
++  "question": "社区降温试点有哪些已保存证据？",
++  "sources": [
++    {
++      "id": "cooling",
++      "citation_number": 1,
++      "title": "社区降温 A&B_50%：{试点} #1 $5 ~风^与\\水",
++      "authors": ["陈 & 林", "城市_研究组"],
++      "publication_date": "2025-08-19",
++      "url": "https://example.org/research/cooling?zone=A_B&value=50%25#phase-1",
++      "text": "试点记录了遮阴设施和居民使用情况。"
++    },
++    {
++      "id": "notes",
++      "citation_number": 2,
++      "title": "居民体感降温手记",
++      "publication_date": "未记录",
++      "url": "https://example.org/research/notes?lang=zh&view=full",
++      "text": "居民只留下观察手记，未记录署名或日期。"
++    },
++    {
++      "id": "background",
++      "citation_number": 3,
++      "title": "未引用的背景材料（不应导出）",
++      "author": "背景资料组",
++      "year": 2024,
++      "url": "https://example.org/research/background",
++      "text": "本来源仅列在参考文献中，正文没有引用。"
++    }
++  ]
++}
+diff --git a/pyproject.toml b/pyproject.toml
+index 799c2597da9c37d6c518844bbbc3b7f0d1fb66ff..2dac3a546a8bd2f854a6c229496c94967c0be734 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -12,7 +12,7 @@ license = {file = "LICENSE"}
+ dependencies = ["pypdf>=5", "reportlab>=4"]
+ 
+ [project.optional-dependencies]
+-dev = ["pytest>=8", "ruff>=0.6", "playwright>=1.49"]
++dev = ["pytest>=8", "ruff>=0.6", "playwright>=1.49", "bibtexparser>=1.4,<2"]
+ 
+ [project.scripts]
+ deep-research = "deep_research.cli:main"
+diff --git a/scripts/smoke_research_bibtex_export.py b/scripts/smoke_research_bibtex_export.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..a33ef878250450d007cc5857e629845e50d70222
+--- /dev/null
++++ b/scripts/smoke_research_bibtex_export.py
+@@ -0,0 +1,192 @@
++"""从仓库外调用已安装的 CLI，并用独立解析器验证离线 BibTeX 导出。"""
++
++from __future__ import annotations
++
++import argparse
++import hashlib
++import json
++import os
++import re
++import shlex
++import shutil
++import subprocess
++import sys
++from pathlib import Path
++from tempfile import TemporaryDirectory, gettempdir
++
++ROOT = Path(__file__).resolve().parents[1]
++EXAMPLE = ROOT / "examples" / "research_bibtex_export"
++EXPECTED = [
++    {
++        "title": (
++            r"社区降温 A\&B\_50\%：\textbraceleft{}试点\textbraceright{} \#1 \$5 "
++            r"\textasciitilde{}风\textasciicircum{}与\textbackslash{}水"
++        ),
++        "author": r"陈 \& 林 and 城市\_研究组",
++        "year": "2025",
++        "url": "https://example.org/research/cooling?zone=A_B&value=50%25#phase-1",
++    },
++    {
++        "title": "居民体感降温手记",
++        "url": "https://example.org/research/notes?lang=zh&view=full",
++    },
++]
++
++
++def emit(transcript: list[str], text: str) -> None:
++    transcript.append(text)
++    print(text, flush=True)
++
++
++def run_cli(
++    command: list[str], workspace: Path, transcript: list[str]
++) -> subprocess.CompletedProcess[str]:
++    environment = os.environ.copy()
++    environment.pop("PYTHONPATH", None)
++    emit(transcript, f"$ {shlex.join(command)}")
++    result = subprocess.run(
++        command,
++        cwd=workspace,
++        env=environment,
++        capture_output=True,
++        encoding="utf-8",
++        check=False,
++        timeout=30,
++    )
++    emit(transcript, f"返回码：{result.returncode}")
++    emit(transcript, f"stdout:\n{result.stdout.rstrip()}")
++    emit(transcript, f"stderr:\n{result.stderr.rstrip()}")
++    if result.returncode != 0:
++        raise ValueError(f"正式 CLI 失败，返回码 {result.returncode}")
++    notices = result.stderr.splitlines()
++    if not any("[99]" in line and "跳过" in line for line in notices):
++        raise ValueError("没有输出跳过未匹配引用 [99] 的提示")
++    if not any("[7]" in line and "作者" in line and "年份" in line for line in notices):
++        raise ValueError("没有提示居民手记缺少作者和年份")
++    return result
++
++
++def parse_and_verify(path: Path) -> list[str]:
++    import bibtexparser
++
++    database = bibtexparser.loads(path.read_text(encoding="utf-8"))
++    entries = database.entries
++    if database.comments or len(entries) != len(EXPECTED):
++        raise ValueError(f"第三方解析结果不是恰好 2 条完整记录：{entries!r}")
++    keys = [entry.get("ID", "") for entry in entries]
++    if len(set(keys)) != len(keys) or not all(
++        re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]*", key) for key in keys
++    ):
++        raise ValueError(f"引文键为空、不安全或重复：{keys!r}")
++    for entry, expected in zip(entries, EXPECTED, strict=True):
++        fields = {field: value for field, value in entry.items() if field not in {"ID", "ENTRYTYPE"}}
++        if entry.get("ENTRYTYPE") != "misc" or fields != expected:
++            raise ValueError(f"题名、URL、作者、年份或转义与已知来源不符：{entry!r}")
++    return keys
++
++
++def exercise(executable: str, workspace: Path, transcript: list[str]) -> None:
++    import bibtexparser
++
++    report = workspace / "report.md"
++    project = workspace / "run.json"
++    sidecar = workspace / "report.md.sources.json"
++    originals = {path: path.read_bytes() for path in (EXAMPLE / "report.md", EXAMPLE / "run.json")}
++    report.write_bytes(originals[EXAMPLE / "report.md"])
++    project.write_bytes(originals[EXAMPLE / "run.json"])
++    sidecar.write_bytes(originals[EXAMPLE / "run.json"])
++    originals.update({path: path.read_bytes() for path in (report, project, sidecar)})
++    output = workspace / "citations.bib"
++    repeated = workspace / "citations-repeat.bib"
++    emit(transcript, f"工作目录（仓库外）：{workspace}")
++    emit(transcript, "子进程不设置 PYTHONPATH，不使用模块入口兜底。")
++    emit(transcript, f"独立解析器：bibtexparser {bibtexparser.__version__}")
++    try:
++        command = [executable, "citation-index", str(report)]
++        run_cli(
++            [*command, "--project", str(project), "--format", "bibtex", "--out", str(output)],
++            workspace,
++            transcript,
++        )
++        keys = parse_and_verify(output)
++        run_cli(
++            [*command, "--format", "bibtex", "--out", str(repeated)],
++            workspace,
++            transcript,
++        )
++        repeated_keys = parse_and_verify(repeated)
++        if keys != repeated_keys or output.read_bytes() != repeated.read_bytes():
++            raise ValueError("重复导出的键或文件不稳定，或自动来源映射与显式项目不一致")
++    finally:
++        for path, original in originals.items():
++            if path.read_bytes() != original:
++                raise ValueError(f"输入文件发生逐字节变化：{path}")
++        emit(transcript, "输入核对：报告、项目、sidecar 及原始示例均逐字节未变。")
++    verification = {
++        "executable": executable,
++        "working_directory": str(workspace),
++        "parser": f"bibtexparser {bibtexparser.__version__}",
++        "entry_count": len(keys),
++        "keys": keys,
++        "deterministic": True,
++        "inputs_unchanged_byte_for_byte": True,
++        "input_sha256": {
++            str(path): hashlib.sha256(original).hexdigest() for path, original in originals.items()
++        },
++    }
++    (workspace / "verification.json").write_text(
++        json.dumps(verification, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
++    )
++    emit(transcript, f"通过：5 处引用导出 2 条来源；唯一稳定键 {', '.join(keys)}；[99] 已提示跳过。")
++    emit(transcript, "中文、特殊字符、完整 URL、未知作者/日期和未引用来源均已核对。")
++
++
++def main() -> int:
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("--evidence-dir", type=Path, help="保留全部证据到尚不存在的目录")
++    args = parser.parse_args()
++    executable = shutil.which("deep-research")
++    if executable is None:
++        raise ValueError(
++            '未找到已安装的 deep-research executable；请先按 README 执行 '
++            'python -m pip install -e ".[dev]"。不提供 python -m 或 PYTHONPATH 兜底。'
++        )
++    executable = str(Path(executable).resolve())
++    try:
++        import bibtexparser  # noqa: F401
++    except ImportError as error:
++        raise ValueError(
++            '缺少独立第三方解析器 bibtexparser；请执行 python -m pip install -e ".[dev]"。'
++        ) from error
++    temporary_base = Path(gettempdir()).resolve()
++    if temporary_base.is_relative_to(ROOT):
++        raise ValueError("TMPDIR 必须位于仓库外，例如 export TMPDIR=/tmp")
++    evidence = args.evidence_dir.resolve() if args.evidence_dir else None
++    if evidence is not None and evidence.exists():
++        raise ValueError(f"证据目录已存在，拒绝覆盖：{evidence}")
++    with TemporaryDirectory(prefix="research-bibtex-export-", dir=temporary_base) as directory:
++        workspace = Path(directory).resolve()
++        transcript: list[str] = []
++        try:
++            exercise(executable, workspace, transcript)
++        except (OSError, ValueError, subprocess.TimeoutExpired) as error:
++            emit(transcript, f"失败：{error}")
++            raise
++        finally:
++            (workspace / "transcript.txt").write_text(
++                "\n".join(transcript) + "\n", encoding="utf-8"
++            )
++            if evidence is not None:
++                shutil.copytree(workspace, evidence)
++                print(f"证据已保留：{evidence}；BibTeX：{evidence / 'citations.bib'}", flush=True)
++    if evidence is None:
++        print("临时文件已清理；保留 .bib 与完整日志请指定 --evidence-dir。")
++    return 0
++
++
++if __name__ == "__main__":
++    try:
++        sys.exit(main())
++    except (OSError, ValueError, subprocess.TimeoutExpired) as error:
++        print(f"BibTeX smoke 失败：{error}", file=sys.stderr)
++        sys.exit(1)
+diff --git a/src/deep_research/citation_index/core.py b/src/deep_research/citation_index/core.py
+index fddb97a957be4d36488b5a5c6e28d79cc4da9757..3a4ce9743f18357df9d04aa344906a80ff64bc64 100644
+--- a/src/deep_research/citation_index/core.py
++++ b/src/deep_research/citation_index/core.py
+@@ -111,8 +111,8 @@ def _year_from_value(value: Any) -> str:
+     if isinstance(value, bool) or not isinstance(value, (str, int, date, datetime)):
+         return ""
+     text = value.isoformat() if isinstance(value, (date, datetime)) else str(value).strip()
+-    if re.fullmatch(r"\d{4}", text):
+-        return text
++    if year := _report_year(text):
++        return year
+     match = _ISO_DATE_TIME.fullmatch(text)
+     if not match:
+         return ""
+@@ -206,16 +206,17 @@ def _unique(matches: list[_IndexedSource]) -> _IndexedSource | None:
+     urls = {item.url for item in matches if _valid_url(item.url)}
+     anchors = {item.anchor.casefold() for item in matches if item.anchor}
+     titles = {item.title for item in matches if item.title}
+-    if len(urls) > 1 or len(anchors) > 1 or len(titles) > 1:
++    shared_url = len(urls) == 1 and all(_valid_url(item.url) for item in matches)
++    if len(urls) > 1 or (len(anchors) > 1 and not shared_url) or len(titles) > 1:
+         return None
+     chosen = max(matches, key=lambda item: (bool(item.url), bool(item.title), bool(item.anchor)))
+     author_values = {item.authors for item in matches if item.authors}
+     year_values = {item.year for item in matches if item.year}
+     return _IndexedSource(
+         chosen.key,
+-        chosen.title,
+-        chosen.url,
+-        chosen.anchor,
++        next(iter(titles)) if titles else "",
++        next(iter(urls)) if urls else chosen.url,
++        next((item.anchor for item in matches if item.anchor), ""),
+         next(iter(author_values)) if len(author_values) == 1 else (),
+         next(iter(year_values)) if len(year_values) == 1 else "",
+     )
+@@ -301,7 +302,7 @@ def build_citation_index(
+     }
+     numbers = saved | _index([*references, *linked.values()])
+     grouped: dict[str, list[CitationOccurrence]] = defaultdict(list)
+-    sources: dict[str, _IndexedSource] = {}
++    sources: dict[str, list[_IndexedSource]] = defaultdict(list)
+     for use in uses:
+         if not use.key.isdigit():
+             continue
+@@ -310,20 +311,22 @@ def build_citation_index(
+         grouped[identity].append(
+             CitationOccurrence(use.chapter, use.line, use.column, use.context, use.key)
+         )
+-        if identity not in sources or not sources[identity].title:
+-            sources[identity] = source
++        sources[identity].append(source)
+ 
+     entries = []
+     for key, items in grouped.items():
+-        source = sources[key]
++        matches = sources[key]
++        source = next((item for item in matches if item.title), matches[0])
++        authors = {item.authors for item in matches if item.authors}
++        years = {item.year for item in matches if item.year}
+         entries.append(
+             CitationEntry(
+                 items[0].number,
+                 source.title,
+                 source.url,
+                 tuple(items),
+-                source.authors,
+-                source.year,
++                next(iter(authors)) if len(authors) == 1 else (),
++                next(iter(years)) if len(years) == 1 else "",
+             )
+         )
+     return tuple(entries)
+diff --git a/src/deep_research/citation_index/render.py b/src/deep_research/citation_index/render.py
+index 102baba6ad5a2ca0fb11ceef8015051689879327..34ca2418f8702f0f897674baba97684dcceebbe6 100644
+--- a/src/deep_research/citation_index/render.py
++++ b/src/deep_research/citation_index/render.py
+@@ -42,16 +42,20 @@ def render_markdown(entries: tuple[CitationEntry, ...], report_name: str) -> str
+     return "\n".join(lines)
+ 
+ 
+-def _bibtex_escape(value: str) -> str:
++def _bibtex_escape(value: str, *, url: bool = False) -> str:
+     escaped = []
+     for character in " ".join(value.split()):
+         if character == "\\":
+             escaped.append(r"\textbackslash{}")
+-        elif character in "{}#$%&_":
++        elif character == "{":
++            escaped.append(r"\textbraceleft{}")
++        elif character == "}":
++            escaped.append(r"\textbraceright{}")
++        elif not url and character in "#$%&_":
+             escaped.append("\\" + character)
+-        elif character == "~":
++        elif not url and character == "~":
+             escaped.append(r"\textasciitilde{}")
+-        elif character == "^":
++        elif not url and character == "^":
+             escaped.append(r"\textasciicircum{}")
+         else:
+             escaped.append(character)
+@@ -83,7 +87,7 @@ def _bibtex(entries: tuple[CitationEntry, ...]) -> str:
+             fields["url"] = entry.url
+         lines = [f"@misc{{{key},"]
+         lines.extend(
+-            f"  {name} = {{{value if name == 'url' else _bibtex_escape(value)}}},"
++            f"  {name} = {{{_bibtex_escape(value, url=name == 'url')}}},"
+             for name, value in sorted(fields.items())
+         )
+         lines[-1] = lines[-1].removesuffix(",")
+diff --git a/src/deep_research/cli.py b/src/deep_research/cli.py
+index f2e292b728452b299309cb4ccc5779d2429bc35f..481d281e31919787307d7e83ee022f8cd0829203 100644
+--- a/src/deep_research/cli.py
++++ b/src/deep_research/cli.py
+@@ -738,7 +738,11 @@ def _parser() -> argparse.ArgumentParser:
+     bibliography = commands.add_parser(
+         "bibliography",
+         help="预览研究来源并导出参考文献清单",
+-        description="从研究项目中收集的来源生成参考文献，并提示缺失的题录信息。",
++        description="从研究项目的全部来源生成参考文献，并提示缺失的题录信息。",
++        epilog=(
++            "仅导出 Markdown 报告正文实际引用的来源：deep-research citation-index 报告.md "
++            "--project 项目.json --format bibtex --out 引用.bib"
++        ),
+     )
+     bibliography_actions = bibliography.add_subparsers(dest="bibliography_action", required=True)
+     preview = bibliography_actions.add_parser(
+@@ -1539,6 +1543,7 @@ def _parser() -> argparse.ArgumentParser:
+ 
+     citations = commands.add_parser(
+         "citations",
++        aliases=["citation-index"],
+         help="按报告正文中的引用顺序生成阅读清单或文献文件",
+         description=(
+             "按来源在 Markdown 正文中首次出现的顺序生成阅读清单、BibTeX 或 RIS，无需联网或模型密钥。\n"
+@@ -1547,8 +1552,8 @@ def _parser() -> argparse.ArgumentParser:
+         ),
+         formatter_class=argparse.RawDescriptionHelpFormatter,
+         epilog=(
+-            "示例（在仓库根目录运行）：\n"
+-            "  deep-research citations examples/citation_index/report.md "
++            "示例（在仓库根目录运行，citations 与 citation-index 等价）：\n"
++            "  deep-research citation-index examples/citation_index/report.md "
+             "--project examples/citation_index/run.json\n"
+             "导出 BibTeX：在命令末尾加上 --format bibtex --out 引用.bib\n"
+             "导出 RIS：在命令末尾加上 --format ris --out 引用.ris"
+@@ -1696,7 +1701,10 @@ def _parser() -> argparse.ArgumentParser:
+             "按报告章节导出：deep-research citation-export 项目.json --report 报告.md "
+             "--section 结论 --format csl-json\n"
+             "指定来源：deep-research citation-export 项目.json --source src-001 "
+-            "--source src-003 --format bibtex"
++            "--source src-003 --format bibtex\n"
++            "导出 Markdown 正文实际引用（自动排除代码和参考文献列表）：\n"
++            "  deep-research citation-index 报告.md --project 项目.json "
++            "--format bibtex --out 引用.bib"
+         ),
+     )
+     citation_export.add_argument(
+@@ -5133,7 +5141,7 @@ def main(argv: Sequence[str] | None = None) -> int:
+             return _report_pdf_export(args)
+         if args.command == "report-site":
+             return _report_site(args)
+-        if args.command == "citations":
++        if args.command in {"citations", "citation-index"}:
+             return _citations(args)
+         if args.command == "citation-read":
+             return _citation_read(args)
+diff --git a/tests/test_research_bibtex_export.py b/tests/test_research_bibtex_export.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..c2f70f64183455323859ce46e593dec13d9f7427
+--- /dev/null
++++ b/tests/test_research_bibtex_export.py
+@@ -0,0 +1,396 @@
++import json
++import os
++import re
++import subprocess
++import sys
++from pathlib import Path
++
++import bibtexparser
++import pytest
++from bibtexparser.bparser import BibTexParser
++
++ROOT = Path(__file__).resolve().parents[1]
++
++
++def _cli(*args, check=True):
++    environment = os.environ.copy()
++    environment["PYTHONDONTWRITEBYTECODE"] = "1"
++    return subprocess.run(
++        [sys.executable, "-m", "deep_research", *map(str, args)],
++        cwd=ROOT / "src",
++        env=environment,
++        check=check,
++        capture_output=True,
++        text=True,
++        encoding="utf-8",
++        timeout=30,
++    )
++
++
++def _write_project(path, sources):
++    path.write_text(
++        json.dumps(
++            {"question": "离线报告中的证据来自哪里？", "sources": sources}, ensure_ascii=False
++        ),
++        encoding="utf-8",
++    )
++    return path
++
++
++def _parse_bibtex(rendered):
++    database = bibtexparser.loads(rendered, parser=BibTexParser(common_strings=False))
++    assert not database.comments
++    assert not database.preambles
++    assert not database.strings
++    keys = [entry["ID"] for entry in database.entries]
++    assert len(keys) == len(set(keys))
++    assert all(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]*", key) for key in keys)
++    return database.entries
++
++
++def test_generated_report_bibtex_selects_cited_sources_and_keeps_known_metadata(tmp_path):
++    project = json.loads((ROOT / "examples" / "saved-run.json").read_text(encoding="utf-8"))
++    project["question"] = "如何阅读已保存的研究资料？"
++    project["sources"][0]["text"] = "注意力机制允许模型关联输入序列中的不同位置。"
++    project["sources"][3]["text"] = "此来源提供了 Works 接口的字段说明。"
++    project_path = tmp_path / "研究项目.json"
++    project_path.write_text(json.dumps(project, ensure_ascii=False), encoding="utf-8")
++    report = tmp_path / "研究报告.md"
++    _cli("report-export", project_path, "--out", report)
++
++    original_report = report.read_bytes()
++    original_project = project_path.read_bytes()
++    assert all(
++        source["title"] in report.read_text(encoding="utf-8") for source in project["sources"]
++    )
++    output = tmp_path / "引用" / "实际引用.bib"
++    result = _cli(
++        "citations", report, "--project", project_path, "--format", "bibtex", "--out", output
++    )
++    entries = _parse_bibtex(output.read_text(encoding="utf-8"))
++
++    assert [entry["title"] for entry in entries] == [
++        "Attention Is All You Need",
++        "OpenAlex API: Works endpoint",
++    ]
++    paper, api = entries
++    assert paper["author"] == " and ".join(project["sources"][0]["authors"])
++    assert paper["year"] == "2017"
++    assert paper["url"] == "https://arxiv.org/abs/1706.03762"
++    assert api["url"] == "https://docs.openalex.org/api-entities/works"
++    assert "author" not in api and "year" not in api
++    assert "作者" in result.stderr and "年份" in result.stderr
++    assert "已导出" in result.stdout and str(output) in result.stdout
++    assert report.read_bytes() == original_report
++    assert project_path.read_bytes() == original_project
++
++
++def test_generated_report_bibtex_resolves_saved_bibliography_without_project(tmp_path):
++    saved = json.loads(
++        (ROOT / "examples" / "citation_index" / "run.json").read_text(encoding="utf-8")
++    )
++    source = saved["sources"][1]
++    project = _write_project(tmp_path / "run.json", [source])
++    report = tmp_path / "报告.md"
++    _cli("report-export", project, "--out", report)
++
++    result = _cli("citations", report, "--format", "bibtex")
++    entries = _parse_bibtex(result.stdout)
++
++    assert len(entries) == 1
++    assert entries[0]["title"] == "夜间开放试点通知"
++    assert entries[0]["author"] == "社区图书馆"
++    assert entries[0]["year"] == "2025"
++    assert entries[0]["url"] == "https://example.org/library/hours"
++    assert not result.stderr
++
++
++def test_bibtex_deduplicates_aliases_and_keeps_colliding_numbers_unique_and_stable(tmp_path):
++    sources = [
++        {"id": "alpha", "citation_number": 5, "title": "甲来源", "url": "https://example.org/a"},
++        {"id": "beta", "citation_number": 5, "title": "乙来源", "url": "https://example.org/b"},
++        {
++            "id": "unused",
++            "citation_number": 99,
++            "title": "未引用",
++            "url": "https://example.org/unused",
++        },
++    ]
++    project = _write_project(tmp_path / "run.json", sources)
++    report = tmp_path / "report.md"
++    report.write_text(
++        "# 研究报告\n## 证据\n甲 [5](#source-alpha)。再引 [8](https://example.org/a)。\n"
++        "沿用编号 [8]，再次指向甲 [2](#source-alpha)。\n"
++        "乙同样使用编号 [5](#source-beta)。再次引用乙 [6](#source-beta)。\n"
++        "\n示例 `[99]`。\n\n```markdown\n[99]\n```\n\n    [99]\n"
++        "\n## 参考文献\n[99] 未引用条目\n",
++        encoding="utf-8",
++    )
++    original_report = report.read_bytes()
++    original_project = project.read_bytes()
++
++    first = _cli("citations", report, "--project", project, "--format", "bibtex").stdout
++    repeated = _cli("citations", report, "--project", project, "--format", "bibtex").stdout
++    entries = _parse_bibtex(first)
++
++    assert [entry["url"] for entry in entries] == ["https://example.org/a", "https://example.org/b"]
++    assert [entry["title"] for entry in entries] == ["甲来源", "乙来源"]
++    assert first == repeated
++    assert report.read_bytes() == original_report
++    assert project.read_bytes() == original_project
++
++    _write_project(project, list(reversed(sources)))
++    reordered = _cli("citations", report, "--project", project, "--format", "bibtex").stdout
++    assert reordered == first
++
++
++def test_generated_report_bibtex_parses_chinese_and_special_characters(tmp_path):
++    title = "中文 {资料} 50% & R_D #1 $5 ~ ^ \\\n第二行"
++    url = "https://example.org/path_one?query=50%25&tag=a_b#section"
++    project = _write_project(
++        tmp_path / "run.json",
++        [
++            {
++                "id": "special",
++                "title": title,
++                "authors": ["资料 & 研究组", "服务 {A} 组"],
++                "publication_date": "2024-06-11",
++                "url": url,
++                "text": "此条研究材料包含中文和需要转义的符号。",
++            }
++        ],
++    )
++    report = tmp_path / "含特殊字符的报告.md"
++    _cli("report-export", project, "--out", report)
++
++    result = _cli("citations", report, "--project", project, "--format", "bibtex")
++    entries = _parse_bibtex(result.stdout)
++
++    assert len(entries) == 1
++    assert entries[0]["title"] == (
++        r"中文 \textbraceleft{}资料\textbraceright{} 50\% \& R\_D \#1 \$5 \textasciitilde{} "
++        r"\textasciicircum{} \textbackslash{} 第二行"
++    )
++    assert entries[0]["author"] == (
++        r"资料 \& 研究组 and 服务 \textbraceleft{}A\textbraceright{} 组"
++    )
++    assert entries[0]["year"] == "2024"
++    assert entries[0]["url"] == url
++    assert not result.stderr
++
++
++@pytest.mark.parametrize(
++    ("field", "value", "expected"),
++    [
++        ("title", "中文 {资料", r"中文 \textbraceleft{}资料"),
++        ("title", "中文 资料}", r"中文 资料\textbraceright{}"),
++        ("author", "研究 {作者", r"研究 \textbraceleft{}作者"),
++        ("author", "研究 作者}", r"研究 作者\textbraceright{}"),
++    ],
++    ids=["title-left-brace", "title-right-brace", "author-left-brace", "author-right-brace"],
++)
++def test_generated_report_bibtex_parses_unmatched_braces(tmp_path, field, value, expected):
++    source = {
++        "id": "braces",
++        "title": "中文研究资料",
++        "authors": ["研究员"],
++        "year": 2024,
++        "url": "https://example.org/braces",
++        "text": "这条引用应在独立解析器中保留。",
++    }
++    if field == "title":
++        source["title"] = value
++    else:
++        source["authors"] = [value]
++    project = _write_project(tmp_path / "run.json", [source])
++    report = tmp_path / "report.md"
++    _cli("report-export", project, "--out", report)
++
++    result = _cli("citations", report, "--project", project, "--format", "bibtex")
++    entries = _parse_bibtex(result.stdout)
++
++    assert len(entries) == 1
++    assert entries[0][field] == expected
++    assert entries[0]["year"] == "2024"
++    assert entries[0]["url"] == source["url"]
++    assert not result.stderr
++
++
++@pytest.mark.parametrize(
++    "metadata",
++    [
++        {},
++        {"access_date": "2099-12-01", "fetched_at": "2099-12-01T12:00:00Z"},
++        {"year": True},
++        {"publication_date": "2024-02-30"},
++        {"publication_date": "年份未知"},
++        {"year": 2023, "publication_date": "2024-06-11"},
++        {"authors": ["甲作者"], "author": "乙作者"},
++    ],
++    ids=[
++        "missing",
++        "access-date-only",
++        "boolean-year",
++        "invalid-date",
++        "unknown-date",
++        "conflicting-years",
++        "conflicting-authors",
++    ],
++)
++def test_bibtex_omits_missing_or_untrustworthy_authors_and_years(tmp_path, metadata):
++    project = _write_project(
++        tmp_path / "run.json",
++        [
++            {
++                "id": "sparse",
++                "title": "元数据不完整",
++                "url": "https://example.org/sparse",
++                **metadata,
++            }
++        ],
++    )
++    report = tmp_path / "report.md"
++    report.write_text("正文证据 [1](#source-sparse)。\n", encoding="utf-8")
++
++    result = _cli("citations", report, "--project", project, "--format", "bibtex")
++    entries = _parse_bibtex(result.stdout)
++
++    assert len(entries) == 1
++    assert set(entries[0]) == {"ID", "ENTRYTYPE", "title", "url"}
++    assert entries[0]["title"] == "元数据不完整"
++    assert "未提供" in result.stderr and "仅导出已有字段" in result.stderr
++    assert "作者" in result.stderr and "年份" in result.stderr
++
++
++def test_bibtex_skips_missing_mappings_with_a_readable_chinese_warning(tmp_path):
++    project = _write_project(
++        tmp_path / "run.json",
++        [
++            {
++                "id": "known",
++                "citation_number": 7,
++                "title": "已知来源",
++                "url": "https://example.org/known",
++            },
++            {"id": "unrelated", "title": "不应按位置猜测的来源"},
++        ],
++    )
++    report = tmp_path / "report.md"
++    report.write_text(
++        "缺失锚点 [7](#source-missing)，缺失编号 [2]，明确来源 [1](#source-known)。\n",
++        encoding="utf-8",
++    )
++
++    result = _cli("citations", report, "--project", project, "--format", "bibtex")
++    entries = _parse_bibtex(result.stdout)
++
++    assert len(entries) == 1
++    assert entries[0]["title"] == "已知来源"
++    assert "[7] 未识别来源，已跳过" in result.stderr
++    assert "[2] 未识别来源，已跳过" in result.stderr
++    assert "缺少标题和有效链接" in result.stderr
++    assert "Traceback" not in result.stderr
++    assert "不应按位置猜测" not in result.stdout and "待核对" not in result.stdout
++
++
++@pytest.mark.parametrize("reverse_sources", [False, True], ids=["original-order", "reversed-order"])
++def test_bibtex_does_not_merge_different_anchors_with_only_one_known_url(
++    tmp_path, reverse_sources
++):
++    sources = [
++        {"id": "alpha", "citation_number": 1, "title": "同名来源", "url": "https://example.org/a"},
++        {"id": "beta", "citation_number": 1, "title": "同名来源"},
++    ]
++    if reverse_sources:
++        sources.reverse()
++    project = _write_project(tmp_path / "run.json", sources)
++    report = tmp_path / "report.md"
++    report.write_text("正文证据 [1]。\n", encoding="utf-8")
++
++    result = _cli("citations", report, "--project", project, "--format", "bibtex")
++
++    assert _parse_bibtex(result.stdout) == []
++    assert "[1] 未识别来源，已跳过" in result.stderr
++
++
++@pytest.mark.parametrize("reverse_sources", [False, True], ids=["original-order", "reversed-order"])
++def test_bibtex_completes_missing_metadata_for_the_same_anchor(tmp_path, reverse_sources):
++    sources = [
++        {"id": "alpha", "citation_number": 1, "title": "同名来源", "url": "https://example.org/a"},
++        {
++            "id": "alpha",
++            "citation_number": 1,
++            "title": "同名来源",
++            "authors": ["甲作者"],
++            "year": 2024,
++        },
++    ]
++    if reverse_sources:
++        sources.reverse()
++    project = _write_project(tmp_path / "run.json", sources)
++    report = tmp_path / "report.md"
++    report.write_text("正文证据 [1]。\n", encoding="utf-8")
++
++    result = _cli("citations", report, "--project", project, "--format", "bibtex")
++    entries = _parse_bibtex(result.stdout)
++
++    assert len(entries) == 1
++    assert entries[0]["title"] == "同名来源"
++    assert entries[0]["url"] == "https://example.org/a"
++    assert entries[0]["author"] == "甲作者"
++    assert entries[0]["year"] == "2024"
++    assert not result.stderr
++
++
++def test_bibtex_does_not_export_bibliography_or_code_without_body_citations(tmp_path):
++    report = tmp_path / "report.md"
++    report.write_text(
++        "# 没有正文引用的报告\n\n示例 `[1]`。\n\n```markdown\n[1]\n```\n"
++        "\n## 参考文献\n[1] 仅存在于参考文献\n",
++        encoding="utf-8",
++    )
++    _write_project(
++        tmp_path / "report.md.sources.json",
++        [{"citation_number": 1, "title": "仅存在于参考文献", "url": "https://example.org/unused"}],
++    )
++    output = tmp_path / "empty.bib"
++
++    result = _cli("citations", report, "--format", "bibtex", "--out", output)
++
++    assert output.read_text(encoding="utf-8") == ""
++    assert _parse_bibtex(output.read_text(encoding="utf-8")) == []
++    assert not result.stderr
++
++
++@pytest.mark.parametrize("source_kind", ["explicit-project", "automatic-sidecar"])
++@pytest.mark.parametrize("target_kind", ["report", "sources", "report-symlink", "sources-hardlink"])
++def test_bibtex_refuses_to_overwrite_inputs_or_filesystem_aliases(
++    tmp_path, source_kind, target_kind
++):
++    report = tmp_path / "report.md"
++    report.write_text("正文引用 [1](#source-known)。\n", encoding="utf-8")
++    source_name = "run.json" if source_kind == "explicit-project" else "report.md.sources.json"
++    project = _write_project(
++        tmp_path / source_name,
++        [{"id": "known", "title": "已知来源", "url": "https://example.org/known"}],
++    )
++    original_report = report.read_bytes()
++    original_project = project.read_bytes()
++    target = report if target_kind.startswith("report") else project
++    if target_kind == "report-symlink":
++        target = tmp_path / "report-link.bib"
++        target.symlink_to(report)
++    elif target_kind == "sources-hardlink":
++        target = tmp_path / "sources-link.bib"
++        target.hardlink_to(project)
++    args = ["citations", report, "--format", "bibtex", "--out", target]
++    if source_kind == "explicit-project":
++        args.extend(("--project", project))
++
++    result = _cli(*args, check=False)
++
++    assert result.returncode != 0
++    assert "不能覆盖" in result.stderr
++    assert "报告" in result.stderr and "来源" in result.stderr
++    assert report.read_bytes() == original_report
++    assert project.read_bytes() == original_project

@@ -1,0 +1,6 @@
+# 安全与脱敏检查
+
+- `gitleaks detect --no-git --source reports/research-bibtex-export-round3 --no-banner --redact --log-level error`：通过，退出码为 0，未报告命中。
+- 对日志、完整补丁、导出样例、审查说明、烟测 transcript 和校验 JSON 执行本机绝对路径特征扫描：0 条；机器相关路径已替换为占位符。
+- `git diff --check 63dd6d01ae465d71531e6d13476a7cfb886fd2ee 6fa5f819ef39cd6be6dc3273974fa9826333af28` 通过；暂存材料除原样补丁外执行 `git diff --cached --check -- . ':!reports/research-bibtex-export-round3/implementation.patch'`，校验通过。
+- `implementation.patch` 保留本次提交的完整 diff 原样；其文本中表示源文件空白行的 `+ ` 不做格式化，以免审查证据偏离实际差异。
