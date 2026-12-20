@@ -1216,7 +1216,7 @@ uv run python scripts/smoke_citation_audit.py
 
 ## 检查报告来源覆盖情况
 
-`source-coverage` 根据 Markdown 报告及研究项目 JSON，列出已匹配引用、未匹配引用和未引用来源，并显示已知来源 ID、引用所在章节、行列位置和上下文。报告没有引用或来源 JSON 为空时会明确提示。匹配时优先采用参考文献或引用链接中的 URL、锚点，也支持引用 ID 对应来源 `id`，以及来源明确提供的 `citation_number`、`report_number`、`source_number`；不会按 JSON 的 `sources` 数组顺序猜测编号。无法唯一解析的引用明确标为未匹配，不推断其来源 ID。
+`source-coverage` 根据 Markdown 报告及研究项目 JSON，为每处正文引用列出匹配来源信息或未匹配提示，并列出未被报告引用的已保存来源；结果包含引用所在章节、行列位置和上下文，便于人工复核。报告没有引用或来源 JSON 为空时会明确提示。匹配时优先采用参考文献或引用链接中的 URL、锚点，也支持引用 ID 对应来源 `id`，以及来源明确提供的 `citation_number`、`report_number`、`source_number`；不会按 JSON 的 `sources` 数组顺序猜测编号。无法唯一解析的引用明确标为未匹配，不推断其来源 ID。
 
 默认将简体中文结果打印到终端；指定 `--out` 可保存为 Markdown，不会修改报告或来源 JSON。发现未匹配引用或未引用来源仍以状态码 `0` 退出，文件读取或输出错误则返回非 `0` 状态码。
 
