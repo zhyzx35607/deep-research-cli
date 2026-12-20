@@ -1569,9 +1569,9 @@ python -m deep_research.number_evidence --run /tmp/数字示例.json --out /tmp/
 
 ## 开发检查
 
-`.github/workflows/ci.yml` 使用 Python 3.12 安装开发依赖，然后运行 Ruff、22 个定向测试模块和 19 项烟测，覆盖报告导出、版本对照、来源检查、本地记录搜索、历史报告全文搜索、双报告比较、报告主题对照、阅读资料包、来源核对、证据读取、引用链接检查、专题阅读页和离线报告网页。下面在仓库根目录创建全新临时虚拟环境；请先将 `TMPDIR` 设为仓库内可写的临时目录。标注的 CI 检查与工作流一致，其后是全量测试和额外报告烟测。首次安装依赖通常需要联网；安装完成后的本地记录搜索不联网，也不需要模型或 API 密钥。
+`.github/workflows/ci.yml` 使用 Python 3.12 安装开发依赖，然后运行 Ruff、22 个定向测试模块和 19 项烟测，覆盖报告导出、版本对照、来源检查、本地记录搜索、历史报告全文搜索、双报告比较、报告主题对照、阅读资料包、来源核对、证据读取、引用链接检查、专题阅读页和离线报告网页。下面在仓库根目录创建全新临时虚拟环境；请先将 `TMPDIR` 设为仓库外可写的临时目录，避免把运行缓存当作源码提交或扫描。标注的 CI 检查与工作流一致，其后是全量测试和额外报告烟测。首次安装依赖通常需要联网；安装完成后的本地记录搜索不联网，也不需要模型或 API 密钥。
 
-遇到 CI 红灯时，先保存失败运行的完整提交号、失败步骤和可取得的 runner 原始诊断；若工作流在 runner 启动前就无效，或权限、匿名访问限制导致无法读取日志，须明确记录证据边界，不能把本地复现冒充 runner 原始输出。然后用 Python 3.12 按以下安装方式复现；不要通过忽略规则、排除文件或跳过测试恢复绿灯。重新安装依赖后，应依次完成 Ruff、定向测试和 19 项烟测；放行前还须核对远端检查的 `head_sha` 与 `git rev-parse HEAD` 完全一致，且所有必需检查均为 `completed / success`。其他提交的绿灯、缺失状态或等待状态都不代表恢复。既往 Ruff 失败及本地复验的证据边界见 [Ruff 红灯与研究报告入口复验记录](reports/2026-12-18-ruff-cli-followup.md)；前次恢复记录见 [CI 恢复验收记录](reports/2026-12-18-ruff-ci-recovery.md)。
+遇到 CI 红灯时，先保存失败运行的完整提交号、失败步骤和可取得的 runner 原始诊断；若工作流在 runner 启动前就无效，或权限、匿名访问限制导致无法读取日志，须明确记录证据边界，不能把本地复现冒充 runner 原始输出。然后用 Python 3.12 按以下安装方式复现；不要通过忽略规则、排除文件或跳过测试恢复绿灯。重新安装依赖后，应依次完成 Ruff、定向测试和 19 项烟测；放行前还须核对远端检查的 `head_sha` 与 `git rev-parse HEAD` 完全一致，且所有必需检查均为 `completed / success`。其他提交的绿灯、缺失状态或等待状态都不代表恢复。本轮证据、两次旧提交的真实差异和阻塞见 [第三轮验收记录](reports/ci-causal-recovery-round3/review.md)；历史记录见 [Ruff 红灯与研究报告入口复验记录](reports/2026-12-18-ruff-cli-followup.md)。
 
 ```sh
 test -n "${TMPDIR:-}"
@@ -1604,7 +1604,7 @@ python scripts/smoke_report_version_diff.py
 python scripts/smoke_topic_reader_export.py
 python scripts/smoke_research_offline_html.py --evidence-dir "$TMPDIR/research-offline-html-smoke/evidence"
 
-# CI 之外：通过真实 CLI 离线读取研究项目并输出 Markdown 报告
+# CI 之外：通过已安装的 deep-research 比较脱敏报告并回读实际输出文件
 python scripts/smoke_research_cli_ci_recovery.py
 
 # 使用模块入口再次确认同一套 Ruff 规则
@@ -1621,6 +1621,8 @@ python scripts/smoke_report_evidence.py
 python scripts/smoke_citation_reader.py
 python scripts/smoke_evidence_table_export.py
 ```
+
+只验收本轮恢复证据时，安装后运行 `python scripts/smoke_research_cli_ci_recovery.py`。脚本在临时工作目录调用当前 Python 环境安装的 `deep-research report-compare`，不回退到源码模块入口；分别回读正文/来源变化与相同报告的 Markdown 文件，核对终端和文件内容一致、输入字节不变，并阻断网络访问。临时输入和产物结束后自动清理。
 
 只验收引用链接检查时，完成临时环境创建、激活和安装后，运行 `python scripts/smoke_citation_link_check.py`。脚本启动本地 HTTP 服务，通过真实 `python -m deep_research citation-link-check` 检查正常、重定向和失效链接，打印中文结果、CLI 退出码及实际导出的 Markdown，并核对精确引用行列、URL 去重和输入文件逐字节不变；结束后关闭服务并清理临时文件，不需要模型或外网引用站点。
 

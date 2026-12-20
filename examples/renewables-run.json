@@ -1356,7 +1356,7 @@
       ]
     },
     {
-      "occurred_at": "2026-12-20T17:33:39.705953Z",
+      "occurred_at": "2026-12-20T20:25:06.293539Z",
       "event_type": "报告生成",
       "summary": "生成离线网页研究报告：renewables.html",
       "source_ids": [
@@ -1366,7 +1366,7 @@
       ]
     },
     {
-      "occurred_at": "2026-12-20T17:33:43.081633Z",
+      "occurred_at": "2026-12-20T20:25:12.697264Z",
       "event_type": "报告生成",
       "summary": "生成离线网页研究报告：研究报告.html",
       "source_ids": [
@@ -1376,7 +1376,7 @@
       ]
     },
     {
-      "occurred_at": "2026-12-20T18:21:50.470830Z",
+      "occurred_at": "2026-12-20T20:36:35.209592Z",
       "event_type": "报告生成",
       "summary": "生成离线网页研究报告：renewables.html",
       "source_ids": [
@@ -1386,7 +1386,7 @@
       ]
     },
     {
-      "occurred_at": "2026-12-20T18:21:54.446266Z",
+      "occurred_at": "2026-12-20T20:36:38.099924Z",
       "event_type": "报告生成",
       "summary": "生成离线网页研究报告：研究报告.html",
       "source_ids": [
