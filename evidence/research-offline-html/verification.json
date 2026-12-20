@@ -1,0 +1,56 @@
+{
+  "状态": "通过",
+  "实测时间": "2026-12-20T08:10:13.592033+00:00",
+  "模式": "真实 Chromium offline=True，通过 file:// 阅读单文件 HTML",
+  "浏览器版本": "160.0.8195.19",
+  "浏览器可执行文件": "chrome",
+  "正式 CLI 命令（路径已匿名化）": "python -m deep_research '导出网页报告' report.md --sources project.json --out report.html",
+  "HTML": "report.html",
+  "截图": "report.png",
+  "页面验收": {
+    "标题": "夜间公共空间研究",
+    "章节目录点击": [
+      {
+        "target": "#section-1",
+        "label": "研究发现"
+      },
+      {
+        "target": "#section-2",
+        "label": "参考文献"
+      },
+      {
+        "target": "#section-3",
+        "label": "后续工作"
+      },
+      {
+        "target": "#references",
+        "label": "来源与本地摘录"
+      }
+    ],
+    "引用来源往返": [
+      {
+        "citation": "#cite-1-1",
+        "source": "#source-1"
+      },
+      {
+        "citation": "#cite-2-1",
+        "source": "#source-2"
+      },
+      {
+        "citation": "#cite-1-2",
+        "source": "#source-1"
+      }
+    ],
+    "来源数量": 3,
+    "缺失来源提示": "通过",
+    "原始 HTML 已转义": "通过",
+    "表格与代码块": "通过",
+    "资源自包含": "通过"
+  },
+  "禁网守卫已启用": true,
+  "CLI 网络事件": [],
+  "浏览器非本地请求": [],
+  "页面错误": [],
+  "控制台错误": [],
+  "输入文件字节不变": true
+}

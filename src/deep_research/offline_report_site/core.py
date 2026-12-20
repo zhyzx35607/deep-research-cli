@@ -187,6 +187,7 @@ def _markdown_html(
     internal_anchors: set[str] | None = None,
     anchor_targets: dict[str, str] | None = None,
     heading_offset: int = 0,
+    citations_enabled: bool = True,
 ) -> str:
     """Render the small Markdown subset used by reports, escaping all raw HTML."""
 
@@ -233,6 +234,8 @@ def _markdown_html(
             pieces.append(literal(value[at : match.start()]))
             if match.group("code") is not None:
                 pieces.append(f"<code>{escape(match.group('code_text'))}</code>")
+            elif not citations_enabled and (match.group("number") or match.group("source_id")):
+                pieces.append(literal(match.group()))
             elif match.group("number"):
                 pieces.append(cite(int(match.group("number"))))
             elif match.group("source_id"):
@@ -249,9 +252,15 @@ def _markdown_html(
                 if not matched_number and fragment.startswith("source-"):
                     matched_number = source_aliases.get(fragment.removeprefix("source-"))
                 if matched_number is not None:
-                    pieces.append(cite(matched_number, None if label.isdigit() else label))
+                    if citations_enabled:
+                        pieces.append(cite(matched_number, None if label.isdigit() else label))
+                    else:
+                        destination = sources_by_number[matched_number]["anchor"]
+                        pieces.append(
+                            f'<a href="#{escape(destination, quote=True)}">{literal(label)}</a>'
+                        )
                 elif fragment.startswith(("source-", "ref-")):
-                    pieces.append(missing_citation(label))
+                    pieces.append(missing_citation(label) if citations_enabled else literal(label))
                 elif url.lower().startswith(("https://", "http://")):
                     pieces.append(
                         f'<a href="{escape(url, quote=True)}" rel="noopener noreferrer">'
@@ -523,6 +532,9 @@ def _custom_sections(
                     internal_anchors=internal_anchors,
                     anchor_targets=anchor_targets,
                     heading_offset=2 - chapter_level,
+                    citations_enabled=not (
+                        references_title and _heading_name(heading_title) in _REFERENCE_HEADINGS
+                    ),
                 ),
                 "text": _plain_text(body),
             }
@@ -718,7 +730,7 @@ def build_report_site(
             raise ValueError(f"找不到报告 Markdown 文件：{report_file}") from None
         report_title, chapter_level, chapters = _markdown_chapters(markdown, title)
         report_sections = _custom_sections(
-            [chunk for chunk in chapters if _heading_name(chunk[0]) not in _REFERENCE_HEADINGS],
+            chapters,
             chapter_level=chapter_level,
             sources_by_number=sources_by_number,
             source_aliases=aliases,
@@ -876,7 +888,9 @@ def export_report_site(
     run_file = Path(run_path).resolve()
     output = Path(out_path)
     output_resolved = output.resolve()
-    if output_resolved == run_file or (report_path is not None and output_resolved == Path(report_path).resolve()):
+    if output_resolved == run_file or (
+        report_path is not None and output_resolved == Path(report_path).resolve()
+    ):
         raise ValueError("网页输出路径不能覆盖研究项目或报告 Markdown")
     data = build_report_site(run_file, report_path=report_path, sections=sections, title=title)
     from .render import render_html as render_page

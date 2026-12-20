@@ -10,6 +10,8 @@ from html.parser import HTMLParser
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 PROJECT = ROOT / "examples" / "renewables-run.json"
 SOURCE_URLS = {
@@ -350,3 +352,29 @@ def test_unknown_section_reports_chinese_error_without_creating_a_misleading_exp
         assert "章节" in result.stderr
         assert "不存在的章节" in result.stderr
         assert not output.exists()
+
+
+@pytest.mark.parametrize("output_kind", ["project", "report"])
+def test_export_refuses_to_overwrite_project_or_markdown_inputs(output_kind: str):
+    with TemporaryDirectory(prefix=".report-site-test-", dir=ROOT) as directory:
+        project = Path(directory) / "研究项目.json"
+        report = Path(directory) / "研究报告.md"
+        project.write_bytes(PROJECT.read_bytes())
+        report.write_text("# 研究报告\n\n保留原稿。\n", encoding="utf-8")
+        original_project = project.read_bytes()
+        original_report = report.read_bytes()
+        output = project if output_kind == "project" else report
+
+        result = _run_cli(
+            "report-site",
+            project,
+            "--report",
+            report,
+            "--out",
+            output,
+            check=False,
+        )
+        assert result.returncode != 0
+        assert "不能覆盖" in result.stderr
+        assert project.read_bytes() == original_project
+        assert report.read_bytes() == original_report

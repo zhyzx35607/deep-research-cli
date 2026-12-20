@@ -84,14 +84,14 @@ deep-research report-export runs/海上风电研究.json \
 
 ## 常用命令速查
 
-下面的命令覆盖从检索到交付的常见流程；每个命令都可追加 `--help` 查看完整参数。`report-html-export` 是 `导出网页报告` 的英文别名，文档优先使用英文命令以便复制到不同 shell。
+下面的命令覆盖从检索到交付的常见流程；每个命令都可追加 `--help` 查看完整参数。文档优先使用简体中文命令；`report-html-export` 是 `导出网页报告` 的英文别名。
 
 | 用途 | 命令 |
 | --- | --- |
 | 研究主题并保存来源 | `deep-research research "主题" --out runs/研究.md --bundle runs/研究.json` |
 | 从研究项目生成 Markdown 报告 | `deep-research report-export runs/研究项目.json --format markdown --out runs/报告.md` |
 | 列出报告引用并阅读已保存原文 | `deep-research citation-read runs/报告.md --run runs/研究.json --list` |
-| 将 Markdown 转成单文件离线 HTML | `deep-research report-html-export runs/报告.md --out runs/报告.html` |
+| 将 Markdown 转成单文件离线 HTML | `deep-research 导出网页报告 runs/报告.md --out runs/报告.html` |
 | 将 Markdown 来源导出为浏览器书签 | `deep-research report-bookmarks runs/报告.md --out runs/来源书签.html` |
 | 打包项目、报告和来源为可搜索网页 | `deep-research report-site runs/研究.json --out runs/研究.site.html` |
 | 按记录 ID 比较两份已保存报告 | `deep-research report-compare 旧记录ID 新记录ID --dir reports --output 变化.md` |
@@ -117,7 +117,7 @@ export DEMO_DIR="$(mktemp -d)"
 python3 -m venv "$DEMO_DIR/venv"
 . "$DEMO_DIR/venv/bin/activate"
 python -m pip install -e .
-deep-research report-html-export examples/html_export/report.md \
+deep-research 导出网页报告 examples/html_export/report.md \
   --out "$DEMO_DIR/研究报告.html"
 python -c 'import os, webbrowser; from pathlib import Path; webbrowser.open((Path(os.environ["DEMO_DIR"]) / "研究报告.html").resolve().as_uri())'
 ```
@@ -144,7 +144,7 @@ deep-research report-bookmarks runs/研究.md \
 若要让正文引用跳转到研究项目中保存的来源卡片，并保留来源摘录和原文链接，可用 `--sources` 指定来源项目 JSON。引用编号按该 JSON 的 `sources` 列表顺序对应；`research` 默认生成的 `<报告路径>.sources.json` 可直接使用。编号找不到对应来源时，HTML 会明确标出“缺失来源”；来源未保存摘录时，HTML 会显示提示，CLI 也会给出警告。
 
 ```sh
-deep-research report-html-export runs/研究.md \
+deep-research 导出网页报告 runs/研究.md \
   --sources runs/研究.md.sources.json \
   --out runs/研究.html
 ```
@@ -155,10 +155,21 @@ deep-research report-html-export runs/研究.md \
 mkdir -p runs
 deep-research import ./本地来源目录 --name "本地研究" \
   --output runs/本地来源.json
-deep-research report-html-export ./已有报告.md \
+deep-research 导出网页报告 ./已有报告.md \
   --sources runs/本地来源.json \
   --out runs/离线报告.html
 ```
+
+也可以直接用仓库中已有的中文 Markdown 报告和来源 JSON 复制运行；报告引用 `[1]`、`[2]`、`[3]` 与 JSON 的 `sources` 顺序相对应：
+
+```sh
+mkdir -p runs
+deep-research 导出网页报告 examples/offline_report_site/report.md \
+  --sources examples/renewables-run.json \
+  --out runs/可再生能源离线报告.html
+```
+
+命令只读取这两个已有文件；导出本身不联网、不重新研究、不调用模型，也不会修改输入。输出是可单独复制的 HTML，包含章节目录、正文引用到来源条目的跳转和来源返回引用的回链；报告引用没有对应来源时会显示“缺失来源”提示而不生成无效跳转。断网可阅读报告和已保存摘录，来源中的原网页链接仍需联网打开。
 
 双击 `runs/离线报告.html` 即可断网阅读正文和已保存的来源摘录，点击引用进入来源卡片，再通过回链返回对应引用；只需传递这个 HTML，无需服务器，也不会改写原 Markdown。
 
@@ -167,7 +178,7 @@ deep-research report-html-export ./已有报告.md \
 也可以离线导出仓库中的[文献综述](examples/literature_review/review.md)：
 
 ```sh
-deep-research report-html-export examples/literature_review/review.md --out reports/文献综述.html
+deep-research 导出网页报告 examples/literature_review/review.md --out reports/文献综述.html
 ```
 
 一键验证图书馆示例导出：
@@ -193,6 +204,14 @@ python scripts/smoke_offline_citation_html.py
 
 产物位于 `$TMPDIR/offline-citation-html-smoke/`：`cited-report.png` 和 `no-citations-report.png` 分别是两份网页截图，`navigation-verification.json` 记录跳转与检查结果；同目录还保留导入 JSON、两份 Markdown 和生成的 HTML，可双击 HTML 复查。
 
+若要用 Chromium 验收已有中文 Markdown 报告和来源 JSON 的独立网页导出，可在已安装 `playwright` 及匹配版本 Chromium 的环境中运行：
+
+```sh
+python scripts/smoke_research_offline_html.py
+```
+
+该烟测复用已有 Chromium 或系统 Chrome，不下载浏览器；找不到浏览器时会报错失败，而非跳过检查。临时输入 `report.md`、`project.json` 保存在 `$TMPDIR/research-offline-html-smoke/`；实际网页、截图、`verification.json`、`browser-verification.md` 和 `core-changes.diff` 保存在仓库的 `evidence/research-offline-html/`。CI 也会将这些材料作为与待测提交 SHA 对应的工作流产物上传。
+
 可在临时虚拟环境中通过正式 CLI 验证报告比较示例；脚本会检查生成的 Markdown、引用编号重排行为，并确认输入报告未被修改：
 
 ```sh
@@ -208,11 +227,11 @@ deep-research research "Offshore wind power" \
   --format markdown \
   --out runs/研究.md \
   --bundle runs/研究.md.sources.json
-deep-research report-html-export runs/研究.md --sources runs/研究.md.sources.json
+deep-research 导出网页报告 runs/研究.md --sources runs/研究.md.sources.json
 
 deep-research report-export examples/renewables-run.json \
   --format markdown --out runs/完整报告.md
-deep-research report-html-export runs/完整报告.md --title "海上风电研究报告"
+deep-research 导出网页报告 runs/完整报告.md --title "海上风电研究报告"
 ```
 
 两次网页导出分别生成 `runs/研究.html` 和 `runs/完整报告.html`。第一条命令将简报编号与 `.sources.json` 中的来源顺序关联，HTML 保留已保存摘录和原文链接；第二条命令则从示例研究项目生成正式 Markdown 报告。如果已有自己的研究项目，可将示例路径替换为项目 JSON，再[直接从 JSON 导出网页](#导出完整研究报告)。

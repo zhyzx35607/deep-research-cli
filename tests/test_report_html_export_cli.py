@@ -316,6 +316,84 @@ def test_markdown_sources_cli_preserves_rich_content_and_input_bytes(tmp_path: P
     assert document.fragments <= document.ids
 
 
+def test_markdown_sources_preserves_reference_notes_and_unmapped_entries(tmp_path: Path):
+    project = {
+        "sources": [
+            {
+                "id": "library-record",
+                "title": "项目保存的入馆记录",
+                "url": "https://example.org/library-record",
+                "text": "项目中保存的晚间入馆证据。",
+            },
+            {
+                "id": "city-notice",
+                "title": "项目保存的开放通知",
+                "url": "https://example.org/city-notice",
+                "text": "项目中保存的开放时段证据。",
+            },
+        ]
+    }
+    project_path = tmp_path / "来源项目.json"
+    project_path.write_text(json.dumps(project, ensure_ascii=False), encoding="utf-8")
+    report = tmp_path / "研究报告.md"
+    unmapped_url = "https://example.org/unmapped-interview"
+    code = "[1]. [代码示例](<https://example.org/code-only>)"
+    report.write_text(
+        "# 夜间开放研究\n\n## 研究发现\n\n"
+        "入馆记录[1]，通知说明[2](#source-city-notice)，再次核对[1]；未登记来源[9]。\n\n"
+        "## 参考文献\n\n参考条目以外的**整理说明**，保留 `原始编号`。\n\n"
+        '<a id="source-library-record"></a>\n'
+        "[1]. [Markdown 中的旧版书目](<https://example.org/outdated-record>)。\n\n"
+        "条目补注：该记录的采集日期仍需复核。\n\n"
+        f"[9]. [未收录在项目中的访谈](<{unmapped_url}>)。\n\n"
+        "- 待核验来源仅有纸本记录。\n\n"
+        "### 补充说明\n\n> 原始访谈并非完整代表社区意见。\n\n"
+        f"```markdown\n{code}\n```\n\n"
+        "## 后续工作\n\n完成回访。\n",
+        encoding="utf-8",
+    )
+    original_project, original_report = project_path.read_bytes(), report.read_bytes()
+    output = tmp_path / "研究报告.html"
+
+    _run_cli("report-html-export", report, "--sources", project_path, "--out", output)
+    html = output.read_text(encoding="utf-8")
+    document = _ReportLinks()
+    document.feed(html)
+
+    assert project_path.read_bytes() == original_project
+    assert report.read_bytes() == original_report
+    assert "<strong>整理说明</strong>，保留 <code>原始编号</code>。" in html
+    assert "<p>条目补注：该记录的采集日期仍需复核。</p>" in html
+    assert "<ul><li>待核验来源仅有纸本记录。</li></ul>" in html
+    assert "<h3>补充说明</h3>" in html
+    assert "<blockquote><p>原始访谈并非完整代表社区意见。</p></blockquote>" in html
+    assert f"<pre><code>{escape(code)}</code></pre>" in html
+    assert f'href="{unmapped_url}"' in html
+    assert "未收录在项目中的访谈" in "".join(document.text)
+    assert "<p>完成回访。</p>" in html
+    assert document.toc_titles.count("参考文献") == 1
+    assert [label for label, _, _ in document.citations] == ["[1]", "[2]", "[1]"]
+    assert [target for _, target, _ in document.citations] == [
+        "source-1",
+        "source-2",
+        "source-1",
+    ]
+    assert set(document.sources) == {"source-1", "source-2"}
+    for number, source in enumerate(project["sources"], 1):
+        assert source["title"] in document.sources[f"source-{number}"]
+        assert source["url"] in document.sources[f"source-{number}"]
+        assert source["text"] in document.sources[f"source-{number}"]
+    assert "Markdown 中的旧版书目" not in document.sources["source-1"]
+    assert '<span class="missing-citation">[9]（缺失来源：报告未提供对应条目）</span>' in html
+    assert len(document.backlinks) == len(document.citations) == 3
+    assert set(document.backlinks) == {
+        (target, anchor) for _, target, anchor in document.citations
+    }
+    assert len(document.all_ids) == len(document.ids)
+    assert document.fragments <= document.ids
+    assert not document.resources
+
+
 def test_markdown_without_citations_keeps_all_sources_in_uncited_section(tmp_path: Path):
     project_path = tmp_path / "来源.json"
     project_path.write_bytes(PROJECT.read_bytes())
