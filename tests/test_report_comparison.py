@@ -188,6 +188,45 @@ The result is described in [2].
     assert source_change.after_locations == (9,)
 
 
+def test_setext_headings_group_report_paragraph_changes(tmp_path):
+    before = _write_report(
+        tmp_path,
+        "before.md",
+        "# 报告\n\n发现\n====\n\n旧版正文。\n",
+    )
+    after = _write_report(
+        tmp_path,
+        "after.md",
+        "# 报告\n\n发现\n====\n\n新版正文。\n",
+    )
+
+    comparison = compare_reports(before, after)
+
+    assert [(change.kind, change.section, change.before, change.after) for change in comparison.paragraph_changes] == [
+        ("modified", "发现", "旧版正文。", "新版正文。")
+    ]
+
+
+def test_setext_reference_heading_keeps_source_edits_out_of_body_changes(tmp_path):
+    before_text = (
+        "# 报告\n\n发现\n====\n\n正文不变。\n\n参考文献\n----------\n"
+        "\n[1] [原来源标题](https://example.org/source)\n"
+    )
+    after_text = before_text.replace("原来源标题", "更新来源标题")
+
+    comparison = compare_report_texts(
+        before_text,
+        after_text,
+        before=tmp_path / "before.md",
+        after=tmp_path / "after.md",
+    )
+
+    assert comparison.paragraph_changes == ()
+    assert [(change.kind, change.identity) for change in comparison.source_changes] == [
+        ("modified", "url:https://example.org/source")
+    ]
+
+
 def test_format_comparison_markdown_quotes_changes_and_handles_no_changes(tmp_path):
     before = _write_report(tmp_path, "before.md", "# Report\n\nOld wording.\n")
     after = _write_report(tmp_path, "after.md", "# Report\n\nNew wording.\n")
