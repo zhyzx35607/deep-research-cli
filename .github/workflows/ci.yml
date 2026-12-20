@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.EXPECTED_SHA }}
-          fetch-depth: 2
+          fetch-depth: 0
           persist-credentials: false
       - name: 核对待测提交
         run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
@@ -59,8 +59,23 @@ jobs:
           TMPDIR: ${{ runner.temp }}
         run: |
           mkdir -p "$TMPDIR/research-offline-html-smoke"
-          git diff --binary "$EXPECTED_SHA^" "$EXPECTED_SHA" > "$TMPDIR/research-offline-html-smoke/commit-diff.diff"
-          git diff "$EXPECTED_SHA^" "$EXPECTED_SHA" -- src/deep_research/offline_report_site/core.py tests/test_report_html_export_cli.py tests/test_offline_report_site_cli.py > "$TMPDIR/research-offline-html-smoke/core-changes.diff"
+          BASELINE_SHA="$(git merge-base "$EXPECTED_SHA" origin/main)"
+          printf '%s\n' "$BASELINE_SHA" > "$TMPDIR/research-offline-html-smoke/baseline-sha.txt"
+          git diff --binary "$BASELINE_SHA" "$EXPECTED_SHA" > "$TMPDIR/research-offline-html-smoke/baseline-diff.diff"
+          git diff --binary "$BASELINE_SHA" "$EXPECTED_SHA" -- .github/workflows/ci.yml README.md examples/renewables-run.json scripts/smoke_research_offline_html.py src/deep_research/offline_report_site/core.py tests/test_report_html_export_cli.py tests/test_offline_report_site_cli.py > "$TMPDIR/research-offline-html-smoke/focused-diff.diff"
+          {
+            printf '任务基线：%s\n待测提交：%s\n' "$BASELINE_SHA" "$EXPECTED_SHA"
+            if git diff --quiet "$BASELINE_SHA" "$EXPECTED_SHA" -- src/deep_research/cli.py; then
+              printf '正式 CLI 路由文件自基线起未修改；沿用既有注册与分发。\n'
+            else
+              printf '正式 CLI 路由文件相对基线的差异：\n'
+              git diff --no-ext-diff "$BASELINE_SHA" "$EXPECTED_SHA" -- src/deep_research/cli.py
+            fi
+            printf '\n正式 HTML 导出路由：\n'
+            git show "$EXPECTED_SHA:src/deep_research/cli.py" | grep -n -E -C 2 'report-html-export|_report_html_export'
+            printf '\n新增/扩展的 CLI 验收调用：\n'
+            grep -n -E -C 1 'report-html-export|report-site' tests/test_report_html_export_cli.py tests/test_offline_report_site_cli.py
+          } > "$TMPDIR/research-offline-html-smoke/formal-cli-integration.txt"
       - name: 保存离线网页、截图与导航验收记录
         uses: actions/upload-artifact@v4
         with:
@@ -69,8 +84,10 @@ jobs:
           path: |
             ${{ runner.temp }}/research-offline-html-smoke/report.md
             ${{ runner.temp }}/research-offline-html-smoke/project.json
-            ${{ runner.temp }}/research-offline-html-smoke/commit-diff.diff
-            ${{ runner.temp }}/research-offline-html-smoke/core-changes.diff
+            ${{ runner.temp }}/research-offline-html-smoke/baseline-sha.txt
+            ${{ runner.temp }}/research-offline-html-smoke/baseline-diff.diff
+            ${{ runner.temp }}/research-offline-html-smoke/focused-diff.diff
+            ${{ runner.temp }}/research-offline-html-smoke/formal-cli-integration.txt
             ${{ runner.temp }}/research-offline-html-smoke/evidence/report.html
             ${{ runner.temp }}/research-offline-html-smoke/evidence/report.png
             ${{ runner.temp }}/research-offline-html-smoke/evidence/verification.json
