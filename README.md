@@ -1044,41 +1044,40 @@ deep-research report-evidence "$DEMO_DIR/报告甲.json" --citation 1
 
 ## 从已有报告离线生成引用阅读清单
 
-`deep-research citations` 按来源在 Markdown 报告正文中首次出现的顺序列出条目，同一来源只列一次。默认的 Markdown 阅读清单（`--format markdown`）保留来源标题、链接，以及每处引用所在的章节、行列和正文片段。找不到来源或标题时，清单会标为“待核对”。
+`deep-research citations`（等价别名：`deep-research citation-index`）按来源在 Markdown 报告正文中首次出现的顺序列出条目，同一来源只列一次。默认的 Markdown 阅读清单（`--format markdown`）保留来源标题、链接，以及每处引用所在的章节、行列和正文片段。找不到来源或标题时，清单会标为“待核对”。
 
 若要导入文献管理器，可用 `--format bibtex` 导出 BibTeX（`.bib`），或用 `--format ris` 导出 RIS（`.ris`）。标题和 URL 来自报告或匹配的项目来源，作者和年份取自匹配的来源记录。命令会省略缺失或无法识别的字段，跳过无法匹配的来源，不猜测补全，也不生成空记录。相关提示写入标准错误输出（`stderr`），不会混入导出内容。
 
-在仓库根目录运行以下命令：它会将脱敏项目复制到临时目录，生成一份研究报告，再从报告导出阅读清单、BibTeX 和 RIS。首次安装依赖需要联网；安装完成后，报告生成与导出无需联网或配置 API 密钥。`literature preview` 会用内置 BibTeX 解析器检查导出条目，`cat` 可逐字段检查文件内容：
+在仓库根目录复制运行以下命令，即可把已经保存的[中文报告](examples/research_bibtex_export/report.md)和[来源项目](examples/research_bibtex_export/run.json)导出为 BibTeX 文件。示例不重新生成报告，虚拟环境和输出文件均放在 `$TMPDIR` 下。首次安装依赖可能需要联网；安装完成后，导出无需联网或配置 API 密钥。下方额外安装 `dev` 依赖，仅为末尾烟测使用独立的 `bibtexparser` 解析器复核；普通用户导出不需要该解析器。`literature preview` 会用内置 BibTeX 解析器检查导出条目，`cat` 可逐字段查看文件内容：
 
 ```sh
-workdir="$(mktemp -d)"
+export TMPDIR="${TMPDIR:-/tmp}"
+workdir="$(mktemp -d "$TMPDIR/research-bibtex-export.XXXXXX")"
 python3 -m venv "$workdir/venv"
 . "$workdir/venv/bin/activate"
-python -m pip install -e .
+python3 -m pip install -e ".[dev]"
 
-cp examples/citation_index/run.json "$workdir/library.json"
-deep-research report-export "$workdir/library.json" --out "$workdir/report.md"
-deep-research citations "$workdir/report.md" --project "$workdir/library.json" \
-  --out "$workdir/reading-list.md"
-deep-research citations "$workdir/report.md" --project "$workdir/library.json" \
-  --format bibtex \
-  --out "$workdir/citations.bib"
-deep-research citations "$workdir/report.md" --project "$workdir/library.json" \
-  --format ris \
-  --out "$workdir/citations.ris"
-deep-research literature preview "$workdir/citations.bib"
-cat "$workdir/citations.bib"
-printf '导出文件目录：%s\n' "$workdir"
-python examples/citation_index/smoke.py
+deep-research citations examples/research_bibtex_export/report.md \
+  --project examples/research_bibtex_export/run.json \
+  --format bibtex --out "$workdir/refs.bib"
+deep-research literature preview "$workdir/refs.bib"
+cat "$workdir/refs.bib"
+printf 'BibTeX 文件：%s\n' "$workdir/refs.bib"
+
+python3 scripts/smoke_research_bibtex_export.py
 ```
 
-[脱敏示例报告](examples/citation_index/report.md)有 6 处引用，依次为 `[2] [1] [3] [2] [1] [9]`；`report-export` 生成的报告则包含项目中的全部来源和引用。可对照[示例项目](examples/citation_index/run.json)核对静态示例结果：
+导出只收录报告正文实际引用的来源，不会把项目中未引用的来源或仅列在文末的条目全部带入；同一来源的重复引用合并为一条，并按首次引用顺序输出。引文键由首次引用编号生成（如 `source2`），编号冲突时追加 `-2` 等后缀；同一份输入重复导出时，键与文件内容保持一致。中文标题和作者以 UTF-8 保留，标题、作者中的反斜杠、花括号及 `&`、`%`、`_` 等 BibTeX 特殊字符会转义。
+
+无法匹配的引用会在终端提示并跳过；缺少作者、年份等字段时只导出已有信息，提示不会混入 `.bib` 文件。命令只读取本地报告和项目，不联网补查元数据、不调用模型、不修改原报告或来源项目。安装上述 `dev` 依赖后，可单独运行 `python3 scripts/smoke_research_bibtex_export.py` 验证这条正式 CLI 导出链路。
+
+原有[脱敏示例报告](examples/citation_index/report.md)有 6 处引用，依次为 `[2] [1] [3] [2] [1] [9]`；`report-export` 生成的报告则包含项目中的全部来源和引用。可对照[示例项目](examples/citation_index/run.json)核对静态示例结果：
 
 - [Markdown 阅读清单](examples/citation_index/reading-list.md)合并为 4 条，保留全部 6 处引用的位置，并将无法匹配的 `[9]` 标为“待核对”。
 - BibTeX 和 RIS 各导出 3 条，顺序为 `[2]`、`[1]`、`[3]`。`[2]` 的作者是社区图书馆，年份取自发布日期 `2025-03-01`；`[1]` 保留资料组和服务组的署名及年份 `2025`。
 - 导出 BibTeX 或 RIS 时，`[3]` 仅保留标题，终端会提示缺少 URL、作者和年份。`[9]` 只在 `stderr` 中提示跳过。
 
-最后的验证脚本还会用项目副本导出可再生能源报告，逐一核对 20 处引用的位置和 3 个来源链接。
+原有阅读清单示例可用 `python3 examples/citation_index/smoke.py` 验证；该脚本还会用项目副本导出可再生能源报告，逐一核对 20 处引用的位置和 3 个来源链接。
 
 `--project` 指定已保存的研究项目。省略时，命令会在报告旁自动查找 `<报告文件名>.sources.json`（如 `report.md.sources.json`）。省略 `--out` 时，所选格式会直接输出到终端；指定 `--out` 后会写入该文件，并自动创建所需目录。
 

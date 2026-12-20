@@ -111,8 +111,8 @@ def _year_from_value(value: Any) -> str:
     if isinstance(value, bool) or not isinstance(value, (str, int, date, datetime)):
         return ""
     text = value.isoformat() if isinstance(value, (date, datetime)) else str(value).strip()
-    if re.fullmatch(r"\d{4}", text):
-        return text
+    if year := _report_year(text):
+        return year
     match = _ISO_DATE_TIME.fullmatch(text)
     if not match:
         return ""
@@ -206,16 +206,17 @@ def _unique(matches: list[_IndexedSource]) -> _IndexedSource | None:
     urls = {item.url for item in matches if _valid_url(item.url)}
     anchors = {item.anchor.casefold() for item in matches if item.anchor}
     titles = {item.title for item in matches if item.title}
-    if len(urls) > 1 or len(anchors) > 1 or len(titles) > 1:
+    shared_url = len(urls) == 1 and all(_valid_url(item.url) for item in matches)
+    if len(urls) > 1 or (len(anchors) > 1 and not shared_url) or len(titles) > 1:
         return None
     chosen = max(matches, key=lambda item: (bool(item.url), bool(item.title), bool(item.anchor)))
     author_values = {item.authors for item in matches if item.authors}
     year_values = {item.year for item in matches if item.year}
     return _IndexedSource(
         chosen.key,
-        chosen.title,
-        chosen.url,
-        chosen.anchor,
+        next(iter(titles)) if titles else "",
+        next(iter(urls)) if urls else chosen.url,
+        next((item.anchor for item in matches if item.anchor), ""),
         next(iter(author_values)) if len(author_values) == 1 else (),
         next(iter(year_values)) if len(year_values) == 1 else "",
     )
@@ -301,7 +302,7 @@ def build_citation_index(
     }
     numbers = saved | _index([*references, *linked.values()])
     grouped: dict[str, list[CitationOccurrence]] = defaultdict(list)
-    sources: dict[str, _IndexedSource] = {}
+    sources: dict[str, list[_IndexedSource]] = defaultdict(list)
     for use in uses:
         if not use.key.isdigit():
             continue
@@ -310,20 +311,22 @@ def build_citation_index(
         grouped[identity].append(
             CitationOccurrence(use.chapter, use.line, use.column, use.context, use.key)
         )
-        if identity not in sources or not sources[identity].title:
-            sources[identity] = source
+        sources[identity].append(source)
 
     entries = []
     for key, items in grouped.items():
-        source = sources[key]
+        matches = sources[key]
+        source = next((item for item in matches if item.title), matches[0])
+        authors = {item.authors for item in matches if item.authors}
+        years = {item.year for item in matches if item.year}
         entries.append(
             CitationEntry(
                 items[0].number,
                 source.title,
                 source.url,
                 tuple(items),
-                source.authors,
-                source.year,
+                next(iter(authors)) if len(authors) == 1 else (),
+                next(iter(years)) if len(years) == 1 else "",
             )
         )
     return tuple(entries)

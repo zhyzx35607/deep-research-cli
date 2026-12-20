@@ -738,7 +738,11 @@ def _parser() -> argparse.ArgumentParser:
     bibliography = commands.add_parser(
         "bibliography",
         help="预览研究来源并导出参考文献清单",
-        description="从研究项目中收集的来源生成参考文献，并提示缺失的题录信息。",
+        description="从研究项目的全部来源生成参考文献，并提示缺失的题录信息。",
+        epilog=(
+            "仅导出 Markdown 报告正文实际引用的来源：deep-research citation-index 报告.md "
+            "--project 项目.json --format bibtex --out 引用.bib"
+        ),
     )
     bibliography_actions = bibliography.add_subparsers(dest="bibliography_action", required=True)
     preview = bibliography_actions.add_parser(
@@ -1539,6 +1543,7 @@ def _parser() -> argparse.ArgumentParser:
 
     citations = commands.add_parser(
         "citations",
+        aliases=["citation-index"],
         help="按报告正文中的引用顺序生成阅读清单或文献文件",
         description=(
             "按来源在 Markdown 正文中首次出现的顺序生成阅读清单、BibTeX 或 RIS，无需联网或模型密钥。\n"
@@ -1547,8 +1552,8 @@ def _parser() -> argparse.ArgumentParser:
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
-            "示例（在仓库根目录运行）：\n"
-            "  deep-research citations examples/citation_index/report.md "
+            "示例（在仓库根目录运行，citations 与 citation-index 等价）：\n"
+            "  deep-research citation-index examples/citation_index/report.md "
             "--project examples/citation_index/run.json\n"
             "导出 BibTeX：在命令末尾加上 --format bibtex --out 引用.bib\n"
             "导出 RIS：在命令末尾加上 --format ris --out 引用.ris"
@@ -1696,7 +1701,10 @@ def _parser() -> argparse.ArgumentParser:
             "按报告章节导出：deep-research citation-export 项目.json --report 报告.md "
             "--section 结论 --format csl-json\n"
             "指定来源：deep-research citation-export 项目.json --source src-001 "
-            "--source src-003 --format bibtex"
+            "--source src-003 --format bibtex\n"
+            "导出 Markdown 正文实际引用（自动排除代码和参考文献列表）：\n"
+            "  deep-research citation-index 报告.md --project 项目.json "
+            "--format bibtex --out 引用.bib"
         ),
     )
     citation_export.add_argument(
@@ -5133,7 +5141,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _report_pdf_export(args)
         if args.command == "report-site":
             return _report_site(args)
-        if args.command == "citations":
+        if args.command in {"citations", "citation-index"}:
             return _citations(args)
         if args.command == "citation-read":
             return _citation_read(args)

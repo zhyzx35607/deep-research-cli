@@ -42,16 +42,20 @@ def render_markdown(entries: tuple[CitationEntry, ...], report_name: str) -> str
     return "\n".join(lines)
 
 
-def _bibtex_escape(value: str) -> str:
+def _bibtex_escape(value: str, *, url: bool = False) -> str:
     escaped = []
     for character in " ".join(value.split()):
         if character == "\\":
             escaped.append(r"\textbackslash{}")
-        elif character in "{}#$%&_":
+        elif character == "{":
+            escaped.append(r"\textbraceleft{}")
+        elif character == "}":
+            escaped.append(r"\textbraceright{}")
+        elif not url and character in "#$%&_":
             escaped.append("\\" + character)
-        elif character == "~":
+        elif not url and character == "~":
             escaped.append(r"\textasciitilde{}")
-        elif character == "^":
+        elif not url and character == "^":
             escaped.append(r"\textasciicircum{}")
         else:
             escaped.append(character)
@@ -83,7 +87,7 @@ def _bibtex(entries: tuple[CitationEntry, ...]) -> str:
             fields["url"] = entry.url
         lines = [f"@misc{{{key},"]
         lines.extend(
-            f"  {name} = {{{value if name == 'url' else _bibtex_escape(value)}}},"
+            f"  {name} = {{{_bibtex_escape(value, url=name == 'url')}}},"
             for name, value in sorted(fields.items())
         )
         lines[-1] = lines[-1].removesuffix(",")

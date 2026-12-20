@@ -1,0 +1,32 @@
+{
+  "run_id": "offline-bibtex-smoke",
+  "question": "社区降温试点有哪些已保存证据？",
+  "sources": [
+    {
+      "id": "cooling",
+      "citation_number": 1,
+      "title": "社区降温 A&B_50%：{试点} #1 $5 ~风^与\\水",
+      "authors": ["陈 & 林", "城市_研究组"],
+      "publication_date": "2025-08-19",
+      "url": "https://example.org/research/cooling?zone=A_B&value=50%25#phase-1",
+      "text": "试点记录了遮阴设施和居民使用情况。"
+    },
+    {
+      "id": "notes",
+      "citation_number": 2,
+      "title": "居民体感降温手记",
+      "publication_date": "未记录",
+      "url": "https://example.org/research/notes?lang=zh&view=full",
+      "text": "居民只留下观察手记，未记录署名或日期。"
+    },
+    {
+      "id": "background",
+      "citation_number": 3,
+      "title": "未引用的背景材料（不应导出）",
+      "author": "背景资料组",
+      "year": 2024,
+      "url": "https://example.org/research/background",
+      "text": "本来源仅列在参考文献中，正文没有引用。"
+    }
+  ]
+}
