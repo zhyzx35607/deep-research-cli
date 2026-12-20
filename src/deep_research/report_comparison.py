@@ -15,10 +15,12 @@ from .citation_check.core import (
     _MARKDOWN_LINK,
     _MARKDOWN_REFERENCE_DEFINITION,
     _REFERENCE_HEADINGS,
+    _SETEXT_HEADING,
     _heading_name,
     _normalize_url,
     _report_references_and_uses,
 )
+from .citation_check.core import _LIST_ITEM as _CITATION_LIST_ITEM
 
 ChangeKind = Literal["added", "removed", "modified"]
 
@@ -160,11 +162,30 @@ def _primary_heading_level(headings: list[tuple[int, str]]) -> int | None:
     return minimum
 
 
+def _markdown_heading(lines: list[str], index: int) -> tuple[int, str, bool] | None:
+    line = lines[index]
+    if heading := _HEADING.match(line):
+        return len(heading[1]), heading[2].strip().strip("# "), False
+    if (
+        not line.strip()
+        or line.startswith(("    ", "\t"))
+        or index + 1 >= len(lines)
+        or (
+            _CITATION_LIST_ITEM.match(line)
+            and _heading_name(line.strip()) not in _REFERENCE_HEADINGS
+        )
+    ):
+        return None
+    if setext := _SETEXT_HEADING.match(lines[index + 1]):
+        return (1 if setext[1].startswith("=") else 2), line.strip(), True
+    return None
+
+
 def _report_text(text: str) -> _ReportText:
     lines = text.splitlines()
     headings: list[tuple[int, str]] = []
     fence = ""
-    for line in lines:
+    for index, line in enumerate(lines):
         marker = _FENCE.match(line)
         if fence:
             if marker and marker[1].startswith(fence) and not line[marker.end() :].strip():
@@ -173,8 +194,8 @@ def _report_text(text: str) -> _ReportText:
         if marker:
             fence = marker[1]
             continue
-        if heading := _HEADING.match(line):
-            headings.append((len(heading[1]), heading[2].strip().strip("# ")))
+        if heading := _markdown_heading(lines, index):
+            headings.append(heading[:2])
 
     primary_level = _primary_heading_level(headings)
     report_title = ""
@@ -199,6 +220,7 @@ def _report_text(text: str) -> _ReportText:
     current_paragraph: list[str] = []
     current_paragraph_lines: list[int] = []
     skip_level = 0
+    setext_underline_line = 0
     fence = ""
 
     def unique_section(base: str) -> str:
@@ -228,6 +250,8 @@ def _report_text(text: str) -> _ReportText:
             current_paragraph_lines.clear()
 
     for line_number, line in enumerate(lines, start=1):
+        if line_number == setext_underline_line:
+            continue
         marker = _FENCE.match(line)
         if fence:
             if marker and marker[1].startswith(fence) and not line[marker.end() :].strip():
@@ -246,10 +270,12 @@ def _report_text(text: str) -> _ReportText:
                 current_paragraph_lines.append(line_number)
             continue
 
-        heading = _HEADING.match(line)
+        heading = _markdown_heading(lines, line_number - 1)
         if heading:
             flush()
-            level, heading_title = len(heading[1]), heading[2].strip().strip("# ")
+            level, heading_title, is_setext = heading
+            if is_setext:
+                setext_underline_line = line_number + 1
             name = _heading_name(heading_title)
             if skip_level and level <= skip_level:
                 skip_level = 0

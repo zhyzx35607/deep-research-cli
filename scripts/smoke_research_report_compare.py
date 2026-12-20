@@ -23,7 +23,8 @@ BEFORE_REPORT = """# 社区图书馆夜间开放报告
 
 初稿指出，周末开放时间仍需核实。[2]
 
-## 参考文献
+参考文献
+----------
 
 [1] 到馆登记表 (https://example.org/library-visits)
 [2] 初稿维护日志 (https://example.org/old-maintenance)
@@ -40,7 +41,8 @@ AFTER_REPORT = """# 社区图书馆夜间开放报告
 
 新版计划增加周末开放时间试点。[2]
 
-## 参考文献
+参考文献
+----------
 
 [1] 到馆登记表 (https://example.org/library-visits)
 [2] 新版维护日志 (https://example.org/new-maintenance)
