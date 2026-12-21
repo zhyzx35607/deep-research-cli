@@ -1,0 +1,17 @@
+
+$ gitleaks detect --no-git --redact --verbose
+
+    ○
+    │╲
+    │ ○
+    ○ ░
+    ░    gitleaks
+
+[90m9:39AM[0m [32mINF[0m scan completed in 14.5s
+[90m9:39AM[0m [32mINF[0m no leaks found
+[exit code] 0
+
+$ git diff --check
+[exit code] 0
+
+OVERALL EXIT CODE: 0

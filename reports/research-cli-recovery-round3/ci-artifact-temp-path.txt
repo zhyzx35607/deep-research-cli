@@ -1,0 +1,2 @@
+证据临时目录：/tmp/research-cli-recovery-ci.7sS0qV/runner-temp
+工作区提交：404718dce66c66a109bb92928b2cb2b848915611

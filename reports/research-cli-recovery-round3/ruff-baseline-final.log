@@ -1,0 +1,108 @@
+Ruff 基线/最终独立复核（UTC）：2026-12-21T09:20:12Z
+基线提交：d4213a6169916518c481754b2812114d8c4bc394
+最终提交：404718dce66c66a109bb92928b2cb2b848915611
+
+$ python3.12 -m pip install -e ".[dev]"  # 基线临时环境
+Looking in indexes: https://mirrors.aliyun.com/pypi/simple/
+Obtaining file:///tmp/research-cli-recovery-ruff.BNFSFr/baseline
+  Installing build dependencies: started
+  Installing build dependencies: finished with status 'done'
+  Checking if build backend supports build_editable: started
+  Checking if build backend supports build_editable: finished with status 'done'
+  Getting requirements to build editable: started
+  Getting requirements to build editable: finished with status 'done'
+  Preparing editable metadata (pyproject.toml): started
+  Preparing editable metadata (pyproject.toml): finished with status 'done'
+Collecting pypdf>=5 (from deep-research-cli==0.1.0)
+  Using cached https://mirrors.aliyun.com/pypi/packages/22/9e/d1dfa9f3fe72390050fff365c34137aab93f9d46771046fdd33ba0281ada/pypdf-7.4.2-py3-none-any.whl (441 kB)
+Collecting reportlab>=4 (from deep-research-cli==0.1.0)
+  Using cached https://mirrors.aliyun.com/pypi/packages/a7/83/2aad21e8b33e2a3e04e20cf2b3d59bbd5951fce9e35a7818618f0b0a65ae/reportlab-5.1.3-py3-none-any.whl (2.0 MB)
+Collecting pytest>=8 (from deep-research-cli==0.1.0)
+  Using cached https://mirrors.aliyun.com/pypi/packages/51/39/1f5d8c8877a0fa327db959c19341d4be61660de1ab6b7391f9eb805bcd67/pytest-9.2.0-py3-none-any.whl (411 kB)
+Collecting ruff>=0.6 (from deep-research-cli==0.1.0)
+  Using cached https://mirrors.aliyun.com/pypi/packages/7e/b2/8c90754ea9ee2adb2b91b2fcf9f38f5e2ca85b8f71c9dbc41f0c01c2fccb/ruff-0.17.8-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (10.7 MB)
+Collecting playwright>=1.49 (from deep-research-cli==0.1.0)
+  Using cached https://mirrors.aliyun.com/pypi/packages/0b/55/27d1c79fe0f0b9d4049fa74913ae5f27cf5ffddb71d2416b17f532aed987/playwright-1.66.1-py3-none-manylinux1_x86_64.whl (54.8 MB)
+Collecting greenlet<4.0.0,>=3.1.1 (from playwright>=1.49->deep-research-cli==0.1.0)
+  Using cached https://mirrors.aliyun.com/pypi/packages/66/6a/1594f3869c57c149abdb380492529e04d4c0229b5e4d79572c5bd0aaa673/greenlet-3.5.6-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl (621 kB)
+Collecting iniconfig>=2 (from pytest>=8->deep-research-cli==0.1.0)
+  Using cached https://mirrors.aliyun.com/pypi/packages/56/43/4ca9e49d27a1fcf6bece6f6aec0ea46bb9112489b93d4b688fb415457bdb/iniconfig-2.3.1-py3-none-any.whl (7.6 kB)
+Collecting packaging>=24 (from pytest>=8->deep-research-cli==0.1.0)
+  Using cached https://mirrors.aliyun.com/pypi/packages/ba/7b/5504f91c9c2733f693d7759e50ede5d27119d4da7e5836c46d3b5ff81d56/packaging-26.4-py3-none-any.whl (140 kB)
+Collecting pluggy<2,>=1.6 (from pytest>=8->deep-research-cli==0.1.0)
+  Using cached https://mirrors.aliyun.com/pypi/packages/40/9e/2b38731e0fc536806f16490e1a12d7f0dc2a1235aa8cc07bcc75416a7daa/pluggy-1.7.0-py3-none-any.whl (27 kB)
+Collecting pygments>=2.15 (from pytest>=8->deep-research-cli==0.1.0)
+  Downloading https://mirrors.aliyun.com/pypi/packages/71/46/17f022dd3e953bf20a04a028a21ec746d942f8d2af30fa0f124fa0e6a684/pygments-2.21.0-py3-none-any.whl (1.3 MB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1.3/1.3 MB 70.8 kB/s eta 0:00:00
+Collecting pillow>=13.0.0 (from reportlab>=4->deep-research-cli==0.1.0)
+  Using cached https://mirrors.aliyun.com/pypi/packages/e6/99/fdf65cc539e266ab93546c261bdf98411fe165c6e4e13f9dbf597097192b/pillow-13.0.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl (7.1 MB)
+Collecting charset-normalizer (from reportlab>=4->deep-research-cli==0.1.0)
+  Using cached https://mirrors.aliyun.com/pypi/packages/67/92/6db11254f4009dd980e17473a0ee4a4b54945df4d8346af4bef8999ab85a/charset_normalizer-3.5.3-cp312-cp312-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl (257 kB)
+Checking if build backend supports build_editable: started
+Checking if build backend supports build_editable: finished with status 'done'
+Building wheels for collected packages: deep-research-cli
+  Building editable for deep-research-cli (pyproject.toml): started
+  Building editable for deep-research-cli (pyproject.toml): finished with status 'done'
+  Created wheel for deep-research-cli: filename=deep_research_cli-0.1.0-0.editable-py3-none-any.whl size=41317 sha256=d788c24d20fac87f22ee6099359b93d05b026647e19e89bbe0c67452f2ed3ec5
+  Stored in directory: /data/factory-tmp/auto-20261221-research-ruff-cli-recovery/pip-ephem-wheel-cache-9guzjjra/wheels/64/08/69/02d79a2ac282b138001bddc1f70e40b8357d9b133dce484c74
+Successfully built deep-research-cli
+Installing collected packages: ruff, pypdf, pygments, pluggy, pillow, packaging, iniconfig, greenlet, charset-normalizer, reportlab, pytest, playwright, deep-research-cli
+Successfully installed charset-normalizer-3.5.3 deep-research-cli-0.1.0 greenlet-3.5.6 iniconfig-2.3.1 packaging-26.4 pillow-13.0.0 playwright-1.66.1 pluggy-1.7.0 pygments-2.21.0 pypdf-7.4.2 pytest-9.2.0 reportlab-5.1.3 ruff-0.17.8
+命令退出码：0
+
+$ ruff check .  # 基线 d4213a6169916518c481754b2812114d8c4bc394
+All checks passed!
+命令退出码：0
+
+$ python3.12 -m pip install -e ".[dev]"  # 最终临时环境
+Looking in indexes: https://mirrors.aliyun.com/pypi/simple/
+Obtaining file:///data/factory-workspaces/auto-20261221-research-ruff-cli-recovery
+  Installing build dependencies: started
+  Installing build dependencies: finished with status 'done'
+  Checking if build backend supports build_editable: started
+  Checking if build backend supports build_editable: finished with status 'done'
+  Getting requirements to build editable: started
+  Getting requirements to build editable: finished with status 'done'
+  Preparing editable metadata (pyproject.toml): started
+  Preparing editable metadata (pyproject.toml): finished with status 'done'
+Collecting pypdf>=5 (from deep-research-cli==0.1.0)
+  Using cached https://mirrors.aliyun.com/pypi/packages/22/9e/d1dfa9f3fe72390050fff365c34137aab93f9d46771046fdd33ba0281ada/pypdf-7.4.2-py3-none-any.whl (441 kB)
+Collecting reportlab>=4 (from deep-research-cli==0.1.0)
+  Using cached https://mirrors.aliyun.com/pypi/packages/a7/83/2aad21e8b33e2a3e04e20cf2b3d59bbd5951fce9e35a7818618f0b0a65ae/reportlab-5.1.3-py3-none-any.whl (2.0 MB)
+Collecting pytest>=8 (from deep-research-cli==0.1.0)
+  Using cached https://mirrors.aliyun.com/pypi/packages/51/39/1f5d8c8877a0fa327db959c19341d4be61660de1ab6b7391f9eb805bcd67/pytest-9.2.0-py3-none-any.whl (411 kB)
+Collecting ruff>=0.6 (from deep-research-cli==0.1.0)
+  Using cached https://mirrors.aliyun.com/pypi/packages/7e/b2/8c90754ea9ee2adb2b91b2fcf9f38f5e2ca85b8f71c9dbc41f0c01c2fccb/ruff-0.17.8-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (10.7 MB)
+Collecting playwright>=1.49 (from deep-research-cli==0.1.0)
+  Using cached https://mirrors.aliyun.com/pypi/packages/0b/55/27d1c79fe0f0b9d4049fa74913ae5f27cf5ffddb71d2416b17f532aed987/playwright-1.66.1-py3-none-manylinux1_x86_64.whl (54.8 MB)
+Collecting greenlet<4.0.0,>=3.1.1 (from playwright>=1.49->deep-research-cli==0.1.0)
+  Using cached https://mirrors.aliyun.com/pypi/packages/66/6a/1594f3869c57c149abdb380492529e04d4c0229b5e4d79572c5bd0aaa673/greenlet-3.5.6-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl (621 kB)
+Collecting iniconfig>=2 (from pytest>=8->deep-research-cli==0.1.0)
+  Using cached https://mirrors.aliyun.com/pypi/packages/56/43/4ca9e49d27a1fcf6bece6f6aec0ea46bb9112489b93d4b688fb415457bdb/iniconfig-2.3.1-py3-none-any.whl (7.6 kB)
+Collecting packaging>=24 (from pytest>=8->deep-research-cli==0.1.0)
+  Using cached https://mirrors.aliyun.com/pypi/packages/ba/7b/5504f91c9c2733f693d7759e50ede5d27119d4da7e5836c46d3b5ff81d56/packaging-26.4-py3-none-any.whl (140 kB)
+Collecting pluggy<2,>=1.6 (from pytest>=8->deep-research-cli==0.1.0)
+  Using cached https://mirrors.aliyun.com/pypi/packages/40/9e/2b38731e0fc536806f16490e1a12d7f0dc2a1235aa8cc07bcc75416a7daa/pluggy-1.7.0-py3-none-any.whl (27 kB)
+Collecting pygments>=2.15 (from pytest>=8->deep-research-cli==0.1.0)
+  Using cached https://mirrors.aliyun.com/pypi/packages/71/46/17f022dd3e953bf20a04a028a21ec746d942f8d2af30fa0f124fa0e6a684/pygments-2.21.0-py3-none-any.whl (1.3 MB)
+Collecting pillow>=13.0.0 (from reportlab>=4->deep-research-cli==0.1.0)
+  Using cached https://mirrors.aliyun.com/pypi/packages/e6/99/fdf65cc539e266ab93546c261bdf98411fe165c6e4e13f9dbf597097192b/pillow-13.0.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl (7.1 MB)
+Collecting charset-normalizer (from reportlab>=4->deep-research-cli==0.1.0)
+  Using cached https://mirrors.aliyun.com/pypi/packages/67/92/6db11254f4009dd980e17473a0ee4a4b54945df4d8346af4bef8999ab85a/charset_normalizer-3.5.3-cp312-cp312-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl (257 kB)
+Checking if build backend supports build_editable: started
+Checking if build backend supports build_editable: finished with status 'done'
+Building wheels for collected packages: deep-research-cli
+  Building editable for deep-research-cli (pyproject.toml): started
+  Building editable for deep-research-cli (pyproject.toml): finished with status 'done'
+  Created wheel for deep-research-cli: filename=deep_research_cli-0.1.0-0.editable-py3-none-any.whl size=41555 sha256=053e5e000abc53dd6a0369019bf32ace2414ab912c7d53c77a207522cf68da65
+  Stored in directory: /data/factory-tmp/auto-20261221-research-ruff-cli-recovery/pip-ephem-wheel-cache-rwamacgb/wheels/0e/19/ba/655488efb3074beebac4c04ea2d1a761addde579b052c93fd4
+Successfully built deep-research-cli
+Installing collected packages: ruff, pypdf, pygments, pluggy, pillow, packaging, iniconfig, greenlet, charset-normalizer, reportlab, pytest, playwright, deep-research-cli
+Successfully installed charset-normalizer-3.5.3 deep-research-cli-0.1.0 greenlet-3.5.6 iniconfig-2.3.1 packaging-26.4 pillow-13.0.0 playwright-1.66.1 pluggy-1.7.0 pygments-2.21.0 pypdf-7.4.2 pytest-9.2.0 reportlab-5.1.3 ruff-0.17.8
+命令退出码：0
+
+$ ruff check .  # 最终 404718dce66c66a109bb92928b2cb2b848915611
+All checks passed!
+命令退出码：0
+
+复核结论：基线退出码=0；最终退出码=0。
