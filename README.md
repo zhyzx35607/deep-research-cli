@@ -50,6 +50,8 @@ deep-research --help
 python -m deep_research --help
 ```
 
+上面的 `python -m pip install -e .` 只安装 CLI 运行依赖；若要运行 Ruff、pytest 或下方烟测，请改用 `python -m pip install -e ".[dev]"`。CI 使用 Python 3.12 验证开发依赖。
+
 请保留 `RESEARCH_ENV` 的实际临时目录路径；新开终端后，先进入仓库根目录，将 `RESEARCH_ENV` 重新设为该路径，再运行 `. "$RESEARCH_ENV/venv/bin/activate"`，即可使用已安装的命令。
 
 ## 开始研究
@@ -1637,7 +1639,7 @@ python scripts/smoke_research_offline_html.py \
   --evidence-dir "$TMPDIR/research-offline-html-smoke/evidence"
 
 # CI 之外：通过真实 CLI 离线读取研究项目并输出 Markdown 报告
-python scripts/smoke_research_cli_ci_recovery.py
+python scripts/smoke_research_cli_recovery.py
 
 # 使用模块入口再次确认同一套 Ruff 规则
 python -m ruff check .
