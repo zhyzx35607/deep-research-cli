@@ -1,0 +1,48 @@
+{
+  "run_id": "ris-reference-export-smoke",
+  "sources": [
+    {
+      "id": "shade",
+      "type": "article",
+      "title": "中文研究：城市树荫的降温效应",
+      "url": "https://example.org/shared-reference",
+      "doi": "10.5555/urban.shade.2024"
+    },
+    {
+      "id": "shade-copy",
+      "type": "article",
+      "title": "中文研究：城市树荫的降温效应",
+      "authors": [
+        "林晓",
+        "Mei Chen"
+      ],
+      "publication_date": "2024-05-28",
+      "url": "https://example.org/shared-reference"
+    },
+    {
+      "id": "nested-doi",
+      "type": "article",
+      "title": "树荫测量补充材料",
+      "authors": [
+        "赵敏"
+      ],
+      "publication_date": "2025-01-19",
+      "identifiers": {
+        "doi": "10.5555/shade.supplement.2025"
+      },
+      "url": "https://example.org/nested-reference"
+    },
+    {
+      "id": "missing-fields",
+      "title": "脱敏馆员补充记录"
+    },
+    {
+      "id": "empty"
+    },
+    {
+      "id": "unused",
+      "title": "未引用的脱敏馆藏记录",
+      "url": "https://example.org/unused-reference"
+    }
+  ]
+}
