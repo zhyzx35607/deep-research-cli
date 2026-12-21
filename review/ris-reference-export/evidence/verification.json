@@ -1,0 +1,8 @@
+{
+  "passed": true,
+  "record_count": 3,
+  "input_unchanged": true,
+  "network_guard_passed": true,
+  "validated_commit": "36c37a727fc15253fb27aa5a13b37378a85aee67",
+  "cli_entry_point": "deep_research.cli:main"
+}

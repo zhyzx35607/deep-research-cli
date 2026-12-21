@@ -1,0 +1,1202 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 8929ce20cfb134311aeadeb740916e254e4db365..c0f1f50495841185495a4e13d6e85d9ada52e73d 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -2,7 +2,7 @@ name: CI
+ 
+ on:
+   push:
+-    branches: [main, ai/auto-20261219-research-report-version-diff, ai/auto-20261220-research-offline-html-reading, ai/auto-20261220-research-citation-audit]
++    branches: [main]
+   pull_request:
+     branches: [main]
+ 
+@@ -31,7 +31,7 @@ jobs:
+           python-version: "3.12"
+       - run: python -m pip install -e ".[dev]"
+       - run: ruff check .
+-      - run: python -m pytest -q tests/test_report_export_cli.py tests/test_run_compare.py tests/test_source_check_cli.py tests/test_saved_report_search.py tests/test_saved_report_search_cli.py tests/test_report_evidence_reader.py tests/test_report_evidence_cli.py tests/test_report_comparison.py tests/test_report_comparison_cli.py tests/test_citation_link_check.py tests/test_citation_link_check_cli.py tests/test_source_coverage.py tests/test_source_coverage_cli.py tests/test_report_html_export_cli.py tests/test_offline_report_site_cli.py tests/test_report_matrix_core.py tests/test_report_matrix_cli.py tests/test_research_reading_pack_cli.py tests/test_research_source_audit.py tests/test_research_source_audit_cli.py tests/test_topic_reader_export.py tests/test_report_version_diff.py
++      - run: python -m pytest -q tests/test_report_export_cli.py tests/test_run_compare.py tests/test_source_check_cli.py tests/test_saved_report_search.py tests/test_saved_report_search_cli.py tests/test_report_evidence_reader.py tests/test_report_evidence_cli.py tests/test_report_comparison.py tests/test_report_comparison_cli.py tests/test_citation_link_check.py tests/test_citation_link_check_cli.py tests/test_citation_index_cli.py tests/test_source_coverage.py tests/test_source_coverage_cli.py tests/test_report_html_export_cli.py tests/test_offline_report_site_cli.py tests/test_report_matrix_core.py tests/test_report_matrix_cli.py tests/test_research_reading_pack_cli.py tests/test_research_source_audit.py tests/test_research_source_audit_cli.py tests/test_topic_reader_export.py tests/test_report_version_diff.py
+       - run: python scripts/smoke_research_markdown_export.py
+       - run: python scripts/smoke_report_html_export.py
+       - run: python scripts/smoke_research_run_compare.py
+@@ -44,6 +44,11 @@ jobs:
+       - run: env -u TMPDIR python scripts/smoke_research_report_compare.py
+       - run: python scripts/smoke_compare_saved_reports.py
+       - run: python scripts/smoke_citation_link_check.py
++      - name: 验证 RIS 参考文献导出并保存完整验收证据
++        env:
++          TMPDIR: ${{ runner.temp }}
++          RIS_REFERENCE_EXPORT_EVIDENCE_DIR: ${{ runner.temp }}/ris-reference-export-smoke/evidence
++        run: python scripts/smoke_ris_reference_export.py
+       - run: python scripts/smoke_research_citation_audit.py
+       - run: python scripts/smoke_research_report_matrix.py
+       - run: python scripts/smoke_research_reading_pack.py
+@@ -56,6 +61,7 @@ jobs:
+           TMPDIR: ${{ runner.temp }}
+         run: python scripts/smoke_research_offline_html.py --evidence-dir "$TMPDIR/research-offline-html-smoke/evidence"
+       - name: 生成核心改动差异
++        if: always()
+         env:
+           TMPDIR: ${{ runner.temp }}
+         run: |
+@@ -77,6 +83,16 @@ jobs:
+             printf '\n新增/扩展的 CLI 验收调用：\n'
+             grep -n -E -C 1 'report-html-export|report-site' tests/test_report_html_export_cli.py tests/test_offline_report_site_cli.py
+           } > "$TMPDIR/research-offline-html-smoke/formal-cli-integration.txt"
++      - name: 保存 RIS、输入 fixtures、命令日志与完整补丁
++        if: always()
++        uses: actions/upload-artifact@v4
++        with:
++          name: ris-reference-export-${{ env.EXPECTED_SHA }}
++          if-no-files-found: error
++          path: |
++            ${{ runner.temp }}/ris-reference-export-smoke/evidence/
++            ${{ runner.temp }}/research-offline-html-smoke/baseline-sha.txt
++            ${{ runner.temp }}/research-offline-html-smoke/baseline-diff.diff
+       - name: 保存离线网页、截图与导航验收记录
+         uses: actions/upload-artifact@v4
+         with:
+diff --git a/README.md b/README.md
+index 7a387cb972b94c6c1a3c48fb9a8e739cdba6f260..5024e925b690a9e97d051a81061362122102960a 100644
+--- a/README.md
++++ b/README.md
+@@ -1048,6 +1048,8 @@ deep-research report-evidence "$DEMO_DIR/报告甲.json" --citation 1
+ 
+ 若要导入文献管理器，可用 `--format bibtex` 导出 BibTeX（`.bib`），或用 `--format ris` 导出 RIS（`.ris`）。标题和 URL 来自报告或匹配的项目来源，作者和年份取自匹配的来源记录。命令会省略缺失或无法识别的字段，跳过无法匹配的来源，不猜测补全，也不生成空记录。相关提示写入标准错误输出（`stderr`），不会混入导出内容。
+ 
++RIS 的每条记录以 `TY` 开始、以 `ER` 结束，标题写入 `TI`，每位作者分别写入 `AU`，年份和链接分别写入 `PY` 与 `UR`。来源明确提供有效年月或完整发布日期时，还会按已有精度写入 `DA`（`YYYY/MM` 或 `YYYY/MM/DD`）；仅提供年份时只写入 `PY`。来源明确提供 DOI 时写入 `DO`，不会根据年份或链接猜测补全。`N1` 保留该来源在报告中使用的全部原始引用编号，例如 `N1  - 报告引用编号：[2] [8]`；同一来源使用多个编号、合并成一条记录后，仍可对照报告回溯。
++
+ 在仓库根目录运行以下命令：它会将脱敏项目复制到临时目录，生成一份研究报告，再从报告导出阅读清单、BibTeX 和 RIS。首次安装依赖需要联网；安装完成后，报告生成与导出无需联网或配置 API 密钥。`literature preview` 会用内置 BibTeX 解析器检查导出条目，`cat` 可逐字段检查文件内容：
+ 
+ ```sh
+@@ -1072,14 +1074,41 @@ printf '导出文件目录：%s\n' "$workdir"
+ python examples/citation_index/smoke.py
+ ```
+ 
++如果已经有 Markdown 报告，不必再运行 `report-export` 或重新研究；将报告路径和（可选的）对应研究项目 JSON 直接交给 `citations`。例如，以下命令从现成报告及其项目结果导出 Zotero 可导入的 RIS：
++
++```sh
++zotero_dir="$(mktemp -d)"
++deep-research citations examples/citation_index/report.md \
++  --project examples/citation_index/run.json \
++  --format ris \
++  --out "$zotero_dir/zotero-import.ris"
++cat "$zotero_dir/zotero-import.ris"
++printf '在 Zotero 中导入此文件：%s\n' "$zotero_dir/zotero-import.ris"
++```
++
++成功后，CLI 会显示实际文件路径和导出条数，例如 `已导出 3 条 RIS 引用：…/zotero-import.ris`。条数按实际写入的 RIS 记录计算；缺失字段和无法匹配的引用另在 `stderr` 中提示。
++
++在 Zotero 桌面端选择“文件 → 导入…（File → Import…）”，选择“一个文件（A file）”，再选中上方命令显示的 `.ris` 文件并完成导入。导入后可检查条目；缺失的题录字段不会由 CLI 猜测补齐，无法匹配的引用会跳过。更多格式说明见 [Zotero 标准格式导入文档](https://www.zotero.org/support/kb/importing_standardized_formats)。
++
+ [脱敏示例报告](examples/citation_index/report.md)有 6 处引用，依次为 `[2] [1] [3] [2] [1] [9]`；`report-export` 生成的报告则包含项目中的全部来源和引用。可对照[示例项目](examples/citation_index/run.json)核对静态示例结果：
+ 
+ - [Markdown 阅读清单](examples/citation_index/reading-list.md)合并为 4 条，保留全部 6 处引用的位置，并将无法匹配的 `[9]` 标为“待核对”。
+-- BibTeX 和 RIS 各导出 3 条，顺序为 `[2]`、`[1]`、`[3]`。`[2]` 的作者是社区图书馆，年份取自发布日期 `2025-03-01`；`[1]` 保留资料组和服务组的署名及年份 `2025`。
+-- 导出 BibTeX 或 RIS 时，`[3]` 仅保留标题，终端会提示缺少 URL、作者和年份。`[9]` 只在 `stderr` 中提示跳过。
++- BibTeX 和 RIS 各导出 3 条，顺序为 `[2]`、`[1]`、`[3]`。`[2]` 的作者是社区图书馆，年份取自发布日期 `2025-03-01`；RIS 还保留该完整日期和 DOI `10.5555/library.hours.2025`。`[1]` 保留资料组和服务组的署名及年份 `2025`。
++- 导出 BibTeX 或 RIS 时，`[3]` 不补齐缺失的 URL、作者和年份，终端会提示；RIS 仍保留标题与原始引用编号。`[9]` 只在 `stderr` 中提示跳过。
++
++示例中的 DOI 是演示占位值，并非已核验的真实文献标识。
+ 
+ 最后的验证脚本还会用项目副本导出可再生能源报告，逐一核对 20 处引用的位置和 3 个来源链接。
+ 
++在已安装 `deep-research` 命令的环境中，可运行 RIS 导出的完整 CLI 烟测。烟测直接调用当前环境里的 CLI，不会重新创建虚拟环境或安装依赖；CLI 已安装时可在断网环境运行：
++
++```sh
++RIS_REFERENCE_EXPORT_EVIDENCE_DIR="$(mktemp -d)/ris-reference-export-smoke/evidence" \
++  python scripts/smoke_ris_reference_export.py
++```
++
++可通过 `RIS_REFERENCE_EXPORT_EVIDENCE_DIR` 指定烟测证据的留存目录，便于复查实际 CLI 命令和导出结果；该目录必须位于 `TMPDIR` 指向的临时目录内。CI 使用 `RIS_REFERENCE_EXPORT_EVIDENCE_DIR=$TMPDIR/ris-reference-export-smoke/evidence`。
++
+ `--project` 指定已保存的研究项目。省略时，命令会在报告旁自动查找 `<报告文件名>.sources.json`（如 `report.md.sources.json`）。省略 `--out` 时，所选格式会直接输出到终端；指定 `--out` 后会写入该文件，并自动创建所需目录。
+ 
+ 命令可读取正文中的来源链接、锚点和文末编号参考资料，也可使用项目记录明确提供的 `citation_number`、`report_number` 或 `source_number`，不会按来源数组顺序猜测编号。同一来源使用多个编号时，清单会保留所有原编号。若同一个编号指向多个来源，只有编号、没有链接或锚点的引用会单独标为“待核对”。
+@@ -1569,9 +1598,9 @@ python -m deep_research.number_evidence --run /tmp/数字示例.json --out /tmp/
+ 
+ ## 开发检查
+ 
+-`.github/workflows/ci.yml` 使用 Python 3.12 安装开发依赖，然后运行 Ruff、报告导出、版本对照、来源检查、本地记录搜索、历史报告全文搜索、双报告比较、报告主题对照、阅读资料包、来源核对、证据读取、引用链接检查和离线报告网页的定向测试，以及相应烟测。下面在仓库根目录创建全新临时虚拟环境；请先将 `TMPDIR` 设为可写的临时目录。标注的 CI 检查与工作流一致，其后是全量测试和额外报告烟测。首次安装依赖通常需要联网；安装完成后的本地记录搜索不联网，也不需要模型或 API 密钥。
++`.github/workflows/ci.yml` 使用 Python 3.12 安装开发依赖，然后运行 Ruff、定向测试和对应烟测。下面在仓库根目录创建全新临时虚拟环境；请先将 `TMPDIR` 设为可写的临时目录。标注的 CI 检查与工作流一致，其后是全量测试和额外报告烟测。首次安装依赖通常需要联网；安装完成后的本地记录搜索和 RIS 导出烟测不联网，也不需要模型或 API 密钥。
+ 
+-遇到 `Run ruff check .` 红灯时，先保存失败运行的完整提交号和 runner 原始诊断；如果权限或匿名访问限制导致无法读取日志，须明确记录限制，并把同一提交上的本地复现标记为本地证据，不能称为 runner 原始输出。然后用 Python 3.12 按以下安装方式复现；不要通过忽略规则、排除文件或跳过测试恢复绿灯。重新安装依赖后，应依次完成 Ruff、定向测试和十三项烟测；放行前还须核对远端检查的 `head_sha` 与 `git rev-parse HEAD` 完全一致，且所有必需检查均为 `completed / success`。其他提交的绿灯、缺失状态或等待状态都不代表恢复。本轮失败及本地复验的证据边界见 [Ruff 红灯与研究报告入口复验记录](reports/2026-12-18-ruff-cli-followup.md)；前次恢复记录见 [CI 恢复验收记录](reports/2026-12-18-ruff-ci-recovery.md)。
++遇到 `Run ruff check .` 红灯时，先保存失败运行的完整提交号和 runner 原始诊断；如果权限或匿名访问限制导致无法读取日志，须明确记录限制，并把同一提交上的本地复现标记为本地证据，不能称为 runner 原始输出。然后用 Python 3.12 按以下安装方式复现；不要通过忽略规则、排除文件或跳过测试恢复绿灯。重新安装依赖后，应依次完成 Ruff、定向测试和相应烟测；放行前还须核对远端检查的 `head_sha` 与 `git rev-parse HEAD` 完全一致，且所有必需检查均为 `completed / success`。其他提交的绿灯、缺失状态或等待状态都不代表恢复。本轮失败及本地复验的证据边界见 [Ruff 红灯与研究报告入口复验记录](reports/2026-12-18-ruff-cli-followup.md)；前次恢复记录见 [CI 恢复验收记录](reports/2026-12-18-ruff-ci-recovery.md)。
+ 
+ ```sh
+ test -n "${TMPDIR:-}"
+@@ -1583,21 +1612,29 @@ python -m pip install -e ".[dev]"
+ 
+ # 与当前 CI 一致的检查
+ ruff check .
+-python -m pytest -q tests/test_report_export_cli.py tests/test_run_compare.py tests/test_source_check_cli.py tests/test_saved_report_search.py tests/test_saved_report_search_cli.py tests/test_report_evidence_reader.py tests/test_report_evidence_cli.py tests/test_report_comparison.py tests/test_report_comparison_cli.py tests/test_citation_link_check.py tests/test_citation_link_check_cli.py tests/test_report_html_export_cli.py tests/test_offline_report_site_cli.py tests/test_report_matrix_core.py tests/test_report_matrix_cli.py tests/test_research_reading_pack_cli.py tests/test_research_source_audit.py tests/test_research_source_audit_cli.py
++python -m pytest -q tests/test_report_export_cli.py tests/test_run_compare.py tests/test_source_check_cli.py tests/test_saved_report_search.py tests/test_saved_report_search_cli.py tests/test_report_evidence_reader.py tests/test_report_evidence_cli.py tests/test_report_comparison.py tests/test_report_comparison_cli.py tests/test_citation_link_check.py tests/test_citation_link_check_cli.py tests/test_citation_index_cli.py tests/test_source_coverage.py tests/test_source_coverage_cli.py tests/test_report_html_export_cli.py tests/test_offline_report_site_cli.py tests/test_report_matrix_core.py tests/test_report_matrix_cli.py tests/test_research_reading_pack_cli.py tests/test_research_source_audit.py tests/test_research_source_audit_cli.py tests/test_topic_reader_export.py tests/test_report_version_diff.py
+ python scripts/smoke_research_markdown_export.py
+ python scripts/smoke_report_html_export.py
+ python scripts/smoke_research_run_compare.py
+ python scripts/smoke_research_source_check.py
+ python scripts/smoke_local_report_search.py
++python scripts/smoke_local_passage_search.py
+ python scripts/smoke_search_saved_reports.py
+ python scripts/smoke_report_fulltext_search.py
+ python scripts/smoke_report_comparison.py
+-python scripts/smoke_compare_saved_reports.py
+ env -u TMPDIR python scripts/smoke_research_report_compare.py
++python scripts/smoke_compare_saved_reports.py
+ python scripts/smoke_citation_link_check.py
++RIS_REFERENCE_EXPORT_EVIDENCE_DIR="$TMPDIR/ris-reference-export-smoke/evidence" \
++  python scripts/smoke_ris_reference_export.py
++python scripts/smoke_research_citation_audit.py
+ python scripts/smoke_research_report_matrix.py
+ python scripts/smoke_research_reading_pack.py
+ python scripts/smoke_research_source_audit.py
++python scripts/smoke_report_version_diff.py
++python scripts/smoke_topic_reader_export.py
++python scripts/smoke_research_offline_html.py \
++  --evidence-dir "$TMPDIR/research-offline-html-smoke/evidence"
+ 
+ # CI 之外：通过真实 CLI 离线读取研究项目并输出 Markdown 报告
+ python scripts/smoke_research_cli_ci_recovery.py
+diff --git a/examples/citation_index/run.json b/examples/citation_index/run.json
+index 18caada3068176d8355b2e06a77e03b1786b1718..e4db2e0085cf55cab21031410ec4eb8356374b2c 100644
+--- a/examples/citation_index/run.json
++++ b/examples/citation_index/run.json
+@@ -8,6 +8,8 @@
+       "title": "首月入馆统计表",
+       "authors": ["资料组", "服务组"],
+       "year": 2025,
++      "publication_date": "2025-03-31",
++      "identifiers": {"doi": "10.5555/library.visits.2025"},
+       "url": "https://example.org/library/visits",
+       "text": "馆员在入口逐小时登记。首月四个周五，19 时后入馆人次分别为 42、48、45、51。"
+     },
+@@ -17,6 +19,7 @@
+       "title": "夜间开放试点通知",
+       "author": "社区图书馆",
+       "publication_date": "2025-03-01",
++      "doi": "10.5555/library.hours.2025",
+       "url": "https://example.org/library/hours",
+       "text": "每周五闭馆时间由 19 时延至 21 时。少儿阅览室除外，仍于 19 时关闭。"
+     },
+diff --git a/scripts/smoke_ris_reference_export.py b/scripts/smoke_ris_reference_export.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..ad3028e7f7106de15bff663dc22be9e405033d34
+--- /dev/null
++++ b/scripts/smoke_ris_reference_export.py
+@@ -0,0 +1,417 @@
++#!/usr/bin/env python3
++"""通过已安装的 CLI 离线验证 RIS 导出并保存验收证据。"""
++
++from __future__ import annotations
++
++import hashlib
++import json
++import os
++import shlex
++import shutil
++import subprocess
++import sys
++import tempfile
++from importlib.metadata import PackageNotFoundError, distribution
++from pathlib import Path
++from typing import Any
++
++_MODEL_ENVIRONMENT_PREFIXES = (
++    "ANTHROPIC_",
++    "AZURE_OPENAI_",
++    "COHERE_",
++    "DEEPSEEK_",
++    "GEMINI_",
++    "GOOGLE_",
++    "HUGGINGFACE_",
++    "LLM_",
++    "MISTRAL_",
++    "OPENAI_",
++    "OPENROUTER_",
++    "PERPLEXITY_",
++    "XAI_",
++)
++_RUN_DATA = {
++    "run_id": "ris-reference-export-smoke",
++    "sources": [
++        {
++            "id": "shade",
++            "type": "article",
++            "title": "中文研究：城市树荫的降温效应",
++            "url": "https://example.org/shared-reference",
++            "doi": "10.5555/urban.shade.2024",
++        },
++        {
++            "id": "shade-copy",
++            "type": "article",
++            "title": "中文研究：城市树荫的降温效应",
++            "authors": ["林晓", "Mei Chen"],
++            "publication_date": "2024-05-28",
++            "url": "https://example.org/shared-reference",
++        },
++        {
++            "id": "nested-doi",
++            "type": "article",
++            "title": "树荫测量补充材料",
++            "authors": ["赵敏"],
++            "publication_date": "2025-01-19",
++            "identifiers": {"doi": "10.5555/shade.supplement.2025"},
++            "url": "https://example.org/nested-reference",
++        },
++        {"id": "missing-fields", "title": "脱敏馆员补充记录"},
++        {"id": "empty"},
++        {
++            "id": "unused",
++            "title": "未引用的脱敏馆藏记录",
++            "url": "https://example.org/unused-reference",
++        },
++    ],
++}
++_REPORT = """# 脱敏参考文献导出报告
++
++中文主条目 [1](#source-shade)。
++同一来源不同编号 [4](#source-shade-copy)。
++同一来源再次出现 [1](#source-shade) 和 [4](https://example.org/shared-reference)。
++嵌套 DOI 来源 [7](#source-nested-doi)。
++缺少可选题录字段的来源 [9](#source-missing-fields)。
++无法识别的来源 [11](#source-empty)。
++"""
++_MANAGED_EVIDENCE_FILES = (
++    "report.md",
++    "run.json",
++    "output.ris",
++    "commands.json",
++    "command.txt",
++    "exitcode.txt",
++    "stdout.txt",
++    "stderr.txt",
++    "environment-proof.json",
++    "input-proof.json",
++    "network-events.log",
++    "network-guard-ready.log",
++    "network-proof.json",
++    "verification.json",
++)
++
++
++def _is_model_environment_name(name: str) -> bool:
++    upper_name = name.upper()
++    return (
++        upper_name in {"HF_TOKEN", "HUGGING_FACE_HUB_TOKEN"}
++        or any(
++            marker in upper_name
++            for marker in ("API_KEY", "API_TOKEN", "ACCESS_TOKEN", "AUTH_TOKEN")
++        )
++        or upper_name.startswith(_MODEL_ENVIRONMENT_PREFIXES)
++    )
++
++
++def _clean_environment() -> tuple[dict[str, str], list[str]]:
++    removed = []
++    environment = {}
++    for name, value in os.environ.items():
++        if _is_model_environment_name(name) or name in {"PYTHONPATH", "PYTHONHOME"}:
++            removed.append(name)
++        else:
++            environment[name] = value
++    environment["PYTHONDONTWRITEBYTECODE"] = "1"
++    environment["PYTHONIOENCODING"] = "utf-8"
++    environment["TMPDIR"] = str(Path(tempfile.gettempdir()).resolve())
++    return environment, sorted(removed)
++
++
++def _install_network_guard(evidence: Path) -> tuple[Path, Path, Path]:
++    guard_directory = evidence / "network-guard"
++    shutil.rmtree(guard_directory, ignore_errors=True)
++    guard_directory.mkdir()
++    event_log = evidence / "network-events.log"
++    ready_log = evidence / "network-guard-ready.log"
++    source = (
++        "import sys\n"
++        "from pathlib import Path\n"
++        f"_EVENT_LOG = Path({str(event_log)!r})\n"
++        f"_READY_LOG = Path({str(ready_log)!r})\n"
++        "def _guard(event, arguments):\n"
++        "    if event.startswith(('socket.', 'urllib.', 'http.client.', 'webbrowser.')) or event in (\n"
++        "        'subprocess.Popen', 'os.system', 'os.posix_spawn', 'os.exec', 'os.spawn'\n"
++        "    ):\n"
++        "        with _EVENT_LOG.open('a', encoding='utf-8') as output:\n"
++        "            output.write(event + '\\n')\n"
++        "        raise RuntimeError('RIS 参考文献导出烟测禁止联网及调用外部程序')\n"
++        "sys.addaudithook(_guard)\n"
++        "with _READY_LOG.open('a', encoding='utf-8') as output:\n"
++        "    output.write('ready\\n')\n"
++    )
++    (guard_directory / "sitecustomize.py").write_text(source, encoding="utf-8")
++    return guard_directory, event_log, ready_log
++
++
++def _run(
++    command: list[str],
++    *,
++    cwd: Path,
++    environment: dict[str, str],
++    timeout: int,
++    command_records: list[dict[str, Any]],
++) -> subprocess.CompletedProcess[str]:
++    try:
++        result = subprocess.run(
++            command,
++            cwd=cwd,
++            env=environment,
++            capture_output=True,
++            text=True,
++            encoding="utf-8",
++            timeout=timeout,
++            check=False,
++        )
++        record = {
++            "argv": command,
++            "cwd": str(cwd),
++            "exit_code": result.returncode,
++            "stdout": result.stdout,
++            "stderr": result.stderr,
++        }
++        command_records.append(record)
++        return result
++    except subprocess.TimeoutExpired as error:
++        command_records.append(
++            {
++                "argv": command,
++                "cwd": str(cwd),
++                "exit_code": None,
++                "stdout": _timeout_text(error.stdout),
++                "stderr": _timeout_text(error.stderr),
++                "timeout_seconds": timeout,
++            }
++        )
++        raise
++
++
++def _timeout_text(value: str | bytes | None) -> str:
++    if isinstance(value, bytes):
++        return value.decode("utf-8", errors="replace")
++    return value or ""
++
++
++def _installed_cli(environment: dict[str, str]) -> str:
++    executable = shutil.which("deep-research", path=environment.get("PATH", ""))
++    if executable is None:
++        raise RuntimeError("未找到已安装的 deep-research 命令，请先按 README 安装并激活环境")
++    try:
++        package = distribution("deep-research-cli")
++    except PackageNotFoundError as error:
++        raise RuntimeError("未找到 deep-research-cli 安装元数据，请先按 README 安装并激活环境") from error
++    if not any(
++        entry.group == "console_scripts"
++        and entry.name == "deep-research"
++        and entry.value == "deep_research.cli:main"
++        for entry in package.entry_points
++    ):
++        raise RuntimeError("deep-research-cli 安装元数据的正式 CLI 入口不正确，请按 README 重新安装")
++    return str(Path(executable).resolve())
++
++
++def _input_snapshot(paths: tuple[Path, ...]) -> dict[str, dict[str, Any]]:
++    snapshot = {}
++    for path in paths:
++        content = path.read_bytes()
++        metadata = path.stat()
++        snapshot[path.name] = {
++            "sha256": hashlib.sha256(content).hexdigest(),
++            "size": len(content),
++            "mtime_ns": metadata.st_mtime_ns,
++        }
++    return snapshot
++
++
++def _write_json(path: Path, value: Any) -> None:
++    path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
++
++
++def _verify(output: str, stderr: str, ris_path: Path) -> None:
++    if f"已导出 3 条 RIS 引用：{ris_path}" not in output:
++        raise AssertionError("CLI 输出未确认三条 RIS 引用及导出路径")
++    if not ris_path.is_file():
++        raise AssertionError("CLI 未生成 RIS 文件")
++    if "来源字段提示：[9] 未提供链接、作者、年份，仅导出已有字段" not in stderr:
++        raise AssertionError("CLI 未提示 [9] 来源仅导出已有字段")
++    if "来源字段提示：[11] 未识别来源，已跳过" not in stderr:
++        raise AssertionError("CLI 未提示跳过无法识别的 [11] 来源")
++
++    content = ris_path.read_text(encoding="utf-8")
++    records = [record for record in content.strip().split("\n\n") if record]
++    if len(records) != 3:
++        raise AssertionError(f"RIS 应导出三条已识别来源，实际为 {len(records)} 条")
++    if any(not record.startswith("TY  - ELEC\n") or not record.endswith("ER  -") for record in records):
++        raise AssertionError("每条 RIS 记录都必须以 TY 开始并以 ER 结束")
++    if "未引用的脱敏馆藏记录" in content or "source-empty" in content:
++        raise AssertionError("RIS 导出了未引用来源或无法识别来源")
++
++    merged_record = records[0]
++    expected_lines = (
++        "TI  - 中文研究：城市树荫的降温效应",
++        "AU  - 林晓",
++        "AU  - Mei Chen",
++        "PY  - 2024",
++        "DA  - 2024/05/28",
++        "DO  - 10.5555/urban.shade.2024",
++        "UR  - https://example.org/shared-reference",
++        "N1  - 报告引用编号：[1] [4]",
++    )
++    if any(line not in merged_record for line in expected_lines):
++        raise AssertionError("合并 RIS 未保留预期题录字段、DOI 或去重引用编号")
++    if merged_record.count("N1  -") != 1 or "[1] [4] [1]" in merged_record:
++        raise AssertionError("重复引用不应重复输出 RIS 编号")
++
++    nested_record = records[1]
++    expected_nested = (
++        "TI  - 树荫测量补充材料",
++        "AU  - 赵敏",
++        "PY  - 2025",
++        "DA  - 2025/01/19",
++        "DO  - 10.5555/shade.supplement.2025",
++        "UR  - https://example.org/nested-reference",
++        "N1  - 报告引用编号：[7]",
++    )
++    if any(line not in nested_record for line in expected_nested):
++        raise AssertionError("RIS 未导出嵌套 DOI 或完整日期元数据")
++
++    missing_record = records[2]
++    if missing_record.splitlines() != [
++        "TY  - ELEC",
++        "TI  - 脱敏馆员补充记录",
++        "N1  - 报告引用编号：[9]",
++        "ER  -",
++    ]:
++        raise AssertionError("部分缺失元数据的 RIS 记录猜测字段或格式错误")
++
++
++def _evidence_path() -> Path:
++    configured = os.environ.get("RIS_REFERENCE_EXPORT_EVIDENCE_DIR")
++    path = (
++        Path(configured).expanduser()
++        if configured
++        else Path(tempfile.gettempdir()) / "research-ris-reference-export"
++    )
++    path = path.resolve()
++    temporary_root = Path(tempfile.gettempdir()).resolve()
++    if not path.is_relative_to(temporary_root):
++        raise RuntimeError(f"验收证据必须保存在临时目录内：{temporary_root}")
++    return path
++
++
++def main() -> int:
++    evidence = _evidence_path()
++    evidence.mkdir(parents=True, exist_ok=True)
++    print(f"RIS 烟测证据目录：{evidence}", flush=True)
++    for name in _MANAGED_EVIDENCE_FILES:
++        path = evidence / name
++        if path.is_file() or path.is_symlink():
++            path.unlink()
++    shutil.rmtree(evidence / "network-guard", ignore_errors=True)
++
++    report_path = evidence / "report.md"
++    run_path = evidence / "run.json"
++    ris_path = evidence / "output.ris"
++    report_path.write_text(_REPORT, encoding="utf-8")
++    _write_json(run_path, _RUN_DATA)
++    before = _input_snapshot((report_path, run_path))
++    environment, removed_environment_names = _clean_environment()
++    _write_json(evidence / "environment-proof.json", {"removed_variable_names": removed_environment_names})
++    command_records: list[dict[str, Any]] = []
++    guard_directory, event_log, ready_log = _install_network_guard(evidence)
++    verification = {"passed": False}
++
++    try:
++        installed_command = _installed_cli(environment)
++        environment["PYTHONPATH"] = str(guard_directory)
++        command = [
++            installed_command,
++            "citations",
++            report_path.name,
++            "--project",
++            run_path.name,
++            "--format",
++            "ris",
++            "--out",
++            str(ris_path),
++        ]
++        command_text = f"cd {shlex.quote(str(evidence))} && {shlex.join(command)}\n"
++        (evidence / "command.txt").write_text(command_text, encoding="utf-8")
++        result = _run(
++            command,
++            cwd=evidence,
++            environment=environment,
++            timeout=60,
++            command_records=command_records,
++        )
++        (evidence / "exitcode.txt").write_text(f"{result.returncode}\n", encoding="utf-8")
++        (evidence / "stdout.txt").write_text(result.stdout, encoding="utf-8")
++        (evidence / "stderr.txt").write_text(result.stderr, encoding="utf-8")
++        after = _input_snapshot((report_path, run_path))
++        input_proof = {
++            "before": before,
++            "after": after,
++            "unchanged": before == after,
++        }
++        _write_json(evidence / "input-proof.json", input_proof)
++        if result.returncode:
++            raise RuntimeError(f"deep-research citations 失败，退出码 {result.returncode}")
++        _verify(result.stdout, result.stderr, ris_path)
++        if not input_proof["unchanged"]:
++            raise AssertionError("RIS 导出改写了 report.md 或 run.json")
++
++        ready_lines = ready_log.read_text(encoding="utf-8").splitlines() if ready_log.exists() else []
++        network_events = event_log.read_text(encoding="utf-8") if event_log.exists() else ""
++        network_proof = {
++            "ready_count": ready_lines.count("ready"),
++            "network_events": network_events.splitlines(),
++            "passed": ready_lines == ["ready"] and not network_events,
++        }
++        _write_json(evidence / "network-proof.json", network_proof)
++        if not network_proof["passed"]:
++            raise AssertionError("禁网守卫未恰好初始化一次或记录到网络/外部 helper 事件")
++
++        verification.update(
++            {
++                "passed": True,
++                "record_count": 3,
++                "input_unchanged": True,
++                "network_guard_passed": True,
++                "installed_command": installed_command,
++                "cli_entry_point": "deep_research.cli:main",
++            }
++        )
++    except (AssertionError, OSError, RuntimeError, subprocess.TimeoutExpired) as error:
++        verification["error"] = str(error)
++        raise
++    finally:
++        if not (evidence / "input-proof.json").exists():
++            after = _input_snapshot((report_path, run_path))
++            _write_json(
++                evidence / "input-proof.json",
++                {"before": before, "after": after, "unchanged": before == after},
++            )
++        ready_lines = ready_log.read_text(encoding="utf-8").splitlines() if ready_log.exists() else []
++        network_events = event_log.read_text(encoding="utf-8") if event_log.exists() else ""
++        _write_json(
++            evidence / "network-proof.json",
++            {
++                "ready_count": ready_lines.count("ready"),
++                "network_events": network_events.splitlines(),
++                "passed": ready_lines == ["ready"] and not network_events,
++            },
++        )
++        _write_json(evidence / "commands.json", command_records)
++        _write_json(evidence / "verification.json", verification)
++
++    print("RIS 烟测通过：三条记录、DOI/日期/编号、禁网守卫和输入不变性均符合预期。")
++    return 0
++
++
++if __name__ == "__main__":
++    try:
++        raise SystemExit(main())
++    except (AssertionError, OSError, RuntimeError, subprocess.TimeoutExpired) as error:
++        print(f"烟测失败：{error}", file=sys.stderr)
++        raise SystemExit(1) from error
+diff --git a/src/deep_research/citation_index/core.py b/src/deep_research/citation_index/core.py
+index fddb97a957be4d36488b5a5c6e28d79cc4da9757..54fb3c5496868a644d62626f47f71f1e3ad768c3 100644
+--- a/src/deep_research/citation_index/core.py
++++ b/src/deep_research/citation_index/core.py
+@@ -35,12 +35,17 @@ class CitationEntry:
+     occurrences: tuple[CitationOccurrence, ...]
+     authors: tuple[str, ...] = ()
+     year: str = ""
++    publication_date: str = ""
++    doi: str = ""
+ 
+ 
+ @dataclass(frozen=True)
+ class _SourceMetadata:
+     authors: tuple[str, ...] = ()
+     year: str = ""
++    publication_date: str = ""
++    doi: str = ""
++    conflicts: frozenset[str] = frozenset()
+ 
+ 
+ @dataclass(frozen=True)
+@@ -51,6 +56,9 @@ class _IndexedSource:
+     anchor: str = ""
+     authors: tuple[str, ...] = ()
+     year: str = ""
++    publication_date: str = ""
++    doi: str = ""
++    conflicts: frozenset[str] = frozenset()
+ 
+ 
+ _REPORT_ANCHOR = re.compile(r'<a\s+[^>]*id=["\']source-([^"\']+)["\'][^>]*>', re.IGNORECASE)
+@@ -70,6 +78,9 @@ def _project_source(record: dict[str, Any]) -> _IndexedSource:
+         _anchor_slug(_first_text(record, "id", "source_id")),
+         metadata.authors,
+         metadata.year,
++        metadata.publication_date,
++        metadata.doi,
++        metadata.conflicts,
+     )
+ 
+ 
+@@ -87,10 +98,8 @@ def _record_metadata(record: dict[str, Any]) -> _SourceMetadata:
+         )
+         if authors and authors not in author_values:
+             author_values.append(authors)
+-    authors = author_values[0] if len(author_values) == 1 else ()
+-
+-    years = {
+-        year
++    dates = {
++        parsed
+         for field in (
+             "year",
+             "publication_year",
+@@ -101,17 +110,24 @@ def _record_metadata(record: dict[str, Any]) -> _SourceMetadata:
+             "source_date",
+         )
+         if (value := record.get(field)) is not None
+-        if (year := _year_from_value(value))
++        if (parsed := _date_from_value(value))
+     }
+-    year = next(iter(years)) if len(years) == 1 else ""
+-    return _SourceMetadata(authors, year)
+-
+-
+-def _year_from_value(value: Any) -> str:
++    return _merge_metadata([
++        _SourceMetadata(doi=_doi_value(record)),
++        _SourceMetadata(doi=_doi_value(record.get("identifiers"))),
++        *(_SourceMetadata(authors=authors) for authors in author_values),
++        *(
++            _SourceMetadata(year=value[:4], publication_date=value if len(value) > 4 else "")
++            for value in dates
++        ),
++    ])
++
++
++def _date_from_value(value: Any) -> str:
+     if isinstance(value, bool) or not isinstance(value, (str, int, date, datetime)):
+         return ""
+     text = value.isoformat() if isinstance(value, (date, datetime)) else str(value).strip()
+-    if re.fullmatch(r"\d{4}", text):
++    if _REPORT_DATE.fullmatch(text) and _report_year(text):
+         return text
+     match = _ISO_DATE_TIME.fullmatch(text)
+     if not match:
+@@ -123,7 +139,18 @@ def _year_from_value(value: Any) -> str:
+             datetime.fromisoformat(text.replace("Z", "+00:00").replace("z", "+00:00"))
+     except ValueError:
+         return ""
+-    return date_text[:4]
++    return date_text
++
++
++def _doi_value(value: Any) -> str:
++    if not isinstance(value, dict):
++        return ""
++    for key, item in value.items():
++        if isinstance(key, str) and key.strip().casefold() == "doi":
++            doi = _first_text({"doi": item}, "doi")
++            if doi:
++                return doi
++    return ""
+ 
+ 
+ def _report_year(value: str) -> str:
+@@ -143,8 +170,38 @@ def _report_year(value: str) -> str:
+     return year
+ 
+ 
+-def _report_metadata(text: str) -> dict[str, _SourceMetadata]:
+-    candidates: dict[str, list[_SourceMetadata]] = defaultdict(list)
++def _merge_metadata(items: list[_SourceMetadata | _IndexedSource]) -> _SourceMetadata:
++    conflicts = {field for item in items for field in item.conflicts}
++    authors = {item.authors for item in items if item.authors}
++    years = {item.year for item in items if item.year}
++    dates = {item.publication_date for item in items if item.publication_date}
++    dois = {item.doi for item in items if item.doi}
++    publication_date = max(dates, key=len, default="")
++    if len(authors) > 1:
++        conflicts.add("authors")
++    if len(years) > 1:
++        conflicts.add("year")
++    if any(not publication_date.startswith(value) for value in dates):
++        conflicts.add("publication_date")
++    if publication_date and years and any(not publication_date.startswith(value) for value in years):
++        conflicts.add("publication_date")
++    if len(dois) > 1:
++        conflicts.add("doi")
++    if "year" in conflicts:
++        conflicts.add("publication_date")
++    if "publication_date" in conflicts:
++        publication_date = ""
++    return _SourceMetadata(
++        next(iter(authors)) if len(authors) == 1 and "authors" not in conflicts else (),
++        next(iter(years)) if len(years) == 1 and "year" not in conflicts else "",
++        publication_date,
++        next(iter(dois)) if len(dois) == 1 and "doi" not in conflicts else "",
++        frozenset(conflicts),
++    )
++
++
++def _report_metadata(text: str) -> dict[int, _SourceMetadata]:
++    metadata = {}
+     lines = text.splitlines()
+     for index, line in enumerate(lines[:-1]):
+         anchor = _REPORT_ANCHOR.search(line)
+@@ -163,42 +220,39 @@ def _report_metadata(text: str) -> dict[str, _SourceMetadata]:
+         suffix = suffix[2:] if suffix else ""
+         authors = suffix
+         year = ""
++        publication_date = ""
+         if suffix:
+             last_separator = suffix.rfind(". ")
+             date_text = suffix[last_separator + 2 :] if last_separator >= 0 else suffix
+             parsed_year = _report_year(date_text)
+             if parsed_year:
+                 year = parsed_year
++                publication_date = date_text if len(date_text) > 4 else ""
+                 authors = suffix[:last_separator] if last_separator >= 0 else ""
+-        candidates[anchor.group(1).casefold()].append(
+-            _SourceMetadata((authors,) if authors else (), year)
++        metadata[index + 2] = _SourceMetadata(
++            (authors,) if authors else (), year, publication_date
+         )
+-
+-    result = {}
+-    for anchor, items in candidates.items():
+-        authors = {item.authors for item in items if item.authors}
+-        years = {item.year for item in items if item.year}
+-        result[anchor] = _SourceMetadata(
+-            next(iter(authors)) if len(authors) == 1 else (),
+-            next(iter(years)) if len(years) == 1 else "",
+-        )
+-    return result
++    return metadata
+ 
+ 
+ def _report_sources(markdown: str) -> list[_IndexedSource]:
+     references, _ = _report_references_and_uses(markdown)
+     metadata = _report_metadata(markdown)
+-    return [
+-        _IndexedSource(
++    sources = []
++    for reference in references:
++        fields = metadata.get(reference.line, _SourceMetadata())
++        sources.append(_IndexedSource(
+             reference.key,
+             reference.title,
+             reference.url,
+             reference.anchor,
+-            metadata.get(reference.anchor.casefold(), _SourceMetadata()).authors,
+-            metadata.get(reference.anchor.casefold(), _SourceMetadata()).year,
+-        )
+-        for reference in references
+-    ]
++            fields.authors,
++            fields.year,
++            fields.publication_date,
++            fields.doi,
++            fields.conflicts,
++        ))
++    return sources
+ 
+ 
+ def _unique(matches: list[_IndexedSource]) -> _IndexedSource | None:
+@@ -206,18 +260,21 @@ def _unique(matches: list[_IndexedSource]) -> _IndexedSource | None:
+     urls = {item.url for item in matches if _valid_url(item.url)}
+     anchors = {item.anchor.casefold() for item in matches if item.anchor}
+     titles = {item.title for item in matches if item.title}
+-    if len(urls) > 1 or len(anchors) > 1 or len(titles) > 1:
++    shared_url = len(urls) == 1 and all(item.url in urls for item in matches)
++    if len(urls) > 1 or (len(anchors) > 1 and not shared_url) or len(titles) > 1:
+         return None
+     chosen = max(matches, key=lambda item: (bool(item.url), bool(item.title), bool(item.anchor)))
+-    author_values = {item.authors for item in matches if item.authors}
+-    year_values = {item.year for item in matches if item.year}
++    metadata = _merge_metadata(matches)
+     return _IndexedSource(
+         chosen.key,
+         chosen.title,
+         chosen.url,
+         chosen.anchor,
+-        next(iter(author_values)) if len(author_values) == 1 else (),
+-        next(iter(year_values)) if len(year_values) == 1 else "",
++        metadata.authors,
++        metadata.year,
++        metadata.publication_date,
++        metadata.doi,
++        metadata.conflicts,
+     )
+ 
+ 
+@@ -246,6 +303,9 @@ def _index(sources: list[_IndexedSource]) -> dict[str, _IndexedSource | None]:
+                 result[key] = None
+                 continue
+         result[key] = _unique(items)
++    for key, source in result.items():
++        if source and key != source.url and (canonical := result.get(source.url)):
++            result[key] = _unique([source, canonical])
+     return result
+ 
+ 
+@@ -261,23 +321,30 @@ def _resolve(source: _IndexedSource, lookup: dict[str, _IndexedSource | None]) -
+         return source
+     if source.url and match.url and source.url != match.url:
+         return source
+-    authors = source.authors or match.authors
+-    if source.authors and match.authors and source.authors != match.authors:
+-        authors = (
+-            match.authors
+-            if source.authors == (", ".join(match.authors),)
+-            else ()
++    merge_source = source
++    if source.authors == (", ".join(match.authors),) and match.authors:
++        merge_source = _IndexedSource(
++            source.key,
++            source.title,
++            source.url,
++            source.anchor,
++            match.authors,
++            source.year,
++            source.publication_date,
++            source.doi,
++            source.conflicts,
+         )
+-    year = source.year or match.year
+-    if source.year and match.year and source.year != match.year:
+-        year = ""
++    metadata = _merge_metadata([merge_source, match])
+     return _IndexedSource(
+         source.key,
+         source.title or match.title,
+         source.url or match.url,
+         source.anchor or match.anchor,
+-        authors,
+-        year,
++        metadata.authors,
++        metadata.year,
++        metadata.publication_date,
++        metadata.doi,
++        metadata.conflicts,
+     )
+ 
+ 
+@@ -301,7 +368,7 @@ def build_citation_index(
+     }
+     numbers = saved | _index([*references, *linked.values()])
+     grouped: dict[str, list[CitationOccurrence]] = defaultdict(list)
+-    sources: dict[str, _IndexedSource] = {}
++    sources: dict[str, list[_IndexedSource]] = defaultdict(list)
+     for use in uses:
+         if not use.key.isdigit():
+             continue
+@@ -310,20 +377,23 @@ def build_citation_index(
+         grouped[identity].append(
+             CitationOccurrence(use.chapter, use.line, use.column, use.context, use.key)
+         )
+-        if identity not in sources or not sources[identity].title:
+-            sources[identity] = source
++        sources[identity].append(source)
+ 
+     entries = []
+     for key, items in grouped.items():
+-        source = sources[key]
++        candidates = sources[key]
++        source = next((candidate for candidate in candidates if candidate.title), candidates[0])
++        metadata = _merge_metadata(candidates)
+         entries.append(
+             CitationEntry(
+                 items[0].number,
+                 source.title,
+                 source.url,
+                 tuple(items),
+-                source.authors,
+-                source.year,
++                metadata.authors,
++                metadata.year,
++                metadata.publication_date,
++                metadata.doi,
+             )
+         )
+     return tuple(entries)
+diff --git a/src/deep_research/citation_index/render.py b/src/deep_research/citation_index/render.py
+index 102baba6ad5a2ca0fb11ceef8015051689879327..560ff415277e6ebd8087c54bd9c883a45b7a7140 100644
+--- a/src/deep_research/citation_index/render.py
++++ b/src/deep_research/citation_index/render.py
+@@ -103,8 +103,14 @@ def _ris(entries: tuple[CitationEntry, ...]) -> str:
+         lines.extend(f"AU  - {' '.join(author.split())}" for author in entry.authors)
+         if entry.year:
+             lines.append(f"PY  - {entry.year}")
++        if entry.publication_date:
++            lines.append(f"DA  - {entry.publication_date.replace('-', '/')}")
++        if entry.doi:
++            lines.append(f"DO  - {' '.join(entry.doi.split())}")
+         if _valid_url(entry.url):
+             lines.append(f"UR  - {entry.url}")
++        numbers = " ".join(dict.fromkeys(f"[{item.number}]" for item in entry.occurrences))
++        lines.append(f"N1  - 报告引用编号：{numbers}")
+         lines.append("ER  -")
+         records.append("\n".join(lines))
+     return "\n\n".join(records) + ("\n" if records else "")
+diff --git a/src/deep_research/cli.py b/src/deep_research/cli.py
+index f2e292b728452b299309cb4ccc5779d2429bc35f..9a608d07cae32ea535b782b575f1fdace26d9ad3 100644
+--- a/src/deep_research/cli.py
++++ b/src/deep_research/cli.py
+@@ -1543,7 +1543,8 @@ def _parser() -> argparse.ArgumentParser:
+         description=(
+             "按来源在 Markdown 正文中首次出现的顺序生成阅读清单、BibTeX 或 RIS，无需联网或模型密钥。\n"
+             "根据正文链接、来源锚点、参考资料或项目中的明确编号匹配来源，不按列表顺序推测。\n"
+-            "同一来源合并展示，保留各处编号和位置。文献导出仅使用已知字段；无法识别的来源会提示并跳过。"
++            "同一来源合并展示，保留各处编号和位置；RIS 备注保留对应引用编号。\n"
++            "文献导出仅使用已有标题、作者、日期、网址和 DOI；无法识别的来源会提示并跳过。"
+         ),
+         formatter_class=argparse.RawDescriptionHelpFormatter,
+         epilog=(
+@@ -4394,7 +4395,11 @@ def _citations(args: argparse.Namespace) -> int:
+     args.out.parent.mkdir(parents=True, exist_ok=True)
+     args.out.write_text(rendered, encoding="utf-8")
+     label = {"markdown": "引用阅读清单", "bibtex": "BibTeX 引用", "ris": "RIS 引用"}[args.format]
+-    print(f"已导出{label}：{args.out}")
++    if args.format == "ris":
++        count = sum(bool(entry.title or _valid_url(entry.url)) for entry in entries)
++        print(f"已导出 {count} 条 RIS 引用：{args.out}")
++    else:
++        print(f"已导出{label}：{args.out}")
+     return 0
+ 
+ 
+diff --git a/tests/test_citation_index_cli.py b/tests/test_citation_index_cli.py
+index 9c3b5c0458c2a9948fc939df18ddfad8bfee88cf..1c429e4d2014d34d6ef8f2370f139c39f6da9c36 100644
+--- a/tests/test_citation_index_cli.py
++++ b/tests/test_citation_index_cli.py
+@@ -315,6 +315,223 @@ def test_citations_exports_distinct_sources_with_the_same_number_to_stdout(tmp_p
+     assert "TI  - 笔记" in notes and "AU  -" not in notes and "PY  -" not in notes
+ 
+ 
++def test_citations_exports_ris_metadata_without_inventing_missing_fields(tmp_path):
++    project = tmp_path / "项目.json"
++    project.write_text(
++        json.dumps(
++            {
++                "sources": [
++                    {
++                        "id": "study",
++                        "citation_number": 1,
++                        "title": "中文研究：城市树荫",
++                        "authors": ["林晓", "Mei Chen"],
++                        "publication_date": "2024-05-28",
++                        "identifiers": {"doi": "10.5555/urban.shade.2024"},
++                        "url": "https://example.org/shade",
++                    },
++                    {
++                        "id": "year-only",
++                        "citation_number": 3,
++                        "title": "只有年份的记录",
++                        "year": 2022,
++                        "url": "https://example.org/year-only",
++                    },
++                    {"id": "missing", "citation_number": 4, "title": "缺少可选字段"},
++                ]
++            },
++            ensure_ascii=False,
++        ),
++        encoding="utf-8",
++    )
++    report = tmp_path / "报告.md"
++    report.write_text(
++        "正文 [1](#source-study)，再次引用 [2](#source-study)，又引 [1](#source-study)。\n"
++        "仅有年份 [3](#source-year-only)。缺少字段 [4](#source-missing)。\n",
++        encoding="utf-8",
++    )
++    original_project = project.read_bytes()
++    original_report = report.read_bytes()
++    output = tmp_path / "引用.ris"
++
++    result = _cli(
++        "citations",
++        report,
++        "--project",
++        project,
++        "--format",
++        "ris",
++        "--out",
++        output,
++    )
++
++    records = [record for record in output.read_text(encoding="utf-8").strip().split("\n\n") if record]
++    assert len(records) == 3
++    assert result.stdout == f"已导出 3 条 RIS 引用：{output}\n"
++    first, year_only, missing = records
++    assert "TI  - 中文研究：城市树荫" in first
++    assert "AU  - 林晓\nAU  - Mei Chen" in first
++    assert "PY  - 2024" in first and "DA  - 2024/05/28" in first
++    assert "DO  - 10.5555/urban.shade.2024" in first
++    assert "N1  - 报告引用编号：[1] [2]" in first
++    assert first.count("N1  -") == 1
++    assert "TI  - 只有年份的记录" in year_only
++    assert "PY  - 2022" in year_only and "DA  -" not in year_only
++    assert "AU  -" not in year_only
++    assert "TI  - 缺少可选字段" in missing
++    assert "AU  -" not in missing and "PY  -" not in missing
++    assert "DA  -" not in missing and "DO  -" not in missing and "UR  -" not in missing
++    assert "N1  - 报告引用编号：[4]" in missing
++    assert project.read_bytes() == original_project
++    assert report.read_bytes() == original_report
++
++
++def test_citations_exports_month_precision_and_omits_conflicting_dois(tmp_path):
++    project = tmp_path / "project.json"
++    project.write_text(
++        json.dumps(
++            {
++                "sources": [
++                    {
++                        "id": "month-only",
++                        "title": "月份精度",
++                        "publication_date": "2024-05",
++                        "doi": "10.5555/top-level",
++                        "identifiers": {"doi": "10.5555/nested"},
++                    }
++                ]
++            }
++        ),
++        encoding="utf-8",
++    )
++    report = tmp_path / "report.md"
++    report.write_text("月份引用 [1](#source-month-only)。\n", encoding="utf-8")
++
++    ris = _cli("citations", report, "--project", project, "--format", "ris").stdout
++
++    assert "PY  - 2024" in ris
++    assert "DA  - 2024/05" in ris
++    assert "DO  -" not in ris
++
++
++def test_citations_does_not_leak_report_metadata_across_a_colliding_anchor(tmp_path):
++    project = tmp_path / "project.json"
++    project.write_text(
++        json.dumps(
++            {
++                "sources": [
++                    {
++                        "id": "shared",
++                        "title": "Project source A",
++                        "url": "https://example.org/a",
++                    }
++                ]
++            }
++        ),
++        encoding="utf-8",
++    )
++    report = tmp_path / "report.md"
++    report.write_text(
++        "A [8](https://example.org/a); B [1](#source-shared).\n\n"
++        "## 参考文献\n<a id=\"source-shared\"></a>\n"
++        "[1]. [Report source B](<https://example.org/b>). Alice Smith. 2024-05-06\n",
++        encoding="utf-8",
++    )
++
++    ris = _cli("citations", report, "--project", project, "--format", "ris").stdout
++    records = ris.strip().split("\n\n")
++    by_url = {next(line[6:] for line in record.splitlines() if line.startswith("UR  - ")): record for record in records}
++
++    assert set(by_url) == {"https://example.org/a", "https://example.org/b"}
++    assert "TI  - Project source A" in by_url["https://example.org/a"]
++    assert "AU  -" not in by_url["https://example.org/a"]
++    assert "PY  -" not in by_url["https://example.org/a"]
++    assert "DA  -" not in by_url["https://example.org/a"]
++    assert "AU  - Alice Smith" in by_url["https://example.org/b"]
++    assert "PY  - 2024" in by_url["https://example.org/b"]
++    assert "DA  - 2024/05/06" in by_url["https://example.org/b"]
++
++
++def test_citations_keeps_author_conflicts_even_when_report_repeats_one_value(tmp_path):
++    project = tmp_path / "project.json"
++    project.write_text(
++        json.dumps(
++            {
++                "sources": [
++                    {
++                        "id": "conflict",
++                        "title": "Conflicting authors",
++                        "url": "https://example.org/conflict",
++                        "authors": ["Alice"],
++                        "author": "Bob",
++                    }
++                ]
++            }
++        ),
++        encoding="utf-8",
++    )
++    report = tmp_path / "report.md"
++    report.write_text(
++        "Body [1](#source-conflict).\n\n## 参考文献\n"
++        '<a id="source-conflict"></a>\n'
++        "[1]. [Conflicting authors](<https://example.org/conflict>). Alice. 2024-05-06\n",
++        encoding="utf-8",
++    )
++
++    ris = _cli("citations", report, "--project", project, "--format", "ris").stdout
++
++    assert "TI  - Conflicting authors" in ris
++    assert "UR  - https://example.org/conflict" in ris
++    assert "AU  -" not in ris
++
++
++def test_citations_merges_same_url_project_metadata_for_url_and_anchor_uses(tmp_path):
++    project = tmp_path / "project.json"
++    url = "https://example.org/shared"
++    project.write_text(
++        json.dumps(
++            {
++                "sources": [
++                    {
++                        "id": "primary",
++                        "title": "Shared study",
++                        "url": url,
++                        "authors": ["Alice Example"],
++                        "publication_date": "2024-05",
++                    },
++                    {
++                        "id": "supplement",
++                        "title": "Shared study",
++                        "url": url,
++                        "identifiers": {"doi": "10.5555/shared-study"},
++                    },
++                ]
++            }
++        ),
++        encoding="utf-8",
++    )
++    reports = {
++        "url": f"Direct URL [1]({url}).\n",
++        "anchor": (
++            "Anchor [1](#source-primary).\n\n## 参考文献\n"
++            '<a id="source-primary"></a>\n'
++            f"[1]. [Shared study](<{url}>). Alice Example. 2024-05\n"
++        ),
++    }
++
++    for use, markdown in reports.items():
++        report = tmp_path / f"{use}.md"
++        report.write_text(markdown, encoding="utf-8")
++        ris = _cli("citations", report, "--project", project, "--format", "ris").stdout
++
++        assert ris.startswith("TY  - ") and ris.count("ER  -") == 1
++        assert "TI  - Shared study" in ris
++        assert "AU  - Alice Example" in ris
++        assert "PY  - 2024" in ris and "DA  - 2024/05" in ris
++        assert "DO  - 10.5555/shared-study" in ris
++        assert f"UR  - {url}" in ris
++
++
+ def test_citations_indexes_only_digest_headings_from_rendered_briefing(tmp_path):
+     from deep_research.briefing import render_briefing
+ 

@@ -35,12 +35,17 @@ class CitationEntry:
     occurrences: tuple[CitationOccurrence, ...]
     authors: tuple[str, ...] = ()
     year: str = ""
+    publication_date: str = ""
+    doi: str = ""
 
 
 @dataclass(frozen=True)
 class _SourceMetadata:
     authors: tuple[str, ...] = ()
     year: str = ""
+    publication_date: str = ""
+    doi: str = ""
+    conflicts: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -51,6 +56,9 @@ class _IndexedSource:
     anchor: str = ""
     authors: tuple[str, ...] = ()
     year: str = ""
+    publication_date: str = ""
+    doi: str = ""
+    conflicts: frozenset[str] = frozenset()
 
 
 _REPORT_ANCHOR = re.compile(r'<a\s+[^>]*id=["\']source-([^"\']+)["\'][^>]*>', re.IGNORECASE)
@@ -70,6 +78,9 @@ def _project_source(record: dict[str, Any]) -> _IndexedSource:
         _anchor_slug(_first_text(record, "id", "source_id")),
         metadata.authors,
         metadata.year,
+        metadata.publication_date,
+        metadata.doi,
+        metadata.conflicts,
     )
 
 
@@ -87,10 +98,8 @@ def _record_metadata(record: dict[str, Any]) -> _SourceMetadata:
         )
         if authors and authors not in author_values:
             author_values.append(authors)
-    authors = author_values[0] if len(author_values) == 1 else ()
-
-    years = {
-        year
+    dates = {
+        parsed
         for field in (
             "year",
             "publication_year",
@@ -101,17 +110,24 @@ def _record_metadata(record: dict[str, Any]) -> _SourceMetadata:
             "source_date",
         )
         if (value := record.get(field)) is not None
-        if (year := _year_from_value(value))
+        if (parsed := _date_from_value(value))
     }
-    year = next(iter(years)) if len(years) == 1 else ""
-    return _SourceMetadata(authors, year)
+    return _merge_metadata([
+        _SourceMetadata(doi=_doi_value(record)),
+        _SourceMetadata(doi=_doi_value(record.get("identifiers"))),
+        *(_SourceMetadata(authors=authors) for authors in author_values),
+        *(
+            _SourceMetadata(year=value[:4], publication_date=value if len(value) > 4 else "")
+            for value in dates
+        ),
+    ])
 
 
-def _year_from_value(value: Any) -> str:
+def _date_from_value(value: Any) -> str:
     if isinstance(value, bool) or not isinstance(value, (str, int, date, datetime)):
         return ""
     text = value.isoformat() if isinstance(value, (date, datetime)) else str(value).strip()
-    if re.fullmatch(r"\d{4}", text):
+    if _REPORT_DATE.fullmatch(text) and _report_year(text):
         return text
     match = _ISO_DATE_TIME.fullmatch(text)
     if not match:
@@ -123,7 +139,18 @@ def _year_from_value(value: Any) -> str:
             datetime.fromisoformat(text.replace("Z", "+00:00").replace("z", "+00:00"))
     except ValueError:
         return ""
-    return date_text[:4]
+    return date_text
+
+
+def _doi_value(value: Any) -> str:
+    if not isinstance(value, dict):
+        return ""
+    for key, item in value.items():
+        if isinstance(key, str) and key.strip().casefold() == "doi":
+            doi = _first_text({"doi": item}, "doi")
+            if doi:
+                return doi
+    return ""
 
 
 def _report_year(value: str) -> str:
@@ -143,8 +170,38 @@ def _report_year(value: str) -> str:
     return year
 
 
-def _report_metadata(text: str) -> dict[str, _SourceMetadata]:
-    candidates: dict[str, list[_SourceMetadata]] = defaultdict(list)
+def _merge_metadata(items: list[_SourceMetadata | _IndexedSource]) -> _SourceMetadata:
+    conflicts = {field for item in items for field in item.conflicts}
+    authors = {item.authors for item in items if item.authors}
+    years = {item.year for item in items if item.year}
+    dates = {item.publication_date for item in items if item.publication_date}
+    dois = {item.doi for item in items if item.doi}
+    publication_date = max(dates, key=len, default="")
+    if len(authors) > 1:
+        conflicts.add("authors")
+    if len(years) > 1:
+        conflicts.add("year")
+    if any(not publication_date.startswith(value) for value in dates):
+        conflicts.add("publication_date")
+    if publication_date and years and any(not publication_date.startswith(value) for value in years):
+        conflicts.add("publication_date")
+    if len(dois) > 1:
+        conflicts.add("doi")
+    if "year" in conflicts:
+        conflicts.add("publication_date")
+    if "publication_date" in conflicts:
+        publication_date = ""
+    return _SourceMetadata(
+        next(iter(authors)) if len(authors) == 1 and "authors" not in conflicts else (),
+        next(iter(years)) if len(years) == 1 and "year" not in conflicts else "",
+        publication_date,
+        next(iter(dois)) if len(dois) == 1 and "doi" not in conflicts else "",
+        frozenset(conflicts),
+    )
+
+
+def _report_metadata(text: str) -> dict[int, _SourceMetadata]:
+    metadata = {}
     lines = text.splitlines()
     for index, line in enumerate(lines[:-1]):
         anchor = _REPORT_ANCHOR.search(line)
@@ -163,42 +220,39 @@ def _report_metadata(text: str) -> dict[str, _SourceMetadata]:
         suffix = suffix[2:] if suffix else ""
         authors = suffix
         year = ""
+        publication_date = ""
         if suffix:
             last_separator = suffix.rfind(". ")
             date_text = suffix[last_separator + 2 :] if last_separator >= 0 else suffix
             parsed_year = _report_year(date_text)
             if parsed_year:
                 year = parsed_year
+                publication_date = date_text if len(date_text) > 4 else ""
                 authors = suffix[:last_separator] if last_separator >= 0 else ""
-        candidates[anchor.group(1).casefold()].append(
-            _SourceMetadata((authors,) if authors else (), year)
+        metadata[index + 2] = _SourceMetadata(
+            (authors,) if authors else (), year, publication_date
         )
-
-    result = {}
-    for anchor, items in candidates.items():
-        authors = {item.authors for item in items if item.authors}
-        years = {item.year for item in items if item.year}
-        result[anchor] = _SourceMetadata(
-            next(iter(authors)) if len(authors) == 1 else (),
-            next(iter(years)) if len(years) == 1 else "",
-        )
-    return result
+    return metadata
 
 
 def _report_sources(markdown: str) -> list[_IndexedSource]:
     references, _ = _report_references_and_uses(markdown)
     metadata = _report_metadata(markdown)
-    return [
-        _IndexedSource(
+    sources = []
+    for reference in references:
+        fields = metadata.get(reference.line, _SourceMetadata())
+        sources.append(_IndexedSource(
             reference.key,
             reference.title,
             reference.url,
             reference.anchor,
-            metadata.get(reference.anchor.casefold(), _SourceMetadata()).authors,
-            metadata.get(reference.anchor.casefold(), _SourceMetadata()).year,
-        )
-        for reference in references
-    ]
+            fields.authors,
+            fields.year,
+            fields.publication_date,
+            fields.doi,
+            fields.conflicts,
+        ))
+    return sources
 
 
 def _unique(matches: list[_IndexedSource]) -> _IndexedSource | None:
@@ -206,18 +260,21 @@ def _unique(matches: list[_IndexedSource]) -> _IndexedSource | None:
     urls = {item.url for item in matches if _valid_url(item.url)}
     anchors = {item.anchor.casefold() for item in matches if item.anchor}
     titles = {item.title for item in matches if item.title}
-    if len(urls) > 1 or len(anchors) > 1 or len(titles) > 1:
+    shared_url = len(urls) == 1 and all(item.url in urls for item in matches)
+    if len(urls) > 1 or (len(anchors) > 1 and not shared_url) or len(titles) > 1:
         return None
     chosen = max(matches, key=lambda item: (bool(item.url), bool(item.title), bool(item.anchor)))
-    author_values = {item.authors for item in matches if item.authors}
-    year_values = {item.year for item in matches if item.year}
+    metadata = _merge_metadata(matches)
     return _IndexedSource(
         chosen.key,
         chosen.title,
         chosen.url,
         chosen.anchor,
-        next(iter(author_values)) if len(author_values) == 1 else (),
-        next(iter(year_values)) if len(year_values) == 1 else "",
+        metadata.authors,
+        metadata.year,
+        metadata.publication_date,
+        metadata.doi,
+        metadata.conflicts,
     )
 
 
@@ -246,6 +303,9 @@ def _index(sources: list[_IndexedSource]) -> dict[str, _IndexedSource | None]:
                 result[key] = None
                 continue
         result[key] = _unique(items)
+    for key, source in result.items():
+        if source and key != source.url and (canonical := result.get(source.url)):
+            result[key] = _unique([source, canonical])
     return result
 
 
@@ -261,23 +321,30 @@ def _resolve(source: _IndexedSource, lookup: dict[str, _IndexedSource | None]) -
         return source
     if source.url and match.url and source.url != match.url:
         return source
-    authors = source.authors or match.authors
-    if source.authors and match.authors and source.authors != match.authors:
-        authors = (
-            match.authors
-            if source.authors == (", ".join(match.authors),)
-            else ()
+    merge_source = source
+    if source.authors == (", ".join(match.authors),) and match.authors:
+        merge_source = _IndexedSource(
+            source.key,
+            source.title,
+            source.url,
+            source.anchor,
+            match.authors,
+            source.year,
+            source.publication_date,
+            source.doi,
+            source.conflicts,
         )
-    year = source.year or match.year
-    if source.year and match.year and source.year != match.year:
-        year = ""
+    metadata = _merge_metadata([merge_source, match])
     return _IndexedSource(
         source.key,
         source.title or match.title,
         source.url or match.url,
         source.anchor or match.anchor,
-        authors,
-        year,
+        metadata.authors,
+        metadata.year,
+        metadata.publication_date,
+        metadata.doi,
+        metadata.conflicts,
     )
 
 
@@ -301,7 +368,7 @@ def build_citation_index(
     }
     numbers = saved | _index([*references, *linked.values()])
     grouped: dict[str, list[CitationOccurrence]] = defaultdict(list)
-    sources: dict[str, _IndexedSource] = {}
+    sources: dict[str, list[_IndexedSource]] = defaultdict(list)
     for use in uses:
         if not use.key.isdigit():
             continue
@@ -310,20 +377,23 @@ def build_citation_index(
         grouped[identity].append(
             CitationOccurrence(use.chapter, use.line, use.column, use.context, use.key)
         )
-        if identity not in sources or not sources[identity].title:
-            sources[identity] = source
+        sources[identity].append(source)
 
     entries = []
     for key, items in grouped.items():
-        source = sources[key]
+        candidates = sources[key]
+        source = next((candidate for candidate in candidates if candidate.title), candidates[0])
+        metadata = _merge_metadata(candidates)
         entries.append(
             CitationEntry(
                 items[0].number,
                 source.title,
                 source.url,
                 tuple(items),
-                source.authors,
-                source.year,
+                metadata.authors,
+                metadata.year,
+                metadata.publication_date,
+                metadata.doi,
             )
         )
     return tuple(entries)
