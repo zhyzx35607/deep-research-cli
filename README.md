@@ -1656,6 +1656,8 @@ python scripts/smoke_citation_reader.py
 python scripts/smoke_evidence_table_export.py
 ```
 
+`smoke_research_cli_recovery.py` 要求先按上文安装开发依赖并设置可写的 `TMPDIR`。脚本启动当前虚拟环境中安装的 `deep-research` 命令，将 `examples/renewables-run.json` 复制到临时目录，再执行 `report-export --format markdown --out ...`；检查实际生成的报告包含研究主题和来源正文摘录，且引用编号、来源锚点、参考文献标题及 URL 相互匹配。随后仍会运行合成项目烟测，覆盖空结果提示。
+
 只验收引用链接检查时，完成临时环境创建、激活和安装后，运行 `python scripts/smoke_citation_link_check.py`。脚本启动本地 HTTP 服务，通过真实 `python -m deep_research citation-link-check` 检查正常、重定向和失效链接，打印中文结果、CLI 退出码及实际导出的 Markdown，并核对精确引用行列、URL 去重和输入文件逐字节不变；结束后关闭服务并清理临时文件，不需要模型或外网引用站点。
 
 只验收本地记录搜索时，完成上面的临时虚拟环境创建、激活和安装三步后，运行 `python scripts/smoke_local_report_search.py` 即可。烟测使用脱敏临时记录，清除模型相关环境变量、阻断联网，并校验原记录未被改写。
