@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, ai/auto-20261219-research-report-version-diff, ai/auto-20261220-research-offline-html-reading, ai/auto-20261220-research-citation-audit, ai/auto-20261221-research-ris-reference-export]
   pull_request:
     branches: [main]
 
