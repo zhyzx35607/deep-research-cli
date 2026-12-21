@@ -855,6 +855,12 @@ python scripts/smoke_report_markdown_export.py
 python scripts/smoke_report_html_export.py
 ```
 
+还可用随仓脱敏研究报告和项目来源数据验证完整离线阅读流程：烟测通过正式 CLI 导出 HTML，再用 Chromium 在断网模式下通过本地 `file://` 地址打开页面，检查正文、章节导航、引用与来源回链，并确认没有外网请求。需安装项目开发依赖并准备现有 Chromium；脚本不会下载浏览器。使用 `uv` 运行：
+
+```sh
+uv run python scripts/smoke_research_html_report.py
+```
+
 `导出网页报告`（英文别名：`report-html-export`）也可直接读取项目 JSON，生成带章节目录、正文引用跳转和来源列表的单文件 HTML。项目来源缺少标题、作者、发布日期或网址时，命令会逐项提示；项目没有来源时会报错。
 
 ```sh
