@@ -1543,7 +1543,8 @@ def _parser() -> argparse.ArgumentParser:
         description=(
             "按来源在 Markdown 正文中首次出现的顺序生成阅读清单、BibTeX 或 RIS，无需联网或模型密钥。\n"
             "根据正文链接、来源锚点、参考资料或项目中的明确编号匹配来源，不按列表顺序推测。\n"
-            "同一来源合并展示，保留各处编号和位置。文献导出仅使用已知字段；无法识别的来源会提示并跳过。"
+            "同一来源合并展示，保留各处编号和位置；RIS 备注保留对应引用编号。\n"
+            "文献导出仅使用已有标题、作者、日期、网址和 DOI；无法识别的来源会提示并跳过。"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
@@ -4394,7 +4395,11 @@ def _citations(args: argparse.Namespace) -> int:
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(rendered, encoding="utf-8")
     label = {"markdown": "引用阅读清单", "bibtex": "BibTeX 引用", "ris": "RIS 引用"}[args.format]
-    print(f"已导出{label}：{args.out}")
+    if args.format == "ris":
+        count = sum(bool(entry.title or _valid_url(entry.url)) for entry in entries)
+        print(f"已导出 {count} 条 RIS 引用：{args.out}")
+    else:
+        print(f"已导出{label}：{args.out}")
     return 0
 
 

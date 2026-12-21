@@ -315,6 +315,223 @@ def test_citations_exports_distinct_sources_with_the_same_number_to_stdout(tmp_p
     assert "TI  - 笔记" in notes and "AU  -" not in notes and "PY  -" not in notes
 
 
+def test_citations_exports_ris_metadata_without_inventing_missing_fields(tmp_path):
+    project = tmp_path / "项目.json"
+    project.write_text(
+        json.dumps(
+            {
+                "sources": [
+                    {
+                        "id": "study",
+                        "citation_number": 1,
+                        "title": "中文研究：城市树荫",
+                        "authors": ["林晓", "Mei Chen"],
+                        "publication_date": "2024-05-28",
+                        "identifiers": {"doi": "10.5555/urban.shade.2024"},
+                        "url": "https://example.org/shade",
+                    },
+                    {
+                        "id": "year-only",
+                        "citation_number": 3,
+                        "title": "只有年份的记录",
+                        "year": 2022,
+                        "url": "https://example.org/year-only",
+                    },
+                    {"id": "missing", "citation_number": 4, "title": "缺少可选字段"},
+                ]
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    report = tmp_path / "报告.md"
+    report.write_text(
+        "正文 [1](#source-study)，再次引用 [2](#source-study)，又引 [1](#source-study)。\n"
+        "仅有年份 [3](#source-year-only)。缺少字段 [4](#source-missing)。\n",
+        encoding="utf-8",
+    )
+    original_project = project.read_bytes()
+    original_report = report.read_bytes()
+    output = tmp_path / "引用.ris"
+
+    result = _cli(
+        "citations",
+        report,
+        "--project",
+        project,
+        "--format",
+        "ris",
+        "--out",
+        output,
+    )
+
+    records = [record for record in output.read_text(encoding="utf-8").strip().split("\n\n") if record]
+    assert len(records) == 3
+    assert result.stdout == f"已导出 3 条 RIS 引用：{output}\n"
+    first, year_only, missing = records
+    assert "TI  - 中文研究：城市树荫" in first
+    assert "AU  - 林晓\nAU  - Mei Chen" in first
+    assert "PY  - 2024" in first and "DA  - 2024/05/28" in first
+    assert "DO  - 10.5555/urban.shade.2024" in first
+    assert "N1  - 报告引用编号：[1] [2]" in first
+    assert first.count("N1  -") == 1
+    assert "TI  - 只有年份的记录" in year_only
+    assert "PY  - 2022" in year_only and "DA  -" not in year_only
+    assert "AU  -" not in year_only
+    assert "TI  - 缺少可选字段" in missing
+    assert "AU  -" not in missing and "PY  -" not in missing
+    assert "DA  -" not in missing and "DO  -" not in missing and "UR  -" not in missing
+    assert "N1  - 报告引用编号：[4]" in missing
+    assert project.read_bytes() == original_project
+    assert report.read_bytes() == original_report
+
+
+def test_citations_exports_month_precision_and_omits_conflicting_dois(tmp_path):
+    project = tmp_path / "project.json"
+    project.write_text(
+        json.dumps(
+            {
+                "sources": [
+                    {
+                        "id": "month-only",
+                        "title": "月份精度",
+                        "publication_date": "2024-05",
+                        "doi": "10.5555/top-level",
+                        "identifiers": {"doi": "10.5555/nested"},
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    report = tmp_path / "report.md"
+    report.write_text("月份引用 [1](#source-month-only)。\n", encoding="utf-8")
+
+    ris = _cli("citations", report, "--project", project, "--format", "ris").stdout
+
+    assert "PY  - 2024" in ris
+    assert "DA  - 2024/05" in ris
+    assert "DO  -" not in ris
+
+
+def test_citations_does_not_leak_report_metadata_across_a_colliding_anchor(tmp_path):
+    project = tmp_path / "project.json"
+    project.write_text(
+        json.dumps(
+            {
+                "sources": [
+                    {
+                        "id": "shared",
+                        "title": "Project source A",
+                        "url": "https://example.org/a",
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    report = tmp_path / "report.md"
+    report.write_text(
+        "A [8](https://example.org/a); B [1](#source-shared).\n\n"
+        "## 参考文献\n<a id=\"source-shared\"></a>\n"
+        "[1]. [Report source B](<https://example.org/b>). Alice Smith. 2024-05-06\n",
+        encoding="utf-8",
+    )
+
+    ris = _cli("citations", report, "--project", project, "--format", "ris").stdout
+    records = ris.strip().split("\n\n")
+    by_url = {next(line[6:] for line in record.splitlines() if line.startswith("UR  - ")): record for record in records}
+
+    assert set(by_url) == {"https://example.org/a", "https://example.org/b"}
+    assert "TI  - Project source A" in by_url["https://example.org/a"]
+    assert "AU  -" not in by_url["https://example.org/a"]
+    assert "PY  -" not in by_url["https://example.org/a"]
+    assert "DA  -" not in by_url["https://example.org/a"]
+    assert "AU  - Alice Smith" in by_url["https://example.org/b"]
+    assert "PY  - 2024" in by_url["https://example.org/b"]
+    assert "DA  - 2024/05/06" in by_url["https://example.org/b"]
+
+
+def test_citations_keeps_author_conflicts_even_when_report_repeats_one_value(tmp_path):
+    project = tmp_path / "project.json"
+    project.write_text(
+        json.dumps(
+            {
+                "sources": [
+                    {
+                        "id": "conflict",
+                        "title": "Conflicting authors",
+                        "url": "https://example.org/conflict",
+                        "authors": ["Alice"],
+                        "author": "Bob",
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    report = tmp_path / "report.md"
+    report.write_text(
+        "Body [1](#source-conflict).\n\n## 参考文献\n"
+        '<a id="source-conflict"></a>\n'
+        "[1]. [Conflicting authors](<https://example.org/conflict>). Alice. 2024-05-06\n",
+        encoding="utf-8",
+    )
+
+    ris = _cli("citations", report, "--project", project, "--format", "ris").stdout
+
+    assert "TI  - Conflicting authors" in ris
+    assert "UR  - https://example.org/conflict" in ris
+    assert "AU  -" not in ris
+
+
+def test_citations_merges_same_url_project_metadata_for_url_and_anchor_uses(tmp_path):
+    project = tmp_path / "project.json"
+    url = "https://example.org/shared"
+    project.write_text(
+        json.dumps(
+            {
+                "sources": [
+                    {
+                        "id": "primary",
+                        "title": "Shared study",
+                        "url": url,
+                        "authors": ["Alice Example"],
+                        "publication_date": "2024-05",
+                    },
+                    {
+                        "id": "supplement",
+                        "title": "Shared study",
+                        "url": url,
+                        "identifiers": {"doi": "10.5555/shared-study"},
+                    },
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    reports = {
+        "url": f"Direct URL [1]({url}).\n",
+        "anchor": (
+            "Anchor [1](#source-primary).\n\n## 参考文献\n"
+            '<a id="source-primary"></a>\n'
+            f"[1]. [Shared study](<{url}>). Alice Example. 2024-05\n"
+        ),
+    }
+
+    for use, markdown in reports.items():
+        report = tmp_path / f"{use}.md"
+        report.write_text(markdown, encoding="utf-8")
+        ris = _cli("citations", report, "--project", project, "--format", "ris").stdout
+
+        assert ris.startswith("TY  - ") and ris.count("ER  -") == 1
+        assert "TI  - Shared study" in ris
+        assert "AU  - Alice Example" in ris
+        assert "PY  - 2024" in ris and "DA  - 2024/05" in ris
+        assert "DO  - 10.5555/shared-study" in ris
+        assert f"UR  - {url}" in ris
+
+
 def test_citations_indexes_only_digest_headings_from_rendered_briefing(tmp_path):
     from deep_research.briefing import render_briefing
 

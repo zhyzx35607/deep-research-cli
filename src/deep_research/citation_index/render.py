@@ -103,8 +103,14 @@ def _ris(entries: tuple[CitationEntry, ...]) -> str:
         lines.extend(f"AU  - {' '.join(author.split())}" for author in entry.authors)
         if entry.year:
             lines.append(f"PY  - {entry.year}")
+        if entry.publication_date:
+            lines.append(f"DA  - {entry.publication_date.replace('-', '/')}")
+        if entry.doi:
+            lines.append(f"DO  - {' '.join(entry.doi.split())}")
         if _valid_url(entry.url):
             lines.append(f"UR  - {entry.url}")
+        numbers = " ".join(dict.fromkeys(f"[{item.number}]" for item in entry.occurrences))
+        lines.append(f"N1  - 报告引用编号：{numbers}")
         lines.append("ER  -")
         records.append("\n".join(lines))
     return "\n\n".join(records) + ("\n" if records else "")

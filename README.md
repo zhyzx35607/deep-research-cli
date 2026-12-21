@@ -1048,6 +1048,8 @@ deep-research report-evidence "$DEMO_DIR/报告甲.json" --citation 1
 
 若要导入文献管理器，可用 `--format bibtex` 导出 BibTeX（`.bib`），或用 `--format ris` 导出 RIS（`.ris`）。标题和 URL 来自报告或匹配的项目来源，作者和年份取自匹配的来源记录。命令会省略缺失或无法识别的字段，跳过无法匹配的来源，不猜测补全，也不生成空记录。相关提示写入标准错误输出（`stderr`），不会混入导出内容。
 
+RIS 的每条记录以 `TY` 开始、以 `ER` 结束，标题写入 `TI`，每位作者分别写入 `AU`，年份和链接分别写入 `PY` 与 `UR`。来源明确提供有效年月或完整发布日期时，还会按已有精度写入 `DA`（`YYYY/MM` 或 `YYYY/MM/DD`）；仅提供年份时只写入 `PY`。来源明确提供 DOI 时写入 `DO`，不会根据年份或链接猜测补全。`N1` 保留该来源在报告中使用的全部原始引用编号，例如 `N1  - 报告引用编号：[2] [8]`；同一来源使用多个编号、合并成一条记录后，仍可对照报告回溯。
+
 在仓库根目录运行以下命令：它会将脱敏项目复制到临时目录，生成一份研究报告，再从报告导出阅读清单、BibTeX 和 RIS。首次安装依赖需要联网；安装完成后，报告生成与导出无需联网或配置 API 密钥。`literature preview` 会用内置 BibTeX 解析器检查导出条目，`cat` 可逐字段检查文件内容：
 
 ```sh
@@ -1072,13 +1074,40 @@ printf '导出文件目录：%s\n' "$workdir"
 python examples/citation_index/smoke.py
 ```
 
+如果已经有 Markdown 报告，不必再运行 `report-export` 或重新研究；将报告路径和（可选的）对应研究项目 JSON 直接交给 `citations`。例如，以下命令从现成报告及其项目结果导出 Zotero 可导入的 RIS：
+
+```sh
+zotero_dir="$(mktemp -d)"
+deep-research citations examples/citation_index/report.md \
+  --project examples/citation_index/run.json \
+  --format ris \
+  --out "$zotero_dir/zotero-import.ris"
+cat "$zotero_dir/zotero-import.ris"
+printf '在 Zotero 中导入此文件：%s\n' "$zotero_dir/zotero-import.ris"
+```
+
+成功后，CLI 会显示实际文件路径和导出条数，例如 `已导出 3 条 RIS 引用：…/zotero-import.ris`。条数按实际写入的 RIS 记录计算；缺失字段和无法匹配的引用另在 `stderr` 中提示。
+
+在 Zotero 桌面端选择“文件 → 导入…（File → Import…）”，选择“一个文件（A file）”，再选中上方命令显示的 `.ris` 文件并完成导入。导入后可检查条目；缺失的题录字段不会由 CLI 猜测补齐，无法匹配的引用会跳过。更多格式说明见 [Zotero 标准格式导入文档](https://www.zotero.org/support/kb/importing_standardized_formats)。
+
 [脱敏示例报告](examples/citation_index/report.md)有 6 处引用，依次为 `[2] [1] [3] [2] [1] [9]`；`report-export` 生成的报告则包含项目中的全部来源和引用。可对照[示例项目](examples/citation_index/run.json)核对静态示例结果：
 
 - [Markdown 阅读清单](examples/citation_index/reading-list.md)合并为 4 条，保留全部 6 处引用的位置，并将无法匹配的 `[9]` 标为“待核对”。
-- BibTeX 和 RIS 各导出 3 条，顺序为 `[2]`、`[1]`、`[3]`。`[2]` 的作者是社区图书馆，年份取自发布日期 `2025-03-01`；`[1]` 保留资料组和服务组的署名及年份 `2025`。
-- 导出 BibTeX 或 RIS 时，`[3]` 仅保留标题，终端会提示缺少 URL、作者和年份。`[9]` 只在 `stderr` 中提示跳过。
+- BibTeX 和 RIS 各导出 3 条，顺序为 `[2]`、`[1]`、`[3]`。`[2]` 的作者是社区图书馆，年份取自发布日期 `2025-03-01`；RIS 还保留该完整日期和 DOI `10.5555/library.hours.2025`。`[1]` 保留资料组和服务组的署名及年份 `2025`。
+- 导出 BibTeX 或 RIS 时，`[3]` 不补齐缺失的 URL、作者和年份，终端会提示；RIS 仍保留标题与原始引用编号。`[9]` 只在 `stderr` 中提示跳过。
+
+示例中的 DOI 是演示占位值，并非已核验的真实文献标识。
 
 最后的验证脚本还会用项目副本导出可再生能源报告，逐一核对 20 处引用的位置和 3 个来源链接。
+
+在已安装 `deep-research` 命令的环境中，可运行 RIS 导出的完整 CLI 烟测。烟测直接调用当前环境里的 CLI，不会重新创建虚拟环境或安装依赖；CLI 已安装时可在断网环境运行：
+
+```sh
+RIS_REFERENCE_EXPORT_EVIDENCE_DIR="$(mktemp -d)/ris-reference-export-smoke/evidence" \
+  python scripts/smoke_ris_reference_export.py
+```
+
+可通过 `RIS_REFERENCE_EXPORT_EVIDENCE_DIR` 指定烟测证据的留存目录，便于复查实际 CLI 命令和导出结果；该目录必须位于 `TMPDIR` 指向的临时目录内。CI 使用 `RIS_REFERENCE_EXPORT_EVIDENCE_DIR=$TMPDIR/ris-reference-export-smoke/evidence`。
 
 `--project` 指定已保存的研究项目。省略时，命令会在报告旁自动查找 `<报告文件名>.sources.json`（如 `report.md.sources.json`）。省略 `--out` 时，所选格式会直接输出到终端；指定 `--out` 后会写入该文件，并自动创建所需目录。
 
@@ -1569,9 +1598,9 @@ python -m deep_research.number_evidence --run /tmp/数字示例.json --out /tmp/
 
 ## 开发检查
 
-`.github/workflows/ci.yml` 使用 Python 3.12 安装开发依赖，然后运行 Ruff、报告导出、版本对照、来源检查、本地记录搜索、历史报告全文搜索、双报告比较、报告主题对照、阅读资料包、来源核对、证据读取、引用链接检查和离线报告网页的定向测试，以及相应烟测。下面在仓库根目录创建全新临时虚拟环境；请先将 `TMPDIR` 设为可写的临时目录。标注的 CI 检查与工作流一致，其后是全量测试和额外报告烟测。首次安装依赖通常需要联网；安装完成后的本地记录搜索不联网，也不需要模型或 API 密钥。
+`.github/workflows/ci.yml` 使用 Python 3.12 安装开发依赖，然后运行 Ruff、定向测试和对应烟测。下面在仓库根目录创建全新临时虚拟环境；请先将 `TMPDIR` 设为可写的临时目录。标注的 CI 检查与工作流一致，其后是全量测试和额外报告烟测。首次安装依赖通常需要联网；安装完成后的本地记录搜索和 RIS 导出烟测不联网，也不需要模型或 API 密钥。
 
-遇到 `Run ruff check .` 红灯时，先保存失败运行的完整提交号和 runner 原始诊断；如果权限或匿名访问限制导致无法读取日志，须明确记录限制，并把同一提交上的本地复现标记为本地证据，不能称为 runner 原始输出。然后用 Python 3.12 按以下安装方式复现；不要通过忽略规则、排除文件或跳过测试恢复绿灯。重新安装依赖后，应依次完成 Ruff、定向测试和十三项烟测；放行前还须核对远端检查的 `head_sha` 与 `git rev-parse HEAD` 完全一致，且所有必需检查均为 `completed / success`。其他提交的绿灯、缺失状态或等待状态都不代表恢复。本轮失败及本地复验的证据边界见 [Ruff 红灯与研究报告入口复验记录](reports/2026-12-18-ruff-cli-followup.md)；前次恢复记录见 [CI 恢复验收记录](reports/2026-12-18-ruff-ci-recovery.md)。
+遇到 `Run ruff check .` 红灯时，先保存失败运行的完整提交号和 runner 原始诊断；如果权限或匿名访问限制导致无法读取日志，须明确记录限制，并把同一提交上的本地复现标记为本地证据，不能称为 runner 原始输出。然后用 Python 3.12 按以下安装方式复现；不要通过忽略规则、排除文件或跳过测试恢复绿灯。重新安装依赖后，应依次完成 Ruff、定向测试和相应烟测；放行前还须核对远端检查的 `head_sha` 与 `git rev-parse HEAD` 完全一致，且所有必需检查均为 `completed / success`。其他提交的绿灯、缺失状态或等待状态都不代表恢复。本轮失败及本地复验的证据边界见 [Ruff 红灯与研究报告入口复验记录](reports/2026-12-18-ruff-cli-followup.md)；前次恢复记录见 [CI 恢复验收记录](reports/2026-12-18-ruff-ci-recovery.md)。
 
 ```sh
 test -n "${TMPDIR:-}"
@@ -1583,21 +1612,29 @@ python -m pip install -e ".[dev]"
 
 # 与当前 CI 一致的检查
 ruff check .
-python -m pytest -q tests/test_report_export_cli.py tests/test_run_compare.py tests/test_source_check_cli.py tests/test_saved_report_search.py tests/test_saved_report_search_cli.py tests/test_report_evidence_reader.py tests/test_report_evidence_cli.py tests/test_report_comparison.py tests/test_report_comparison_cli.py tests/test_citation_link_check.py tests/test_citation_link_check_cli.py tests/test_report_html_export_cli.py tests/test_offline_report_site_cli.py tests/test_report_matrix_core.py tests/test_report_matrix_cli.py tests/test_research_reading_pack_cli.py tests/test_research_source_audit.py tests/test_research_source_audit_cli.py
+python -m pytest -q tests/test_report_export_cli.py tests/test_run_compare.py tests/test_source_check_cli.py tests/test_saved_report_search.py tests/test_saved_report_search_cli.py tests/test_report_evidence_reader.py tests/test_report_evidence_cli.py tests/test_report_comparison.py tests/test_report_comparison_cli.py tests/test_citation_link_check.py tests/test_citation_link_check_cli.py tests/test_citation_index_cli.py tests/test_source_coverage.py tests/test_source_coverage_cli.py tests/test_report_html_export_cli.py tests/test_offline_report_site_cli.py tests/test_report_matrix_core.py tests/test_report_matrix_cli.py tests/test_research_reading_pack_cli.py tests/test_research_source_audit.py tests/test_research_source_audit_cli.py tests/test_topic_reader_export.py tests/test_report_version_diff.py
 python scripts/smoke_research_markdown_export.py
 python scripts/smoke_report_html_export.py
 python scripts/smoke_research_run_compare.py
 python scripts/smoke_research_source_check.py
 python scripts/smoke_local_report_search.py
+python scripts/smoke_local_passage_search.py
 python scripts/smoke_search_saved_reports.py
 python scripts/smoke_report_fulltext_search.py
 python scripts/smoke_report_comparison.py
-python scripts/smoke_compare_saved_reports.py
 env -u TMPDIR python scripts/smoke_research_report_compare.py
+python scripts/smoke_compare_saved_reports.py
 python scripts/smoke_citation_link_check.py
+RIS_REFERENCE_EXPORT_EVIDENCE_DIR="$TMPDIR/ris-reference-export-smoke/evidence" \
+  python scripts/smoke_ris_reference_export.py
+python scripts/smoke_research_citation_audit.py
 python scripts/smoke_research_report_matrix.py
 python scripts/smoke_research_reading_pack.py
 python scripts/smoke_research_source_audit.py
+python scripts/smoke_report_version_diff.py
+python scripts/smoke_topic_reader_export.py
+python scripts/smoke_research_offline_html.py \
+  --evidence-dir "$TMPDIR/research-offline-html-smoke/evidence"
 
 # CI 之外：通过真实 CLI 离线读取研究项目并输出 Markdown 报告
 python scripts/smoke_research_cli_ci_recovery.py

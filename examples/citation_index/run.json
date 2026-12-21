@@ -8,6 +8,8 @@
       "title": "首月入馆统计表",
       "authors": ["资料组", "服务组"],
       "year": 2025,
+      "publication_date": "2025-03-31",
+      "identifiers": {"doi": "10.5555/library.visits.2025"},
       "url": "https://example.org/library/visits",
       "text": "馆员在入口逐小时登记。首月四个周五，19 时后入馆人次分别为 42、48、45、51。"
     },
@@ -17,6 +19,7 @@
       "title": "夜间开放试点通知",
       "author": "社区图书馆",
       "publication_date": "2025-03-01",
+      "doi": "10.5555/library.hours.2025",
       "url": "https://example.org/library/hours",
       "text": "每周五闭馆时间由 19 时延至 21 时。少儿阅览室除外，仍于 19 时关闭。"
     },
