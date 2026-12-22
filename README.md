@@ -111,14 +111,14 @@ deep-research report-export runs/海上风电研究.json \
 
 ## 安装与离线一键体验
 
-首次安装可能需要联网下载依赖；安装后，导出已有的 Markdown 报告无需联网、模型或 API 密钥，也不会修改原报告。已有本地资料时，也可离线运行 `import` 导入资料目录，再用 `report-html-export --sources` 生成网页。导出的单文件 HTML 可断网打开；其中指向原网页的 HTTP(S) 链接仍需联网。在仓库根目录运行以下命令，使用临时目录创建虚拟环境，导出并打开[社区图书馆脱敏示例](examples/html_export/report.md)：
+首次安装可能需要联网下载依赖；安装后，导出已有的 Markdown 报告无需联网、模型或 API 密钥，也不会修改原报告。已有本地资料时，也可离线运行 `import` 导入资料目录，再用 `report-html-export --sources` 生成网页。导出的单文件 HTML 可断网打开；其中指向原网页的 HTTP(S) 链接仍需联网。在仓库根目录运行以下命令，使用临时目录创建虚拟环境，导出并打开[社区图书馆脱敏示例](examples/html_report/report.md)：
 
 ```sh
 export DEMO_DIR="$(mktemp -d)"
 python3 -m venv "$DEMO_DIR/venv"
 . "$DEMO_DIR/venv/bin/activate"
 python -m pip install -e .
-deep-research 导出网页报告 examples/html_export/report.md \
+deep-research 导出网页报告 examples/html_report/report.md \
   --out "$DEMO_DIR/研究报告.html"
 python -c 'import os, webbrowser; from pathlib import Path; webbrowser.open((Path(os.environ["DEMO_DIR"]) / "研究报告.html").resolve().as_uri())'
 ```
@@ -131,6 +131,14 @@ python -c 'import os, webbrowser; from pathlib import Path; webbrowser.open((Pat
 4. 在“全文搜索”中输入 `186`，点击“研究结论”查看高亮的人次。搜索需要启用 JavaScript，目录和逐次引用回链不需要。
 
 导出不加载外部脚本、字体或样式，也不会下载来源网页；点击“查看联网原文（需要网络）”仍需联网。来源中已有的作者、日期、原始网址等信息会保留，但引用对应关系不代表来源真实性或报告结论已经认证。示例数据与 `example.org` 链接仅用于演示。
+
+已完成安装时，也可在仓库根目录一键导出同一份报告：
+
+```sh
+sh examples/html_report/run.sh
+```
+
+脚本输出为 `${TMPDIR:-/tmp}/deep-research-html-report-demo/report.html`，不会在仓库中生成网页，也不会修改输入报告。依赖要求、离线验收与可选 JSON 用法见 [HTML 报告示例说明](examples/html_report/README.md)。
 
 `report-html-export`（中文命令：`导出网页报告`）可直接读取 UTF-8 编码的 `.md` 或 `.markdown` 文件，无需项目 JSON。省略 `--out` 时，网页保存在报告旁，扩展名改为 `.html`；可用 `--title` 自定义网页标题。
 
@@ -868,6 +876,8 @@ deep-research 导出网页报告 examples/renewables-run.json \
 ```
 
 仅 JSON 模式使用 `--evidence` 控制证据摘录：默认包含，传入 `--evidence omit` 可省略。此模式下省略 `--out` 会在项目旁生成 `<项目名>.report.html`。也可用 `python -m deep_research 导出网页报告 ...` 运行。
+
+运行 `python scripts/smoke_research_html_report.py`，可用已有可再生能源项目与中文报告验证 Markdown + 来源 JSON、直接 JSON 两条正式 CLI 导出路径，检查离线单文件、章节、来源跳转及输入逐字节不变。
 
 ## 导出中文研究报告 PDF
 
@@ -1630,11 +1640,13 @@ python -m pip install -e ".[dev]"
 
 # 与当前 CI 一致的检查
 ruff check .
-python -m pytest -q tests/test_report_export_cli.py tests/test_run_compare.py tests/test_source_check_cli.py tests/test_saved_report_search.py tests/test_saved_report_search_cli.py tests/test_report_evidence_reader.py tests/test_report_evidence_cli.py tests/test_report_comparison.py tests/test_report_comparison_cli.py tests/test_citation_link_check.py tests/test_citation_link_check_cli.py tests/test_citation_index_cli.py tests/test_source_coverage.py tests/test_source_coverage_cli.py tests/test_report_html_export_cli.py tests/test_offline_report_site_cli.py tests/test_report_matrix_core.py tests/test_report_matrix_cli.py tests/test_research_reading_pack_cli.py tests/test_research_source_audit.py tests/test_research_source_audit_cli.py tests/test_topic_reader_export.py tests/test_report_version_diff.py
+python -m pytest -q tests/test_report_export_cli.py tests/test_run_compare.py tests/test_source_check_cli.py tests/test_saved_report_search.py tests/test_saved_report_search_cli.py tests/test_report_evidence_reader.py tests/test_report_evidence_cli.py tests/test_report_comparison.py tests/test_report_comparison_cli.py tests/test_citation_link_check.py tests/test_citation_link_check_cli.py tests/test_citation_index_cli.py tests/test_citation_export_cli.py tests/test_source_coverage.py tests/test_source_coverage_cli.py tests/test_report_html_export_cli.py tests/test_offline_report_site_cli.py tests/test_report_matrix_core.py tests/test_report_matrix_cli.py tests/test_research_reading_pack_cli.py tests/test_research_source_audit.py tests/test_research_source_audit_cli.py tests/test_topic_reader_export.py tests/test_report_version_diff.py
 python scripts/smoke_research_markdown_export.py
 python scripts/smoke_report_html_export.py
+python scripts/smoke_research_html_report.py
 python scripts/smoke_research_run_compare.py
 python scripts/smoke_research_source_check.py
+python scripts/smoke_research_source_coverage.py
 python scripts/smoke_local_report_search.py
 python scripts/smoke_local_passage_search.py
 python scripts/smoke_search_saved_reports.py
@@ -1643,6 +1655,7 @@ python scripts/smoke_report_comparison.py
 env -u TMPDIR python scripts/smoke_research_report_compare.py
 python scripts/smoke_compare_saved_reports.py
 python scripts/smoke_citation_link_check.py
+python scripts/smoke_research_bibtex_export.py
 RIS_REFERENCE_EXPORT_EVIDENCE_DIR="$TMPDIR/ris-reference-export-smoke/evidence" \
   python scripts/smoke_ris_reference_export.py
 python scripts/smoke_research_citation_audit.py
