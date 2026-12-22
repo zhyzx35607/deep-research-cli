@@ -557,8 +557,6 @@ def _paragraph_changes(
                 pairs = _reliable_list_item_pairs(
                     before_block,
                     after_block,
-                    before_keys_normalized[before_start:before_end],
-                    after_keys_normalized[after_start:after_end],
                     [
                         _paragraph_citation_signature(item, before_keys, before_anchors)
                         for item in before_block
@@ -638,22 +636,26 @@ def _paragraph_changes(
 def _reliable_list_item_pairs(
     before: list[str],
     after: list[str],
-    before_keys: list[str],
-    after_keys: list[str],
     before_citations: list[tuple[str, ...] | None],
     after_citations: list[tuple[str, ...] | None],
 ) -> tuple[tuple[int, int], ...]:
+    def claim_text(paragraph: str) -> str:
+        text = _LIST_ITEM.sub("", paragraph, count=1)
+        text = _CITATION_LINK.sub(" ", text)
+        text = _BRACKET_CITATION.sub(" ", text)
+        return " ".join(text.split())
+
     similarities = [
         [
             SequenceMatcher(
                 None,
-                _LIST_ITEM.sub("", before_key, count=1).strip(),
-                _LIST_ITEM.sub("", after_key, count=1).strip(),
+                claim_text(before_item),
+                claim_text(after_item),
                 autojunk=False,
             ).ratio()
-            for after_index, after_key in enumerate(after_keys)
+            for after_item in after
         ]
-        for before_index, before_key in enumerate(before_keys)
+        for before_item in before
     ]
 
     @cache

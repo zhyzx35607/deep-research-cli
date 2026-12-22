@@ -145,6 +145,62 @@ def test_similar_uncited_list_item_is_modified(tmp_path):
     ] == [("modified", "- 夏季灌溉用水减少 12%。", "- 夏季灌溉用水减少 18%。")]
 
 
+@pytest.mark.parametrize("citation", ("[1]", "[1](#source-shared)"))
+def test_shared_long_source_does_not_make_unrelated_claims_modified(tmp_path, citation):
+    reference = (
+        '\n\n## 参考文献\n\n<a id="source-shared"></a>\n'
+        "[1] [试点记录](https://example.org/library/night-opening-pilot/"
+        "source-archive/quarterly-register)\n"
+    )
+    old_claim = f"- 采暖需求随寒潮增加。{citation}"
+    new_claim = f"- 港口货运本季度回升。{citation}"
+    before, after = _write_reports(
+        tmp_path,
+        f"# 报告\n\n## 结论\n\n{old_claim}{reference}",
+        f"# 报告\n\n## 结论\n\n{new_claim}{reference}",
+    )
+
+    comparison = compare_reports(before, after)
+
+    assert [
+        (change.kind, change.before, change.after) for change in comparison.paragraph_changes
+    ] == [("removed", old_claim, ""), ("added", "", new_claim)]
+    assert comparison.source_changes == ()
+
+
+@pytest.mark.parametrize("citation", ("[9]", "[9](#source-unknown)"))
+def test_unresolved_citations_do_not_support_modified_pair(tmp_path, citation):
+    old_claim = f"- 夜间平均每周到馆 42 人。{citation}"
+    new_claim = f"- 夜间平均每周到馆 56 人。{citation}"
+    before, after = _write_reports(
+        tmp_path,
+        f"# 报告\n\n## 结论\n\n{old_claim}\n",
+        f"# 报告\n\n## 结论\n\n{new_claim}\n",
+    )
+
+    comparison = compare_reports(before, after)
+
+    assert [change.kind for change in comparison.paragraph_changes] == ["removed", "added"]
+
+
+def test_equally_similar_list_candidates_remain_added_and_removed(tmp_path):
+    before, after = _write_reports(
+        tmp_path,
+        "# 报告\n\n## 结论\n\n- 夜间平均每周到馆 42 人。\n",
+        "# 报告\n\n## 结论\n\n- 夜间平均每周到馆 56 人。\n"
+        "- 夜间平均每周到馆 56 人。\n",
+    )
+
+    comparison = compare_reports(before, after)
+
+    assert [change.kind for change in comparison.paragraph_changes] == [
+        "removed", "added", "added"
+    ]
+    assert [change.after_location for change in comparison.paragraph_changes[1:]] == [
+        (5, 5), (6, 6)
+    ]
+
+
 def test_similar_list_claim_with_different_citation_identity_is_added_and_removed(tmp_path):
     before, after = _write_reports(
         tmp_path,
