@@ -2,11 +2,13 @@ import json
 
 import pytest
 
+from deep_research.report_evidence_reader import load_report_evidence
 from deep_research.source_coverage import (
     SourceCoverage,
     SourceCoverageCitation,
     SourceCoverageSource,
     check_source_coverage,
+    render_claim_source_coverage,
     render_source_coverage_markdown,
 )
 
@@ -51,6 +53,64 @@ def test_coverage_matches_source_ids_and_explicit_numbers_with_locations(tmp_pat
     assert result.used_citations[0].column == 8
     assert result.used_citations[0].section == "概览"
     assert result.used_citations[0].context == "中文结论引用 [source-a]。"
+
+
+def test_claim_source_coverage_uses_explicit_project_associations_only(tmp_path):
+    project_path = tmp_path / "project.json"
+    project_path.write_text(
+        json.dumps(
+            {
+                "question": "测试 `项目`",
+                "conclusions": [
+                    {
+                        "text": "已关联结论：多来源支持。",
+                        "source_ids": ["source-a", "source-b"],
+                    },
+                    {"text": "正文有 [source-a]，但 JSON 没有来源关联。"},
+                    {"text": "另一条未关联来源的结论。"},
+                    {"text": "只有失效来源 ID。", "source_ids": ["removed-source"]},
+                    {
+                        "text": "既有有效来源，也有失效 ID。",
+                        "source_ids": ["source-a", "missing-source"],
+                    },
+                ],
+                "sources": [
+                    {"id": "source-a", "title": "来源甲", "url": "https://example.org/a"},
+                    {
+                        "id": "source-b",
+                        "title": "来源 *乙*",
+                        "url": "https://example.org/b",
+                    },
+                ],
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+
+    reader = load_report_evidence(project_path)
+    rendered = render_claim_source_coverage(reader)
+
+    assert reader.conclusion(4).unresolved_source_ids == ("removed-source",)
+    assert reader.conclusion(5).source_ids == ("source-a",)
+    assert reader.conclusion(5).unresolved_source_ids == ("missing-source",)
+    assert "项目：`project.json`" in rendered
+    assert str(tmp_path) not in rendered
+    assert "明确关联来源的结论 2 条" in rendered
+    assert "未关联且未声明来源 ID 的结论 2 条" in rendered
+    assert "含未解析来源 ID 的结论 2 条" in rendered
+    assert r"正文有 \[source\-a\]，但 JSON 没有来源关联。" in rendered
+    assert r"另一条未关联来源的结论。" in rendered
+    assert rendered.count("未显式关联任何来源 ID。") == 2
+    assert "。。" not in rendered
+    assert "未解析来源 ID `removed-source`" in rendered
+    assert "未解析来源 ID `missing-source`" in rendered
+    assert "来源 ID `source-a`：来源甲；关联 2 条（结论 1、结论 5）。" in rendered
+    assert "来源 ID `source-b`：来源 \\*乙\\*；关联 1 条（结论 1）。" in rendered
+    assert "## 未关联且未声明来源 ID 的结论\n\n- 结论 2：" in rendered
+    assert "结论 3：只有失效来源 ID。" not in rendered.split(
+        "## 未关联且未声明来源 ID 的结论", maxsplit=1
+    )[1].split("## 来源结论分布", maxsplit=1)[0]
 
 
 def test_numeric_citations_use_sparse_explicit_numbers_not_source_positions(tmp_path):

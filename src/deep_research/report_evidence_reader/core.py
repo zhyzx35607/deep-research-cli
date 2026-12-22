@@ -38,6 +38,7 @@ class ReportItem:
     text: str
     source_numbers: tuple[int, ...]
     source_ids: tuple[str, ...]
+    unresolved_source_ids: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -220,6 +221,9 @@ def load_report_evidence(path: str | Path) -> ReportEvidenceReader:
                 text=text,
                 source_numbers=tuple(number_by_id[source_id] for source_id in valid_ids),
                 source_ids=valid_ids,
+                unresolved_source_ids=tuple(
+                    source_id for source_id in ids if source_id not in number_by_id
+                ),
             )
         )
 
@@ -235,6 +239,11 @@ def load_report_evidence(path: str | Path) -> ReportEvidenceReader:
                 text=finding.text,
                 source_numbers=tuple(number_by_id[source_id] for source_id in valid_ids),
                 source_ids=valid_ids,
+                unresolved_source_ids=tuple(
+                    source_id
+                    for source_id in finding.source_ids
+                    if source_id not in number_by_id
+                ),
             )
         )
 

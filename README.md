@@ -1262,6 +1262,21 @@ deep-research source-coverage "$demo_dir/report.md" \
 
 `--sources` 指定保存来源 ID 的研究项目 JSON；`--out` 可省略以在终端查看结果。运行 `deep-research source-coverage --help` 查看选项。
 
+## 按结论检查来源覆盖
+
+`claim-source-coverage` 读取单个已保存研究项目，逐条列出结论与项目中显式记录的来源关联，并汇总未关联来源的结论、无法解析的来源 ID，以及每个来源关联的结论分布。它只采用结论对象中的 `source_ids`、`sources` 或 `source_id` 字段；不会根据 Markdown 正文里的引用编号或链接推断证据关联。未关联结论与未使用来源都会保留在结果中，便于人工复核。
+
+默认将简体中文结果打印到终端；指定 `--out` 可保存为 Markdown，不会修改研究项目 JSON。仓库提供了[脱敏研究项目 JSON、独立的引用报告和结论来源分布摘要](examples/source_coverage/README.md)。`report.md` 是单独的报告示例；此命令只读取 `project.json` 中显式保存的结论来源关联，不会从报告引用推断关联。
+
+在仓库根目录运行以下正式 CLI 命令，可重新生成检查结果：
+
+```sh
+deep-research claim-source-coverage examples/source_coverage/project.json \
+  --out examples/source_coverage/source-coverage.md
+```
+
+`--out` 可省略以在终端查看结果。示例项目包含四条结论，其中三条显式关联来源、一条未关联来源；四条保存来源中三条各关联一条结论，另一条未关联任何结论。运行 `deep-research claim-source-coverage --help` 查看选项；也可使用中文别名 `deep-research 结论来源覆盖`。
+
 ## 按主题对照研究来源
 
 `来源对照` 从同一研究项目中选择至少两个来源，按主题并排整理来源观点，标出相互一致的结论和存在差异的说法。每条观点都带来源标记，便于回到项目中的原文核对。重复指定 `--source` 可只比较选中的来源；省略该参数时使用项目中的全部来源。省略 `--out` 时，完整对照表显示在终端；指定 `--out` 时保存为 Markdown。仓库示例脚本会导出文件并在终端打印文件内容，可直接同时检查两种结果。

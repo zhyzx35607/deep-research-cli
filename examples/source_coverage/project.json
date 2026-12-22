@@ -1,0 +1,51 @@
+{
+  "run_id": "sanitized-library-evening-pilot",
+  "question": "社区图书馆夜间开放试点的使用情况如何？",
+  "conclusions": [
+    {
+      "text": "四个周五晚间延长开放后，共记录到馆 186 人次。",
+      "source_ids": ["library-visits-summary"]
+    },
+    {
+      "text": "值班记录显示，自习区通常在晚八点前坐满。",
+      "source_ids": ["staff-observations"]
+    },
+    {
+      "text": "少儿阅览室未纳入延时开放范围。",
+      "source_ids": ["pilot-scope"]
+    },
+    {
+      "text": "周六是否也会延长开放，暂未找到支持资料。"
+    }
+  ],
+  "sources": [
+    {
+      "id": "library-visits-summary",
+      "citation_number": 1,
+      "title": "首月入馆统计摘要",
+      "url": "https://example.org/library/visits",
+      "text": "脱敏演示数据：首月四个周五晚间累计记录到馆 186 人次。"
+    },
+    {
+      "id": "staff-observations",
+      "citation_number": 2,
+      "title": "馆员值班观察摘录",
+      "url": "https://example.org/library/observations",
+      "text": "脱敏演示数据：值班记录中，自习区通常在晚八点前坐满。"
+    },
+    {
+      "id": "pilot-scope",
+      "citation_number": 3,
+      "title": "夜间开放试点说明",
+      "url": "https://example.org/library/pilot-scope",
+      "text": "脱敏演示数据：少儿阅览室不在延时开放范围内。"
+    },
+    {
+      "id": "maintenance-ledger",
+      "citation_number": 4,
+      "title": "设备维护台账",
+      "url": "https://example.org/library/maintenance",
+      "text": "脱敏演示数据：该来源尚未用于报告结论。"
+    }
+  ]
+}
