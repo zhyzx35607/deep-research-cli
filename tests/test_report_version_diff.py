@@ -71,6 +71,101 @@ def test_section_unified_diff_preserves_exact_lines_and_old_to_new_direction(tmp
     assert {path: path.read_bytes() for path in original_bytes} == original_bytes
 
 
+def test_unrelated_list_replacement_is_added_and_removed(tmp_path):
+    before, after = _write_reports(
+        tmp_path,
+        "# 报告\n\n## 发现\n\n"
+        "- 采暖需求在寒潮期间明显上升。\n"
+        "- 光伏发电成本继续下降。\n",
+        "# 报告\n\n## 发现\n\n"
+        "- 港口货运量在本季度有所增长。\n"
+        "- 光伏发电成本继续下降。\n",
+    )
+
+    comparison = compare_reports(before, after)
+
+    assert [
+        (change.kind, change.before, change.after) for change in comparison.paragraph_changes
+    ] == [
+        ("removed", "- 采暖需求在寒潮期间明显上升。", ""),
+        ("added", "", "- 港口货运量在本季度有所增长。"),
+    ]
+    assert [item.before for item in comparison.common_paragraphs] == [
+        "- 光伏发电成本继续下降。"
+    ]
+
+
+def test_list_alignment_finds_local_edit_after_unrelated_insertion(tmp_path):
+    before, after = _write_reports(
+        tmp_path,
+        "# 报告\n\n## 发现\n\n"
+        "- 太阳能发电占比从 18% 提高到 21% [1]。\n"
+        "- 风电项目审批数量保持稳定 [2]。\n\n"
+        "## 参考文献\n\n"
+        "[1] [太阳能统计](https://example.org/solar)\n"
+        "[2] [风电统计](https://example.org/wind)\n",
+        "# 报告\n\n## 发现\n\n"
+        "- 全球芯片库存继续回升。\n"
+        "- 太阳能发电占比从 18% 提高到 22% [1]。\n"
+        "- 风电项目审批数量保持稳定 [2]。\n\n"
+        "## 参考文献\n\n"
+        "[1] [太阳能统计](https://example.org/solar)\n"
+        "[2] [风电统计](https://example.org/wind)\n",
+    )
+
+    comparison = compare_reports(before, after)
+
+    assert [
+        (change.kind, change.before, change.after) for change in comparison.paragraph_changes
+    ] == [
+        (
+            "modified",
+            "- 太阳能发电占比从 18% 提高到 21% [1]。",
+            "- 太阳能发电占比从 18% 提高到 22% [1]。",
+        ),
+        ("added", "", "- 全球芯片库存继续回升。"),
+    ]
+    assert [item.before for item in comparison.common_paragraphs] == [
+        "- 风电项目审批数量保持稳定 [2]。"
+    ]
+
+
+def test_similar_uncited_list_item_is_modified(tmp_path):
+    before, after = _write_reports(
+        tmp_path,
+        "# 报告\n\n## 结论\n\n- 夏季灌溉用水减少 12%。\n",
+        "# 报告\n\n## 结论\n\n- 夏季灌溉用水减少 18%。\n",
+    )
+
+    comparison = compare_reports(before, after)
+
+    assert [
+        (change.kind, change.before, change.after)
+        for change in comparison.paragraph_changes
+    ] == [("modified", "- 夏季灌溉用水减少 12%。", "- 夏季灌溉用水减少 18%。")]
+
+
+def test_similar_list_claim_with_different_citation_identity_is_added_and_removed(tmp_path):
+    before, after = _write_reports(
+        tmp_path,
+        "# 报告\n\n## 发现\n\n- 新能源发电占比达到 30% [1]。\n\n"
+        "## 参考文献\n\n[1] [甲研究](https://example.org/alpha)\n",
+        "# 报告\n\n## 发现\n\n- 新能源发电占比达到 30% [2]。\n\n"
+        "## 参考文献\n\n[2] [乙研究](https://example.org/beta)\n",
+    )
+
+    comparison = compare_reports(before, after)
+
+    assert [
+        (change.kind, change.before, change.after)
+        for change in comparison.paragraph_changes
+        if change.section == "发现"
+    ] == [
+        ("removed", "- 新能源发电占比达到 30% [1]。", ""),
+        ("added", "", "- 新能源发电占比达到 30% [2]。"),
+    ]
+
+
 def test_same_named_subsections_do_not_match_across_parent_sections(tmp_path):
     before, after = _write_reports(
         tmp_path,

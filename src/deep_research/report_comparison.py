@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher, unified_diff
+from functools import cache
 from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit, urlunsplit
@@ -31,6 +32,7 @@ _ANCHOR_LINE = re.compile(
     r"^\s*<a\s+[^>]*\bid=[\"'][^\"']+[\"'][^>]*>\s*</a>\s*$", re.IGNORECASE
 )
 _LIST_ITEM = re.compile(r"^\s*(?:[-+*]\s+|\d+[.)、]\s+)")
+_LIST_ITEM_MATCH_RATIO = 0.75
 _CITATION_LINK = re.compile(
     r"\[(?P<key>@?[\w][\w:.-]*)\]\(\s*#(?:source|ref)-(?P<anchor>[^)\s]+)\s*\)",
     re.IGNORECASE,
@@ -549,6 +551,57 @@ def _paragraph_changes(
                 continue
             before_block = before[before_start:before_end]
             after_block = after[after_start:after_end]
+            if (*before_block, *after_block) and all(
+                _LIST_ITEM.match(item) for item in (*before_block, *after_block)
+            ):
+                pairs = _reliable_list_item_pairs(
+                    before_block,
+                    after_block,
+                    before_keys_normalized[before_start:before_end],
+                    after_keys_normalized[after_start:after_end],
+                    [
+                        _paragraph_citation_signature(item, before_keys, before_anchors)
+                        for item in before_block
+                    ],
+                    [
+                        _paragraph_citation_signature(item, after_keys, after_anchors)
+                        for item in after_block
+                    ],
+                )
+                paired_before = {before_index for before_index, _ in pairs}
+                paired_after = {after_index for _, after_index in pairs}
+                changes.extend(
+                    ParagraphChange(
+                        "modified",
+                        display_section,
+                        before_block[before_index],
+                        after_block[after_index],
+                        before_locations[before_section][before_start + before_index],
+                        after_locations[after_section][after_start + after_index],
+                    )
+                    for before_index, after_index in pairs
+                )
+                changes.extend(
+                    ParagraphChange(
+                        "removed",
+                        display_section,
+                        before=value,
+                        before_location=before_locations[before_section][before_start + index],
+                    )
+                    for index, value in enumerate(before_block)
+                    if index not in paired_before
+                )
+                changes.extend(
+                    ParagraphChange(
+                        "added",
+                        display_section,
+                        after=value,
+                        after_location=after_locations[after_section][after_start + index],
+                    )
+                    for index, value in enumerate(after_block)
+                    if index not in paired_after
+                )
+                continue
             paired = min(len(before_block), len(after_block))
             changes.extend(
                 ParagraphChange(
@@ -580,6 +633,96 @@ def _paragraph_changes(
                 for index, value in enumerate(after_block[paired:], start=paired)
             )
     return tuple(changes), tuple(common)
+
+
+def _reliable_list_item_pairs(
+    before: list[str],
+    after: list[str],
+    before_keys: list[str],
+    after_keys: list[str],
+    before_citations: list[tuple[str, ...] | None],
+    after_citations: list[tuple[str, ...] | None],
+) -> tuple[tuple[int, int], ...]:
+    similarities = [
+        [
+            SequenceMatcher(
+                None,
+                _LIST_ITEM.sub("", before_key, count=1).strip(),
+                _LIST_ITEM.sub("", after_key, count=1).strip(),
+                autojunk=False,
+            ).ratio()
+            for after_index, after_key in enumerate(after_keys)
+        ]
+        for before_index, before_key in enumerate(before_keys)
+    ]
+
+    @cache
+    def align(
+        before_index: int, after_index: int
+    ) -> tuple[int, frozenset[tuple[int, int]]]:
+        if before_index == len(before) and after_index == len(after):
+            return 0, frozenset()
+
+        options = []
+        if before_index < len(before):
+            options.append(align(before_index + 1, after_index))
+        if after_index < len(after):
+            options.append(align(before_index, after_index + 1))
+        if before_index < len(before) and after_index < len(after):
+            similarity = similarities[before_index][after_index]
+            if (
+                similarity >= _LIST_ITEM_MATCH_RATIO
+                and before_citations[before_index] is not None
+                and before_citations[before_index] == after_citations[after_index]
+            ):
+                remaining_score, remaining_pairs = align(before_index + 1, after_index + 1)
+                options.append(
+                    (
+                        remaining_score + round(similarity * 1_000_000),
+                        remaining_pairs | {(before_index, after_index)},
+                    )
+                )
+
+        best_score = max(score for score, _ in options)
+        best_pairs = [pairs for score, pairs in options if score == best_score]
+        common_pairs = set(best_pairs[0])
+        for pairs in best_pairs[1:]:
+            common_pairs.intersection_update(pairs)
+        return best_score, frozenset(common_pairs)
+
+    _, pairs = align(0, 0)
+    return tuple(sorted(pairs))
+
+
+def _paragraph_citation_signature(
+    paragraph: str,
+    key_to_identity: dict[str, str],
+    anchor_to_identity: dict[str, str],
+) -> tuple[str, ...] | None:
+    identities = []
+
+    def linked_citation(match: re.Match[str]) -> str:
+        identity = anchor_to_identity.get(match.group("anchor").casefold())
+        if identity is None:
+            identities.append("")
+        else:
+            identities.append(identity)
+        return " "
+
+    text = _CITATION_LINK.sub(linked_citation, paragraph)
+    if "" in identities:
+        return None
+
+    for match in _BRACKET_CITATION.finditer(text):
+        for token in re.split(r"\s*[,;，、]\s*", match[1]):
+            token = token.strip()
+            identity = key_to_identity.get(token)
+            if identity is None and not token.startswith("@") and token.isdigit():
+                identity = key_to_identity.get(token.lstrip("0") or "0")
+            if identity is None:
+                return None
+            identities.append(identity)
+    return tuple(sorted(identities))
 
 
 def _section_name_key(title: str) -> str:
