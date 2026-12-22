@@ -91,6 +91,7 @@ deep-research report-export runs/海上风电研究.json \
 | 研究主题并保存来源 | `deep-research research "主题" --out runs/研究.md --bundle runs/研究.json` |
 | 从研究项目生成 Markdown 报告 | `deep-research report-export runs/研究项目.json --format markdown --out runs/报告.md` |
 | 列出报告引用并阅读已保存原文 | `deep-research citation-read runs/报告.md --run runs/研究.json --list` |
+| 按报告章节导出 BibTeX | `deep-research citation-export runs/研究.json --format bibtex --report runs/报告.md --section "结论" --out runs/引用.bib` |
 | 将 Markdown 转成单文件离线 HTML | `deep-research 导出网页报告 runs/报告.md --out runs/报告.html` |
 | 将 Markdown 来源导出为浏览器书签 | `deep-research report-bookmarks runs/报告.md --out runs/来源书签.html` |
 | 打包项目、报告和来源为可搜索网页 | `deep-research report-site runs/研究.json --out runs/研究.site.html` |
@@ -549,6 +550,8 @@ deep-research citation-export examples/renewables-run.json \
 ```
 
 整份报告可使用 `--report` 并省略 `--section`。章节名与 Markdown 二级标题一致；`--source` 可重复指定一个或多个项目来源 ID。命令会显示写入路径和导出的来源数量。更多可直接执行的命令见[引用导出示例](examples/citation_export/README.md)。
+
+BibTeX 的完整项目、报告章节和指定来源示例见 [BibTeX 导出示例](examples/bibtex_export/README.md)。
 
 ## 管理来源阅读清单
 
