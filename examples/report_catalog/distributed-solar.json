@@ -1,0 +1,24 @@
+{
+  "run_id": "demo-distributed-solar-2024",
+  "question": "分布式光伏扩张与配电网接入",
+  "report_date": "2024-11-08",
+  "tags": [
+    "能源转型",
+    "分布式光伏",
+    "电网"
+  ],
+  "conclusions": [
+    {
+      "text": "演示性结论：并网规划与本地灵活性资源需要同步评估。",
+      "source_id": "demo-grid-planning"
+    }
+  ],
+  "sources": [
+    {
+      "id": "demo-grid-planning",
+      "title": "脱敏示例：配电网规划简报",
+      "url": "https://example.org/reports/grid-planning",
+      "text": "演示摘录：分阶段并网评估有助于识别局部容量约束。"
+    }
+  ]
+}
