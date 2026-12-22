@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, ai/auto-20261219-research-report-version-diff, ai/auto-20261220-research-offline-html-reading, ai/auto-20261220-research-citation-audit, ai/auto-20261221-research-ris-reference-export]
+    branches: [main]
   pull_request:
     branches: [main]
 
@@ -41,6 +41,7 @@ jobs:
       - run: python scripts/smoke_search_saved_reports.py
       - run: python scripts/smoke_report_fulltext_search.py
       - run: python scripts/smoke_report_comparison.py
+      - run: python scripts/smoke_research_report_diff.py
       - run: env -u TMPDIR python scripts/smoke_research_report_compare.py
       - run: python scripts/smoke_compare_saved_reports.py
       - run: python scripts/smoke_citation_link_check.py

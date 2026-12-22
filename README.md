@@ -37,14 +37,16 @@
 
 ## 安装
 
-需要 Python 3.10 或更高版本，以及 Python 的 `venv` 模块。克隆仓库或下载并解压源码后，在仓库根目录运行以下命令。首次安装通常需要联网下载依赖。
+需要 Python 3.10 或更高版本、Git，以及 Python 的 `venv` 模块。冷机器首次安装时，在有网络的终端运行以下命令；安装完成后，报告比较命令本身可完全离线运行。
 
 ```sh
+git clone https://github.com/zhyzx35607/deep-research-cli.git
+cd deep-research-cli
 python3 --version
 export RESEARCH_ENV="$(mktemp -d "${TMPDIR:-/tmp}/deep-research-env.XXXXXX")"
 python3 -m venv "$RESEARCH_ENV/venv"
 . "$RESEARCH_ENV/venv/bin/activate"
-python -m pip install -e .
+python -m pip install .
 deep-research --help
 # 也可以用模块方式调用同一个 CLI
 python -m deep_research --help
@@ -1285,124 +1287,59 @@ deep-research 来源对照 examples/renewables-run.json \
 
 ## 比较两份研究报告
 
-### 既有能力审计（2026-12-22）
+`report-compare`（别名 `compare-reports`）可读取两份 UTF-8 Markdown 报告，也可用 `--dir` 指定本地保存记录目录并传入两个记录 ID 或 JSON 路径。位置参数依次填写旧版和新版。省略导出选项时，差异 Markdown 显示在终端；传入 `--output` 或 `--out` 可保存结果。
 
-本轮先核对正式命令、入口分发和近期提交，确认已有等价能力，沿用 `report-compare`，不新增平行命令或比较引擎：
+比较器在本地读取报告，不访问网络、不调用模型，也无需 API 密钥。它保留变化条目的原文及来源链接；仅在条目和来源可明确匹配时列为修改或引用编号变化，其余分别列为新增、删除。它对照文字和引用，不判断事实真伪，也不把措辞变化解释成事实变化。内容相同的报告会显示“未发现文本或来源变化。”并列出共同条目。
 
-| 审计对象 | 已有能力与结论 |
-| --- | --- |
-| `pyproject.toml` 的 `project.scripts`、`src/deep_research/cli.py` 的 parser、`_compare_reports` 和 `main` 分发 | 安装后通过 `deep-research report-compare`（别名 `compare-reports`）调用；支持 Markdown 路径、`--dir` 中的保存记录 ID／JSON 路径和 `--output`／`--out` 导出。 |
-| `4149ee3`、`288f559`、`06e3274`、`63dd6d0` | 已逐步提供保存报告比较、正文及来源变化、逐行差异、引用重编号和只读保护。 |
-| 本任务首轮 `e1cc0d1` | 已将结论列表拆为独立条目，按文本相似度及来源身份保守匹配；本轮在此基础上补充原生保存记录、文档及安装后 CLI 子进程验收。 |
-
-`report-compare` 可以按记录 ID 离线比较两份已保存的研究报告，也可以直接读取两份 UTF-8 Markdown 文件。按记录 ID 比较时，用 `--dir` 指定存放 JSON 记录的目录，位置参数依次填写较早版本和较新版本的 ID；比较以 `report-export` 能从记录生成的 Markdown 内容为准。直接比较文件时，位置参数依次填写旧版和新版报告的路径，无需 `--dir`。命令列出新增、删除、修改及共同段落，显示正文行号和引用来源条目的行号；同一来源仅改变引用编号时单独列出，不把它计作来源新增或删除。指定 `--output` 或 `--out` 可保存 Markdown，省略时在终端显示。`compare-reports` 是同一命令的别名。
-
-比较只读取本地文件，不联网、不调用模型，也无需 API 密钥；它只对照文本和来源变化，不判断事实或结论真伪，也不推断语义是否等价。有标题时按完整父子章节路径组织差异，不同父节下的同名小节分别比较；同一路径重复时按出现顺序逐一对照，无标题时按段落对照。修改项保留新旧原文和逐行差异，其中 `-` 表示旧版删除的行，`+` 表示新版新增的行；共同段落保留两份报告中的文本和位置，来源保留各自的原始引用编号及位置。相同报告明确显示“未发现文本或来源变化。”并列出共同段落，不会改写输入文件。
-
-章节识别兼容 `#` 标题和 Setext 下划线标题（标题下一行使用 `===` 或 `---`）；参考文献节中的来源条目会单独比较，不会混入正文段落变化。
-
-安装并激活虚拟环境后，在仓库根目录运行以下命令。示例记录虚构的社区图书馆到馆人数，`import --name` 为每个版本设置记录 ID，JSON 文件名通过 `--output` 指定。
+下面的两份脱敏示例涵盖新增、删除、修改、引用编号调整和未变化的结论条目。来源链接使用 `example.org` 占位地址，不对应真实机构或研究结论。
 
 ```sh
-COMPARE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/report-compare.XXXXXX")"
-mkdir -p "$COMPARE_DIR/资料"
-printf '%s\n' '试点前三周，工作日夜间平均每周到馆 42 人。' > "$COMPARE_DIR/资料/到馆记录.txt"
-deep-research import "$COMPARE_DIR/资料" --name library-before \
-  --output "$COMPARE_DIR/记录/图书馆初稿.json"
-printf '%s\n' '试点前三周，工作日夜间平均每周到馆 47 人。' > "$COMPARE_DIR/资料/到馆记录.txt"
-deep-research import "$COMPARE_DIR/资料" --name library-after \
-  --output "$COMPARE_DIR/记录/图书馆复核.json"
-
-deep-research report-compare library-before library-after --dir "$COMPARE_DIR/记录"
-deep-research report-compare library-before library-after --dir "$COMPARE_DIR/记录" \
-  --output "$COMPARE_DIR/版本变化.md"
-cat "$COMPARE_DIR/版本变化.md"
+mkdir -p reports
+deep-research report-compare \
+  examples/report_diff/旧版.md \
+  examples/report_diff/新版.md \
+  --out reports/图书馆报告变化.md
 ```
 
-在输出的“段落变化”中可对照初稿的 42 人和复核后的 47 人。已有记录可直接使用各自的记录 ID。对独立保存的 UTF-8 Markdown 成稿，直接传入两个文件路径即可，先旧版、后新版。
+终端会提示 Markdown 已导出。导出文件包含如下真实差异摘要及条目原文：
 
-完成上述安装并激活环境后，下面的完整示例可直接复制到终端：它在 `$TMPDIR` 中创建两份 UTF-8 Markdown 报告，先在终端比较，再导出到指定路径，最后比较内容完全相同的副本。整个示例无需联网、模型或 API 密钥，也不依赖已有报告文件。机构、数字和 `example.org` 来源网址均为演示内容，不代表真实研究结论。
+```markdown
+变化摘要：章节新增 0、删除 0、修改 1；来源新增 1、删除 1、修改 0、仅重编号 1。
+
+## 段落变化
+
+### 修改 · 结论条目
+
+**原文**
+
+> - 12 份自愿反馈中，有 8 份支持保留周五延时开放。[2]
+
+**新文**
+
+> - 12 份自愿反馈中，有 10 份支持保留周五延时开放。[3]
+
+### 删除 · 结论条目
+
+> - 西侧公交在周五闭馆前已结束运营，夜间返程需另行安排。[3]
+
+### 新增 · 结论条目
+
+> - 周五延时开放期间，闭馆巡查由值守人员按班次记录。[2]
+
+## 仅引用编号变化
+
+### `url:https://example.org/library/friday-feedback`
+
+引用编号：[2] → [3]
+```
+
+重复比较同一报告时，结果会提示无文本或来源变化。仓库中的安装后 CLI 冒烟脚本会对比以上两个文件，再将旧版与自身比较，并检查导出内容：
 
 ```sh
-export TMPDIR="${TMPDIR:-/tmp}"
-COMPARE_DEMO_DIR="$(mktemp -d "$TMPDIR/research-report-compare.XXXXXX")"
-cat > "$COMPARE_DEMO_DIR/旧版.md" <<'MARKDOWN'
-# 社区图书馆夜间开放试点评估
-
-## 使用情况
-
-### 观察
-
-试点前三周，工作日夜间平均每周到馆 42 人。[1]
-人数按入口人工记录汇总。
-
-## 服务安排
-
-### 观察
-
-闭馆前由前台提醒读者离馆，并安排巡查。[2]
-
-## 读者反馈
-
-16 份自愿填写的意见中，10 份希望保留周五延时开放。[3]
-
-## 参考文献
-
-[1] 夜间到馆计数记录 — https://example.org/library/night-visits
-[2] 夜间值守排班说明 — https://example.org/library/evening-staffing
-[3] 夜间开放读者意见摘要 — https://example.org/library/reader-feedback
-MARKDOWN
-
-cat > "$COMPARE_DEMO_DIR/新版.md" <<'MARKDOWN'
-# 社区图书馆夜间开放试点评估
-
-## 使用情况
-
-### 观察
-
-试点前三周，工作日夜间平均每周到馆 47 人。[2]
-人数按入口人工记录汇总；本次复核补录两组团体到访。
-
-## 服务安排
-
-### 观察
-
-闭馆前由前台提醒读者离馆，并安排巡查。[3]
-
-## 末班接驳
-
-东侧站点末班车为 22:10，闭馆后的西侧线路仍需核对。[1]
-
-## 参考文献
-
-[1] 公共交通末班时刻核对表 — https://example.org/library/transit-last-service
-[2] 夜间到馆计数复核记录 — https://example.org/library/night-visits
-[3] 夜间值守排班说明 — https://example.org/library/evening-staffing
-MARKDOWN
-
-deep-research report-compare "$COMPARE_DEMO_DIR/旧版.md" "$COMPARE_DEMO_DIR/新版.md"
-deep-research compare-reports "$COMPARE_DEMO_DIR/旧版.md" "$COMPARE_DEMO_DIR/新版.md" \
-  --output "$COMPARE_DEMO_DIR/版本变化.md"
-cat "$COMPARE_DEMO_DIR/版本变化.md"
-
-cp "$COMPARE_DEMO_DIR/旧版.md" "$COMPARE_DEMO_DIR/相同副本.md"
-deep-research report-compare "$COMPARE_DEMO_DIR/旧版.md" "$COMPARE_DEMO_DIR/相同副本.md" \
-  --output "$COMPARE_DEMO_DIR/无变化.md"
-cat "$COMPARE_DEMO_DIR/无变化.md"
+python scripts/smoke_research_report_diff.py
 ```
 
-结果会分别标出“使用情况 / 观察”的正文修改、“服务安排 / 观察”的共同段落、“读者反馈”的删除及“末班接驳”的新增。同一到馆来源的标题改动列入来源修改，读者意见来源被删除、公交来源被新增；夜间值守来源只从 `[2]` 调整为 `[3]`，单独列入“仅引用编号变化”，保留前后编号和来源行号供核对。最后一份 `无变化.md` 明确显示“未发现文本或来源变化。”，而不是推断两份不同文字的报告语义等价。
-
-在已安装 CLI 的环境中，从仓库根目录运行以下离线冒烟检查，可重复验证文件比较及导出：
-
-```sh
-python scripts/smoke_report_version_diff.py
-env -u TMPDIR python scripts/smoke_research_report_compare.py
-```
-
-后一脚本通过正式 CLI 子进程打印完整对比结果，并核验输入报告 SHA-256 前后不变；`env -u TMPDIR` 避免继承外层临时目录设置。在 CI 开发检查清单中，另有 `smoke_compare_saved_reports.py` 用于验证已保存记录的比较流程。
-
-Markdown 样例展示了正文改写、章节和引用来源的新增与删除，以及同一来源的引用编号重排。见[报告比较示例](examples/report-compare/README.md)。
+## 横向比较多份研究报告
 
 `report-matrix` 直接读取 Markdown 报告，按章节主题生成横向对照表，每一列对应一份报告，每个单元格保留该主题的正文和引用来源线索。主题缺失时会标明“本报告未设此主题”；正文未标引用或引用没有对应参考文献条目时也会明确提示。命令只整理报告原文，不推断或补写结论，也不访问网络。
 
