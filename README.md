@@ -919,6 +919,34 @@ deep-research report-site examples/renewables-run.json \
 
 双击生成的 HTML 后，即使断网也能搜索正文和本地摘录、点击搜索结果定位命中内容。点击“查看联网原文”才会访问原地址。可用仓库内的[离线报告网页示例](examples/offline_report_site/README.md)一键生成中文报告，并按[浏览器验收步骤](examples/offline_report_site/acceptance.md)复现断网验证。
 
+## 筛选本地研究报告目录
+
+`report-catalog` 递归读取指定目录中的研究项目 JSON，汇总报告日期、标题、标签、摘要、来源数量和本地文件路径；无效 JSON 或没有报告字段的 JSON 会跳过。目录只读、完全离线，不会联网、调用模型或改写报告。结果以 Markdown 清单输出到终端；没有匹配项时会明确显示零条结果。
+
+可组合使用以下筛选选项：
+
+- `--from-date YYYY-MM-DD` 和 `--to-date YYYY-MM-DD`：按报告日期筛选，起止日期均包含在内；没有可识别日期的报告在指定日期筛选时不会匹配。
+- `--tag 标签`：按标签筛选，可重复指定；多个不同标签需同时匹配，重复指定同一标签不会改变结果。
+- `--keyword 关键词`：不区分大小写地搜索报告标题、摘要、标签和文件名。
+
+例如，筛选 2025 年 3 月同时带有“城市”和“清洁水”标签，且内容包含“海绵设施”的报告：
+
+```sh
+deep-research report-catalog runs/reports \
+  --from-date 2025-03-01 \
+  --to-date 2025-03-31 \
+  --tag 城市 \
+  --tag 清洁水 \
+  --keyword 海绵设施
+```
+
+也可查看命令帮助，或运行真实 CLI 烟测验证日期、重复标签、组合筛选、空结果、摘要、来源数量和路径：
+
+```sh
+deep-research report-catalog --help
+python scripts/smoke_research_report_catalog.py
+```
+
 ## 离线搜索已保存报告
 
 `report-search` 递归搜索 `--dir` 目录及其子目录中的研究报告 JSON 和 Markdown 文件：JSON 可检索标题、结论、发现、来源摘录和已保存发现关联的证据摘录（包括本地 PDF 引文），Markdown 可检索正文并显示最近的章节标题。结果包含相对文件路径、物理行号、命中章节或条目编号、匹配原文和上下文；`--limit` 可限制结果条数，必须为正整数。用 `--run` 可按记录 ID 或 JSON/Markdown 路径进一步限定单份报告，不能扩大到 `--dir` 之外。搜索完全离线，不调用模型或发送外部请求，也不会修改来源报告。

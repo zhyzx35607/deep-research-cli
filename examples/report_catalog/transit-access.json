@@ -1,0 +1,24 @@
+{
+  "run_id": "demo-transit-access-2025",
+  "question": "社区公共交通可达性与晚间服务",
+  "date": "2025-03-22",
+  "tags": [
+    "公共交通",
+    "社区服务"
+  ],
+  "conclusion": "演示性结论：晚间服务评估应结合班次间隔与步行接驳条件。",
+  "conclusions": [
+    {
+      "text": "演示性结论：晚间接驳条件会影响服务的实际可达性。",
+      "source_id": "demo-transit-survey"
+    }
+  ],
+  "sources": [
+    {
+      "id": "demo-transit-survey",
+      "title": "脱敏示例：虚构社区出行调查",
+      "url": "https://example.org/reports/transit-survey",
+      "text": "演示摘录：参与者将候车间隔和末段步行距离列为关注因素。"
+    }
+  ]
+}

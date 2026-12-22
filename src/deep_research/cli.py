@@ -87,6 +87,7 @@ from .reading_list import (
 from .reading_list import (
     update_theme as update_reading_theme,
 )
+from .report_catalog import format_report_catalog, list_reports
 from .report_comparison import compare_report_texts, compare_reports, format_comparison_markdown
 from .report_matrix import generate_report_matrix
 from .report_outline import generate_outline, load_outline, render_outline_markdown, save_outline
@@ -1255,6 +1256,37 @@ def _parser() -> argparse.ArgumentParser:
     )
     report_search.add_argument(
         "--out", type=Path, metavar="Markdown路径", help="将命中清单和来源链接导出为 Markdown"
+    )
+
+    report_catalog = commands.add_parser(
+        "report-catalog",
+        help="按日期、标签和关键词筛选本地研究报告目录",
+        description="离线列出指定目录中的研究报告，可按日期范围、标签和关键词筛选。",
+    )
+    report_catalog.add_argument(
+        "directory", type=Path, metavar="报告目录", help="本地研究报告目录"
+    )
+    report_catalog.add_argument(
+        "--from-date",
+        type=date.fromisoformat,
+        metavar="YYYY-MM-DD",
+        help="仅显示此日期（含）之后的报告",
+    )
+    report_catalog.add_argument(
+        "--to-date",
+        type=date.fromisoformat,
+        metavar="YYYY-MM-DD",
+        help="仅显示此日期（含）之前的报告",
+    )
+    report_catalog.add_argument(
+        "--tag",
+        action="append",
+        default=[],
+        metavar="标签",
+        help="按标签筛选，可重复指定",
+    )
+    report_catalog.add_argument(
+        "--keyword", metavar="关键词", help="按关键词筛选报告"
     )
 
     report_comparison = commands.add_parser(
@@ -4188,6 +4220,18 @@ def _report_search(args: argparse.Namespace) -> int:
     return 0
 
 
+def _report_catalog(args: argparse.Namespace) -> int:
+    entries = list_reports(
+        args.directory,
+        start_date=args.from_date,
+        end_date=args.to_date,
+        tags=args.tag,
+        keyword=args.keyword,
+    )
+    sys.stdout.write(format_report_catalog(entries))
+    return 0
+
+
 def _render_project_html(args: argparse.Namespace) -> str:
     from .report_html_export import render_project_html
 
@@ -5178,6 +5222,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _evidence_export(args)
         if args.command == "report-search":
             return _report_search(args)
+        if args.command == "report-catalog":
+            return _report_catalog(args)
         if args.command in {"导出网页报告", "report-html-export"}:
             return _report_html_export(args)
         if args.command == "report-bookmarks":

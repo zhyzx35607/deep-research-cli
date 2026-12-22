@@ -1,0 +1,27 @@
+{
+  "run_id": "demo-urban-heat-2025",
+  "question": "社区树荫设施与夏季热舒适度",
+  "metadata": {
+    "date": "2025-07-14"
+  },
+  "tags": [
+    "城市热风险",
+    "社区设计",
+    "城市热风险"
+  ],
+  "summary": "演示性结论：增加连续树荫可能改善步行路径的夏季热舒适度。",
+  "conclusions": [
+    {
+      "text": "演示性结论：优先覆盖步行路径可提升遮阴连续性。",
+      "source_id": "demo-shade-observation"
+    }
+  ],
+  "sources": [
+    {
+      "id": "demo-shade-observation",
+      "title": "脱敏示例：社区遮阴观察记录",
+      "url": "https://example.org/reports/shade-observation",
+      "text": "演示摘录：样点记录显示，连续遮阴路段的午后体感更舒适。"
+    }
+  ]
+}
