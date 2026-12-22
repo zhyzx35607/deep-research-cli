@@ -10,6 +10,8 @@ from html import escape
 from html.parser import HTMLParser
 from pathlib import Path
 
+import pytest
+
 from deep_research.briefing import render_briefing
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -173,6 +175,64 @@ def test_chinese_cli_explains_when_project_has_no_sources(tmp_path: Path):
     assert result.returncode != 0
     assert "尚未保存来源" in result.stderr
     assert not output.exists()
+
+
+def test_json_export_accepts_utf8_bom_without_changing_the_project(tmp_path: Path):
+    original = b"\xef\xbb\xbf" + PROJECT.read_bytes()
+    project_path = tmp_path / "带字节序标记的项目.json"
+    project_path.write_bytes(original)
+
+    _run_cli("report-html-export", project_path)
+
+    output = project_path.with_suffix(".report.html")
+    document = _ReportLinks()
+    document.feed(output.read_text(encoding="utf-8"))
+
+    assert project_path.read_bytes() == original
+    assert json.loads(original)["topic"] in "".join(document.text)
+    assert document.citations
+    assert document.fragments <= document.ids
+    assert not document.resources
+
+
+@pytest.mark.parametrize(
+    ("payload", "expected_error"),
+    [
+        pytest.param(None, "无法读取研究项目", id="missing-file"),
+        pytest.param(b'{"topic": "\xff"}', "无法读取研究项目", id="invalid-utf8"),
+        pytest.param(
+            b'{\n  "sources": [\n}\n',
+            "研究项目 JSON 格式无效",
+            id="invalid-json",
+        ),
+    ],
+)
+def test_json_input_errors_are_actionable_and_preserve_existing_output(
+    tmp_path: Path, payload: bytes | None, expected_error: str
+):
+    project_path = tmp_path / "无法读取的项目.json"
+    if payload is not None:
+        project_path.write_bytes(payload)
+    output = tmp_path / "existing.html"
+    original_output = b"existing offline export\n"
+    output.write_bytes(original_output)
+
+    result = _run_cli("导出网页报告", project_path, "--out", output, check=False)
+
+    assert result.returncode != 0
+    assert expected_error in result.stderr
+    assert str(project_path) in result.stderr
+    assert "Traceback" not in result.stderr
+    assert not result.stdout
+    assert output.read_bytes() == original_output
+    if payload is None:
+        assert not project_path.exists()
+    else:
+        assert project_path.read_bytes() == payload
+    if expected_error == "研究项目 JSON 格式无效":
+        assert "第 3 行，第 1 列" in result.stderr
+    else:
+        assert "UTF-8" in result.stderr
 
 
 def test_saved_markdown_round_trip_needs_no_project(tmp_path: Path):

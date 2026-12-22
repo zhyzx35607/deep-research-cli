@@ -34,6 +34,7 @@ jobs:
       - run: python -m pytest -q tests/test_report_export_cli.py tests/test_run_compare.py tests/test_source_check_cli.py tests/test_saved_report_search.py tests/test_saved_report_search_cli.py tests/test_report_evidence_reader.py tests/test_report_evidence_cli.py tests/test_report_comparison.py tests/test_report_comparison_cli.py tests/test_citation_link_check.py tests/test_citation_link_check_cli.py tests/test_citation_index_cli.py tests/test_citation_export_cli.py tests/test_source_coverage.py tests/test_source_coverage_cli.py tests/test_report_html_export_cli.py tests/test_offline_report_site_cli.py tests/test_report_matrix_core.py tests/test_report_matrix_cli.py tests/test_research_reading_pack_cli.py tests/test_research_source_audit.py tests/test_research_source_audit_cli.py tests/test_topic_reader_export.py tests/test_report_version_diff.py
       - run: python scripts/smoke_research_markdown_export.py
       - run: python scripts/smoke_report_html_export.py
+      - run: python scripts/smoke_research_html_report.py
       - run: python scripts/smoke_research_run_compare.py
       - run: python scripts/smoke_research_source_check.py
       - run: python scripts/smoke_research_source_coverage.py

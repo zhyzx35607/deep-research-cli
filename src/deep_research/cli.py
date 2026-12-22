@@ -4191,7 +4191,17 @@ def _report_search(args: argparse.Namespace) -> int:
 def _render_project_html(args: argparse.Namespace) -> str:
     from .report_html_export import render_project_html
 
-    project = json.loads(args.project.read_text(encoding="utf-8"))
+    try:
+        project = json.loads(args.project.read_text(encoding="utf-8-sig"))
+    except json.JSONDecodeError as error:
+        raise ValueError(
+            f"研究项目 JSON 格式无效：{args.project}"
+            f"（第 {error.lineno} 行，第 {error.colno} 列）"
+        ) from error
+    except (OSError, UnicodeDecodeError) as error:
+        raise ValueError(
+            f"无法读取研究项目：{args.project}；请检查路径和 UTF-8 编码"
+        ) from error
     if not isinstance(project, dict):
         raise TypeError("研究项目必须是 JSON 对象")
 
