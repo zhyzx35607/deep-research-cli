@@ -1674,6 +1674,22 @@ def _parser() -> argparse.ArgumentParser:
         "--out", type=Path, metavar="结果", help="将简体中文检查结果保存为 Markdown（默认显示在终端）"
     )
 
+    claim_source_coverage = commands.add_parser(
+        "claim-source-coverage",
+        aliases=["结论来源覆盖"],
+        help="按结论检查已保存来源覆盖",
+        description=(
+            "读取已保存研究项目中的结论与显式来源关联，汇总每条结论和每个来源的覆盖情况；"
+            "不根据结论正文或引用编号推断来源关联。"
+        ),
+    )
+    claim_source_coverage.add_argument(
+        "project", type=Path, metavar="项目", help="已保存的研究项目 JSON 文件"
+    )
+    claim_source_coverage.add_argument(
+        "--out", type=Path, metavar="结果", help="将简体中文检查结果保存为 Markdown（默认显示在终端）"
+    )
+
     source_check = commands.add_parser(
         "source-check",
         aliases=["来源核验"],
@@ -4563,6 +4579,28 @@ def _source_coverage(args: argparse.Namespace) -> int:
     return 0
 
 
+def _claim_source_coverage(args: argparse.Namespace) -> int:
+    from .report_evidence_reader import load_report_evidence
+    from .source_coverage import render_claim_source_coverage
+
+    if args.out:
+        output = args.out.resolve()
+        if output == args.project.resolve() or (
+            output.exists() and args.project.exists() and output.samefile(args.project)
+        ):
+            raise ValueError("检查结果不能覆盖研究项目")
+
+    reader = load_report_evidence(args.project)
+    rendered = render_claim_source_coverage(reader)
+    if args.out:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(rendered, encoding="utf-8")
+        print(f"已保存结论来源覆盖检查结果：{args.out}")
+    else:
+        sys.stdout.write(rendered)
+    return 0
+
+
 def _source_check(args: argparse.Namespace) -> int:
     from .source_check import check_saved_run, render_markdown
 
@@ -5150,6 +5188,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _citation_audit(args)
         if args.command in {"source-coverage", "来源覆盖"}:
             return _source_coverage(args)
+        if args.command in {"claim-source-coverage", "结论来源覆盖"}:
+            return _claim_source_coverage(args)
         if args.command in {"source-check", "来源核验"}:
             return _source_check(args)
         if args.command == "citation-export":

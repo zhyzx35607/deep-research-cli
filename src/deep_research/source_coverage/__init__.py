@@ -5,6 +5,7 @@ from .core import (
     SourceCoverageCitation,
     SourceCoverageSource,
     check_source_coverage,
+    render_claim_source_coverage,
     render_source_coverage_markdown,
 )
 
@@ -13,5 +14,6 @@ __all__ = [
     "SourceCoverageCitation",
     "SourceCoverageSource",
     "check_source_coverage",
+    "render_claim_source_coverage",
     "render_source_coverage_markdown",
 ]

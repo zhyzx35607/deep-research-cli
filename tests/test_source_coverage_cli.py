@@ -28,6 +28,29 @@ def _write_report(path):
     path.write_text("Covered claim [1].\nUnknown claim [8].\n", encoding="utf-8")
 
 
+def _write_claim_project(path):
+    path.write_text(
+        json.dumps(
+            {
+                "question": "Claim source coverage test",
+                "conclusions": [
+                    {"text": "Linked conclusion.", "source_ids": ["saved-1"]},
+                    {"text": "Unlinked conclusion."},
+                ],
+                "sources": [
+                    {
+                        "id": "saved-1",
+                        "title": "Saved source",
+                        "url": "https://example.org/1",
+                    }
+                ],
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+
+
 def test_source_coverage_writes_markdown_export(tmp_path, capsys):
     report = tmp_path / "report.md"
     sources = tmp_path / "sources.json"
@@ -124,3 +147,55 @@ def test_source_coverage_missing_input_reports_error_without_traceback(
     assert "deep-research：" in captured.err
     assert str(report if missing_input == "report" else sources) in captured.err
     assert "Traceback" not in captured.err
+
+
+@pytest.mark.parametrize("command", ["claim-source-coverage", "结论来源覆盖"])
+def test_claim_source_coverage_prints_markdown_from_saved_project(tmp_path, capsys, command):
+    project = tmp_path / "project.json"
+    _write_claim_project(project)
+
+    assert main([command, str(project)]) == 0
+
+    captured = capsys.readouterr()
+    assert "# 结论来源覆盖" in captured.out
+    assert "明确关联来源的结论 1 条" in captured.out
+    assert "未关联且未声明来源 ID 的结论 1 条" in captured.out
+    assert "来源 ID `saved-1`：Saved source；关联 1 条（结论 1）。" in captured.out
+
+
+def test_claim_source_coverage_writes_markdown_export(tmp_path, capsys):
+    project = tmp_path / "project.json"
+    output = tmp_path / "nested" / "coverage.md"
+    _write_claim_project(project)
+
+    assert main(
+        ["claim-source-coverage", str(project), "--out", str(output)]
+    ) == 0
+
+    captured = capsys.readouterr()
+    assert "已保存结论来源覆盖检查结果" in captured.out
+    markdown = output.read_text(encoding="utf-8")
+    assert "# 结论来源覆盖" in markdown
+    assert "未关联且未声明来源 ID 的结论 1 条" in markdown
+
+
+@pytest.mark.parametrize("destination", ["project", "hardlink"])
+def test_claim_source_coverage_does_not_overwrite_project(tmp_path, capsys, destination):
+    project = tmp_path / "project.json"
+    _write_claim_project(project)
+    original_project = project.read_text(encoding="utf-8")
+    output = project
+    if destination == "hardlink":
+        output = tmp_path / "hardlink.json"
+        output.hardlink_to(project)
+
+    assert (
+        main(
+            ["claim-source-coverage", str(project), "--out", str(output)]
+        )
+        == 1
+    )
+
+    captured = capsys.readouterr()
+    assert "检查结果不能覆盖研究项目" in captured.err
+    assert project.read_text(encoding="utf-8") == original_project

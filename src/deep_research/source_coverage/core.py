@@ -9,6 +9,7 @@ from pathlib import Path
 
 from ..citation_check.core import _report_references_and_uses, _Source, _Use
 from ..citation_reader.core import _anchor, _url
+from ..report_evidence_reader.core import ReportEvidenceReader
 from ..saved_runs import load_saved_run
 
 _CITATION_DISPLAY = re.compile(
@@ -46,6 +47,82 @@ class SourceCoverage:
     used_citations: tuple[SourceCoverageCitation, ...] = field(default_factory=tuple)
     missing_citations: tuple[SourceCoverageCitation, ...] = field(default_factory=tuple)
     unreferenced_sources: tuple[SourceCoverageSource, ...] = field(default_factory=tuple)
+
+
+def render_claim_source_coverage(reader: ReportEvidenceReader) -> str:
+    """Render explicit saved-source associations for each report conclusion."""
+    source_by_id = {source.source_id: source for source in reader.sources}
+    conclusion_counts = {source.source_id: [] for source in reader.sources}
+    unassociated = []
+    lines = [
+        "# 结论来源覆盖",
+        "",
+        f"项目：{_code_span(reader.path.name)}",
+        f"研究主题：{_safe_text(reader.title) if reader.title else '未记录'}",
+        "",
+        (
+            f"结论 {len(reader.conclusions)} 条；明确关联来源的结论 "
+            f"{sum(bool(item.source_ids) for item in reader.conclusions)} 条；"
+            f"未关联且未声明来源 ID 的结论 "
+            f"{sum(not item.source_ids and not item.unresolved_source_ids for item in reader.conclusions)} 条；"
+            f"含未解析来源 ID 的结论 "
+            f"{sum(bool(item.unresolved_source_ids) for item in reader.conclusions)} 条。"
+        ),
+        "",
+        "## 结论来源明细",
+        "",
+    ]
+
+    if reader.conclusions:
+        for item in reader.conclusions:
+            lines.append(f"- 结论 {item.number}：{_safe_text(item.text)}")
+            if item.source_ids:
+                for source_id in item.source_ids:
+                    source = source_by_id[source_id]
+                    conclusion_counts[source_id].append(item.number)
+                    lines.append(
+                        f"  - 来源 ID {_code_span(source_id)}：{_safe_text(source.title)}。"
+                    )
+            if item.unresolved_source_ids:
+                for source_id in item.unresolved_source_ids:
+                    lines.append(
+                        f"  - 未解析来源 ID {_code_span(source_id)}；项目来源清单中不存在此 ID。"
+                    )
+            if not item.source_ids and not item.unresolved_source_ids:
+                unassociated.append(item)
+                lines.append("  - 未显式关联任何来源 ID。")
+    else:
+        lines.append("项目尚未记录研究结论。")
+    lines.append("")
+
+    lines.extend(("## 未关联且未声明来源 ID 的结论", ""))
+    if unassociated:
+        lines.extend(
+            f"- 结论 {item.number}：{_safe_text(item.text)}" for item in unassociated
+        )
+    else:
+        lines.append("无。")
+    lines.append("")
+
+    lines.extend(("## 来源结论分布", ""))
+    if reader.sources:
+        for source in reader.sources:
+            numbers = conclusion_counts[source.source_id]
+            if numbers:
+                conclusion_labels = "、".join(f"结论 {number}" for number in numbers)
+                lines.append(
+                    f"- 来源 ID {_code_span(source.source_id)}：{_safe_text(source.title)}；"
+                    f"关联 {len(numbers)} 条（{conclusion_labels}）。"
+                )
+            else:
+                lines.append(
+                    f"- 来源 ID {_code_span(source.source_id)}：{_safe_text(source.title)}；"
+                    "未关联任何结论。"
+                )
+    else:
+        lines.append("项目尚未记录来源。")
+    lines.append("")
+    return "\n".join(lines)
 
 
 def check_source_coverage(

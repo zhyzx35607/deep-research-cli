@@ -88,6 +88,7 @@ def test_reader_does_not_resolve_source_ids_outside_the_current_file(tmp_path):
 
     reader = load_report_evidence(path)
     assert reader.conclusion(1).source_ids == ()
+    assert reader.conclusion(1).unresolved_source_ids == ("other-report",)
     assert reader.evidence_for_conclusion(1) == ()
     with pytest.raises(KeyError, match="当前项目不存在来源 ID"):
         reader.source("other-report")
