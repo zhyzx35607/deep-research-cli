@@ -1748,10 +1748,15 @@ def _parser() -> argparse.ArgumentParser:
     citation_export = commands.add_parser(
         "citation-export",
         help="将研究项目来源导出为 BibTeX 或 CSL JSON",
-        description="按项目、报告章节或指定来源导出引用，并保留报告中的来源编号和链接。",
+        description=(
+            "按项目、报告章节或指定来源导出引用，保留来源编号和链接；"
+            "缺失作者或年份时省略相应字段并提示，不覆盖已有输出文件。"
+        ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "示例：deep-research citation-export examples/saved-run.json --format bibtex\n"
+            "指定报告与输出文件：deep-research citation-export 项目.json --report 报告.md "
+            "--format bibtex --out 文献.bib\n"
             "按报告章节导出：deep-research citation-export 项目.json --report 报告.md "
             "--section 结论 --format csl-json\n"
             "指定来源：deep-research citation-export 项目.json --source src-001 "
@@ -4744,7 +4749,7 @@ def _citation_export_report_sections(markdown: str) -> list[dict[str, Any]]:
 
 
 def _citation_export(args: argparse.Namespace) -> int:
-    from .citation_export import render_citations
+    from .citation_export import missing_citation_fields, render_citations
 
     project = json.loads(args.project.read_text(encoding="utf-8"))
     if not isinstance(project, dict):
@@ -4758,8 +4763,8 @@ def _citation_export(args: argparse.Namespace) -> int:
         raise TypeError("研究项目中的每条来源都必须是对象")
 
     sources = []
-    number_to_index: dict[int, int] = {}
-    id_to_index: dict[str, int] = {}
+    number_to_indexes: dict[int, set[int]] = {}
+    id_to_indexes: dict[str, set[int]] = {}
     for index, source in enumerate(source_records, 1):
         number_value = next(
             (
@@ -4772,9 +4777,9 @@ def _citation_export(args: argparse.Namespace) -> int:
         number_text = str(number_value)
         if number_text.isdigit():
             number = int(number_text)
-            if number in number_to_index:
+            if number in number_to_indexes and args.format != "bibtex":
                 raise ValueError(f"研究项目中来源编号重复：{number}")
-            number_to_index[number] = index - 1
+            number_to_indexes.setdefault(number, set()).add(index - 1)
         else:
             number = index
         record = dict(source)
@@ -4783,19 +4788,19 @@ def _citation_export(args: argparse.Namespace) -> int:
         source_id = source.get("id") or source.get("source_id")
         if source_id:
             source_id = str(source_id)
-            if source_id in id_to_index:
+            if source_id in id_to_indexes and args.format != "bibtex":
                 raise ValueError(f"研究项目中来源 ID 重复：{source_id}")
-            id_to_index[source_id] = index - 1
+            id_to_indexes.setdefault(source_id, set()).add(index - 1)
 
     selected = set(range(len(sources)))
     if args.source:
         selected = set()
         unknown = []
         for value in args.source:
-            if value in id_to_index:
-                selected.add(id_to_index[value])
-            elif value.isdigit() and int(value) in number_to_index:
-                selected.add(number_to_index[int(value)])
+            if value in id_to_indexes:
+                selected.update(id_to_indexes[value])
+            elif value.isdigit() and int(value) in number_to_indexes:
+                selected.update(number_to_indexes[int(value)])
             else:
                 unknown.append(value)
         if unknown:
@@ -4831,7 +4836,10 @@ def _citation_export(args: argparse.Namespace) -> int:
             report_text = "\n".join(section["body"] for section in chosen_sections)
         cited_numbers = {int(value) for value in re.findall(r"(?<!\[)\[(\d+)\]", report_text)}
         selected &= {
-            index for number, index in number_to_index.items() if number in cited_numbers
+            index
+            for number, indexes in number_to_indexes.items()
+            if number in cited_numbers
+            for index in indexes
         }
 
     output = args.out or args.project.with_name(
@@ -4842,11 +4850,32 @@ def _citation_export(args: argparse.Namespace) -> int:
     ):
         raise ValueError("引用导出路径不能覆盖研究项目或输入报告")
 
-    rendered = render_citations(
-        [source for index, source in enumerate(sources) if index in selected], args.format
-    )
+    selected_sources = [source for index, source in enumerate(sources) if index in selected]
+    if not selected_sources:
+        print("没有可导出的来源；未创建输出文件。", file=sys.stderr)
+        return 1
+
+    if output.exists():
+        raise ValueError(f"输出文件已存在，未覆盖：{output}")
+
+    if args.format == "bibtex":
+        for source in selected_sources:
+            number = source.get("citation_number", "?")
+            source_id = source.get("id") or source.get("source_id") or "未知"
+            title = source.get("title") or source.get("name") or "未命名来源"
+            missing = missing_citation_fields(source)
+            if "author" in missing:
+                print(f"提示：来源 [{number}]（{source_id}，{title}）缺少作者，已省略 author 字段。", file=sys.stderr)
+            if "year" in missing:
+                print(f"提示：来源 [{number}]（{source_id}，{title}）缺少可用年份，已省略 year 字段。", file=sys.stderr)
+
+    rendered = render_citations(selected_sources, args.format)
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(rendered, encoding="utf-8")
+    try:
+        with output.open("x", encoding="utf-8") as stream:
+            stream.write(rendered)
+    except FileExistsError as error:
+        raise ValueError(f"输出文件已存在，未覆盖：{output}") from error
     print(f"已导出引用：{output}（{len(selected)} 条来源）")
     return 0
 

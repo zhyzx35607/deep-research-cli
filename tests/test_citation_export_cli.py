@@ -4,13 +4,15 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from deep_research.citation_export import render_citations
 
 ROOT = Path(__file__).resolve().parents[1]
 PROJECT = ROOT / "examples" / "saved-run.json"
 
 
-def _run_cli(*args):
+def _run_cli(*args, check=True):
     env = os.environ.copy()
     source_path = str(ROOT / "src")
     env["PYTHONPATH"] = os.pathsep.join(
@@ -18,11 +20,11 @@ def _run_cli(*args):
     )
     return subprocess.run(
         [sys.executable, "-m", "deep_research", "citation-export", *map(str, args)],
-        check=True,
         capture_output=True,
         text=True,
         encoding="utf-8",
         env=env,
+        check=check,
     )
 
 
@@ -126,9 +128,10 @@ def test_formatters_convert_author_date_and_escape_bibtex_fields():
 
     bibtex = render_citations([source], "bibtex")
     assert "@misc{source7," in bibtex
-    assert "author = {Ada Lovelace}" in bibtex
+    assert "author = {Lovelace, Ada}" in bibtex
     assert "title = {Salt \\& pepper}" in bibtex
     assert "date = {2024}" in bibtex
+    assert "year = {2024}" in bibtex
 
     citation = json.loads(render_citations([source], "csl-json"))[0]
     assert citation["citation-number"] == 7
@@ -162,4 +165,322 @@ def test_formatters_support_legacy_source_aliases_and_omit_missing_access_date()
     assert citation["issued"] == {"date-parts": [[2023, 4, 5]]}
     assert citation["URL"] == "https://example.org/legacy-source"
     assert "accessed" not in citation
+
+
+def test_source_filtering_handles_duplicate_ids_and_citation_numbers(tmp_path):
+    project_path = tmp_path / "duplicates.json"
+    project_path.write_text(
+        json.dumps(
+            {
+                "sources": [
+                    {
+                        "id": "duplicate-id",
+                        "citation_number": 7,
+                        "title": "First shared source",
+                        "author": "Ada Lovelace",
+                        "date": "2024",
+                    },
+                    {
+                        "id": "duplicate-id",
+                        "citation_number": 8,
+                        "title": "Second shared source",
+                        "author": "Grace Hopper",
+                        "date": "2023",
+                    },
+                    {
+                        "id": "other-id",
+                        "citation_number": 7,
+                        "title": "Other number-seven source",
+                        "author": "Katherine Johnson",
+                        "date": "2022",
+                    },
+                    {
+                        "id": "excluded-id",
+                        "citation_number": 9,
+                        "title": "Excluded source",
+                        "author": "Dorothy Vaughan",
+                        "date": "2021",
+                    },
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    output = tmp_path / "selected.bib"
+
+    result = _run_cli(
+        project_path,
+        "--source",
+        "duplicate-id",
+        "--source",
+        "7",
+        "--format",
+        "bibtex",
+        "--out",
+        output,
+    )
+
+    bibtex = output.read_text(encoding="utf-8")
+    assert f"已导出引用：{output}（3 条来源）" in result.stdout
+    assert "@misc{source7," in bibtex
+    assert "@misc{source8," in bibtex
+    assert "@misc{source7-2," in bibtex
+    assert "title = {First shared source}" in bibtex
+    assert "title = {Second shared source}" in bibtex
+    assert "title = {Other number-seven source}" in bibtex
+    assert "Excluded source" not in bibtex
+
+
+def test_existing_output_is_not_overwritten(tmp_path):
+    output = tmp_path / "existing.bib"
+    output.write_text("keep this bibliography\n", encoding="utf-8")
+
+    result = _run_cli(
+        PROJECT,
+        "--format",
+        "bibtex",
+        "--out",
+        output,
+        check=False,
+    )
+
+    assert result.returncode == 1
+    assert "输出文件已存在，未覆盖" in result.stderr
+    assert output.read_text(encoding="utf-8") == "keep this bibliography\n"
+
+
+def test_empty_source_list_does_not_create_output(tmp_path):
+    project_path = tmp_path / "empty.json"
+    project_path.write_text(json.dumps({"sources": []}), encoding="utf-8")
+    output = tmp_path / "empty.bib"
+
+    result = _run_cli(
+        project_path,
+        "--format",
+        "bibtex",
+        "--out",
+        output,
+        check=False,
+    )
+
+    assert result.returncode == 1
+    assert "没有可导出的来源；未创建输出文件。" in result.stderr
+    assert not output.exists()
+
+
+def test_missing_author_and_year_emit_notes_and_omit_bibtex_fields(tmp_path):
+    project_path = tmp_path / "sparse.json"
+    project_path.write_text(
+        json.dumps(
+            {
+                "sources": [
+                    {
+                        "id": "sparse-source",
+                        "title": "Sparse source",
+                        "url": "https://example.org/sparse",
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    output = tmp_path / "sparse.bib"
+
+    result = _run_cli(
+        project_path,
+        "--format",
+        "bibtex",
+        "--out",
+        output,
+    )
+
+    bibtex = output.read_text(encoding="utf-8")
+    assert "缺少作者，已省略 author 字段" in result.stderr
+    assert "缺少可用年份，已省略 year 字段" in result.stderr
+    assert "@misc{source1," in bibtex
+    assert "title = {Sparse source}" in bibtex
+    assert "url = {https://example.org/sparse}" in bibtex
+    assert "author =" not in bibtex
+    assert "date =" not in bibtex
+    assert "year =" not in bibtex
+
+
+@pytest.mark.parametrize(
+    ("date_field", "date_value", "expected_year", "expected_date"),
+    [
+        ("year", 2022, "2022", None),
+        ("publication_year", 2021, "2021", None),
+        ("published_date", "2020-04-05", "2020", "2020-04-05"),
+        ("source_date", "2023", "2023", "2023"),
+    ],
+)
+def test_date_metadata_aliases_export_year_without_missing_year_warning(
+    tmp_path, date_field, date_value, expected_year, expected_date
+):
+    project_path = tmp_path / "explicit-years.json"
+    project_path.write_text(
+        json.dumps(
+            {
+                "sources": [
+                    {
+                        "id": "year-source",
+                        "citation_number": 1,
+                        "title": "Explicit year source",
+                        "author": "Ada Lovelace",
+                        date_field: date_value,
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    output = tmp_path / "explicit-years.bib"
+
+    result = _run_cli(
+        project_path,
+        "--format",
+        "bibtex",
+        "--out",
+        output,
+    )
+
+    bibtex = output.read_text(encoding="utf-8")
+    assert f"year = {{{expected_year}}}" in bibtex
+    if expected_date is None:
+        assert "date =" not in bibtex
+    else:
+        assert f"date = {{{expected_date}}}" in bibtex
+    assert "缺少可用年份" not in result.stderr
+
+
+def test_empty_author_values_emit_notes_and_omit_bibtex_fields(tmp_path):
+    project_path = tmp_path / "empty-authors.json"
+    project_path.write_text(
+        json.dumps(
+            {
+                "sources": [
+                    {
+                        "id": "empty-author-list",
+                        "citation_number": 1,
+                        "title": "Empty author list",
+                        "authors": [{}],
+                        "date": "2022",
+                    },
+                    {
+                        "id": "blank-author-string",
+                        "citation_number": 2,
+                        "title": "Blank author string",
+                        "authors": "   ",
+                        "date": "2021",
+                    },
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    output = tmp_path / "empty-authors.bib"
+
+    result = _run_cli(
+        project_path,
+        "--format",
+        "bibtex",
+        "--out",
+        output,
+    )
+
+    bibtex = output.read_text(encoding="utf-8")
+    assert result.stderr.count("缺少作者，已省略 author 字段") == 2
+    assert "author =" not in bibtex
+
+
+@pytest.mark.parametrize(
+    ("authors", "expected_author"),
+    [
+        (
+            [{"literal": "Research and Development Group"}],
+            "{Research and Development Group}",
+        ),
+        (
+            [{"name": "Research and Development Group"}],
+            "{Research and Development Group}",
+        ),
+        ([{"given": "Ada", "family": "Lovelace"}], "Lovelace, Ada"),
+        ([{"family": "Lovelace"}], "Lovelace"),
+    ],
+)
+def test_structured_and_literal_authors_are_exported_without_warning(
+    tmp_path, authors, expected_author
+):
+    project_path = tmp_path / "structured-author.json"
+    project_path.write_text(
+        json.dumps(
+            {
+                "sources": [
+                    {
+                        "id": "structured-author",
+                        "title": "Structured author source",
+                        "authors": authors,
+                        "date": "2024",
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    output = tmp_path / "structured-author.bib"
+
+    result = _run_cli(
+        project_path,
+        "--format",
+        "bibtex",
+        "--out",
+        output,
+    )
+
+    bibtex = output.read_text(encoding="utf-8")
+    assert f"author = {{{expected_author}}}" in bibtex
+    assert "缺少作者" not in result.stderr
+
+
+def test_bibtex_url_with_braces_and_backslashes_remains_parseable(tmp_path):
+    bibtexparser = pytest.importorskip("bibtexparser")
+    source = {
+        "citation_number": 1,
+        "title": "URL parser safety",
+        "author": "Ada Lovelace",
+        "date": "2024",
+        "url": r"https://example.org/path/{query}\value?x=1&y=}",
+    }
+    project_path = tmp_path / "unsafe-url.json"
+    project_path.write_text(json.dumps({"sources": [source]}), encoding="utf-8")
+    output = tmp_path / "unsafe-url.bib"
+
+    _run_cli(project_path, "--format", "bibtex", "--out", output)
+
+    entries = bibtexparser.loads(output.read_text(encoding="utf-8")).entries
+
+    assert len(entries) == 1
+    assert entries[0]["ID"] == "source1"
+    assert entries[0]["title"] == "URL parser safety"
+    assert entries[0]["author"] == "Ada Lovelace"
+    assert entries[0]["year"] == "2024"
+    assert entries[0]["url"]
+
+
+def test_citation_key_cleaning_collisions_receive_unique_suffixes():
+    sources = [
+        {
+            "citation_number": "a/b",
+            "title": "Slash citation number",
+        },
+        {
+            "citation_number": "a?b",
+            "title": "Question citation number",
+        },
+    ]
+
+    bibtex = render_citations(sources, "bibtex")
+
+    assert "@misc{sourcea-b," in bibtex
+    assert "@misc{sourcea-b-2," in bibtex
 

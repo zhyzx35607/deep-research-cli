@@ -559,7 +559,25 @@ deep-research citation-export examples/renewables-run.json \
 
 整份报告可使用 `--report` 并省略 `--section`。章节名与 Markdown 二级标题一致；`--source` 可重复指定一个或多个项目来源 ID。命令会显示写入路径和导出的来源数量。更多可直接执行的命令见[引用导出示例](examples/citation_export/README.md)。
 
-BibTeX 的完整项目、报告章节和指定来源示例见 [BibTeX 导出示例](examples/bibtex_export/README.md)。
+### 从正式报告导出 BibTeX
+
+完成[安装](#安装)后，可先生成正式 Markdown 报告，再将报告实际引用的来源导出为 `.bib`。
+下面复制脱敏项目到全新临时目录，因为 `report-export` 会在项目中记录报告生成事件：
+
+```sh
+DEMO_DIR="$(mktemp -d "${TMPDIR:-/tmp}/deep-research-bibtex-export.XXXXXX")"
+cp examples/bibtex_export/run.json "$DEMO_DIR/run.json"
+deep-research report-export "$DEMO_DIR/run.json" \
+  --format markdown --out "$DEMO_DIR/report.md"
+deep-research citation-export "$DEMO_DIR/run.json" \
+  --report "$DEMO_DIR/report.md" --format bibtex --out "$DEMO_DIR/references.bib"
+```
+
+报告中重复引用同一来源仍只导出一个条目；中文标题、作者、日期、原始 URL 和报告来源编号会保留，
+BibTeX 文本字段中的特殊字符会转义。缺少的作者、年份等字段会提示并省略，不会编造元数据。
+`citation-export` 不修改项目或报告，也不覆盖已有输出；重跑时请使用新目录或新文件名。
+将生成的 `.bib` 导入 Zotero、JabRef 后，请核对并补全真实题录信息。
+安装、完整操作及生成的报告见 [BibTeX 导出示例](examples/bibtex_export/README.md)。
 
 ## 管理来源阅读清单
 
@@ -1682,17 +1700,19 @@ python -m pip install -e ".[dev]"
 
 # 与当前 CI 一致的检查
 ruff check .
-python -m pytest -q tests/test_report_export_cli.py tests/test_run_compare.py tests/test_source_check_cli.py tests/test_saved_report_search.py tests/test_saved_report_search_cli.py tests/test_report_evidence_reader.py tests/test_report_evidence_cli.py tests/test_report_comparison.py tests/test_report_comparison_cli.py tests/test_citation_link_check.py tests/test_citation_link_check_cli.py tests/test_citation_index_cli.py tests/test_citation_export_cli.py tests/test_source_coverage.py tests/test_source_coverage_cli.py tests/test_report_html_export_cli.py tests/test_offline_report_site_cli.py tests/test_report_matrix_core.py tests/test_report_matrix_cli.py tests/test_research_reading_pack_cli.py tests/test_research_source_audit.py tests/test_research_source_audit_cli.py tests/test_topic_reader_export.py tests/test_report_version_diff.py
+python -m pytest -q tests/test_report_export_cli.py tests/test_run_compare.py tests/test_source_check_cli.py tests/test_saved_report_search.py tests/test_saved_report_search_cli.py tests/test_report_evidence_reader.py tests/test_report_evidence_cli.py tests/test_report_comparison.py tests/test_report_comparison_cli.py tests/test_citation_link_check.py tests/test_citation_link_check_cli.py tests/test_citation_index_cli.py tests/test_citation_export_cli.py tests/test_source_coverage.py tests/test_source_coverage_cli.py tests/test_report_html_export_cli.py tests/test_offline_report_site_cli.py tests/test_report_matrix_core.py tests/test_report_matrix_cli.py tests/test_research_reading_pack_cli.py tests/test_research_source_audit.py tests/test_research_source_audit_cli.py tests/test_topic_reader_export.py tests/test_report_version_diff.py tests/test_report_catalog_cli.py
 python scripts/smoke_research_markdown_export.py
 python scripts/smoke_report_html_export.py
 python scripts/smoke_research_html_report.py
 python scripts/smoke_research_run_compare.py
+python scripts/smoke_research_report_catalog.py
 python scripts/smoke_research_source_check.py
 python scripts/smoke_research_source_coverage.py
 python scripts/smoke_local_report_search.py
 python scripts/smoke_local_passage_search.py
 python scripts/smoke_search_saved_reports.py
 python scripts/smoke_report_fulltext_search.py
+python scripts/smoke_research_fulltext_search.py
 python scripts/smoke_report_comparison.py
 env -u TMPDIR python scripts/smoke_research_report_compare.py
 python scripts/smoke_compare_saved_reports.py
