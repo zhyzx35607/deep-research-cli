@@ -158,24 +158,42 @@ def export_report(environment: dict[str, str], report: Path, project: Path, outp
     assert list(output.parent.iterdir()) == [output], "正式 CLI 必须仅生成一个自包含 HTML 文件"
 
 
-def cached_chromium(playwright: Any) -> Path:
+def existing_chromium_candidates(playwright: Any) -> list[Path]:
     expected = Path(playwright.chromium.executable_path)
-    if expected.is_file():
-        return expected
+    candidates = [expected] if expected.is_file() else []
     cache = Path(
         os.environ.get("PLAYWRIGHT_BROWSERS_PATH", str(Path.home() / ".cache" / "ms-playwright"))
     )
-    candidates = sorted(
-        cache.glob("chromium-*/chrome-linux*/chrome"),
-        key=lambda path: path.stat().st_mtime,
-        reverse=True,
+    candidates.extend(
+        sorted(
+            cache.glob("chromium-*/chrome-linux*/chrome"),
+            key=lambda path: path.stat().st_mtime,
+            reverse=True,
+        )
     )
-    if candidates:
-        return candidates[0]
     for name in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser"):
         if executable := shutil.which(name):
-            return Path(executable)
-    raise AssertionError(f"未找到现有 Chromium/Chrome；不会下载浏览器：{cache}")
+            candidates.append(Path(executable))
+    return list(dict.fromkeys(candidates))
+
+
+def launch_existing_chromium(playwright: Any) -> tuple[Any, Path]:
+    from playwright.sync_api import Error as PlaywrightError
+
+    candidates = existing_chromium_candidates(playwright)
+    if not candidates:
+        cache = os.environ.get(
+            "PLAYWRIGHT_BROWSERS_PATH", str(Path.home() / ".cache" / "ms-playwright")
+        )
+        raise AssertionError(f"未找到现有 Chromium/Chrome；不会下载浏览器：{cache}")
+
+    failures: list[str] = []
+    for executable in candidates:
+        try:
+            return playwright.chromium.launch(executable_path=str(executable)), executable
+        except (OSError, PlaywrightError) as error:
+            failures.append(f"{executable}: {error}")
+    raise AssertionError("无法启动任何现有 Chromium/Chrome：\n" + "\n".join(failures))
 
 
 def check_page(page: Any) -> dict[str, Any]:
@@ -357,8 +375,7 @@ def main() -> None:
             from playwright.sync_api import expect
             from pypdf import PdfReader
 
-            executable = cached_chromium(playwright)
-            browser = playwright.chromium.launch(executable_path=str(executable))
+            browser, executable = launch_existing_chromium(playwright)
             context = browser.new_context(offline=True, viewport={"width": 1365, "height": 1000})
 
             def audit_request(route: Any) -> None:
