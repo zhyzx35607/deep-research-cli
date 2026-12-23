@@ -1,0 +1,11 @@
+{
+  "run_id": "fulltext-demo-a",
+  "question": "街区热环境观察",
+  "conclusions": [
+    {
+      "text": "午后树荫覆盖的路面比同一路段的向阳处更凉。",
+      "source_ids": []
+    }
+  ],
+  "sources": []
+}

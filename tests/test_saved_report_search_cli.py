@@ -87,6 +87,7 @@ def test_report_search_help_is_chinese(capsys):
     assert "--run 记录ID或报告路径" in output
     assert "JSON/Markdown 路径" in output
     assert "--limit 条数" in output
+    assert "--context 行数" in output
     assert "--out Markdown路径" in output
     assert "在 --dir 指定的本地报告目录中搜索关键词" in output
 
@@ -511,12 +512,53 @@ def test_report_search_distinguishes_no_hits_in_a_real_report(saved_report, caps
     assert capsys.readouterr().out == "未找到匹配内容。\n"
 
 
+def test_report_search_uses_filename_for_markdown_without_a_heading(tmp_path, capsys):
+    report = tmp_path / "无标题记录.md"
+    report.write_text("目标关键词出现在正文。\n", encoding="utf-8")
+
+    assert cli.main(["report-search", "目标关键词", "--dir", str(tmp_path)]) == 0
+
+    captured = capsys.readouterr()
+    assert "研究标题：无标题记录\n" in captured.out
+    assert "章节：正文\n" in captured.out
+    assert captured.err == ""
+
+
+@pytest.mark.parametrize(
+    ("arguments", "expected_context"),
+    (
+        ([], "目标关键词出现在正文。"),
+        (["--context", "2"], "较远的前文。\n\n目标关键词出现在正文。\n\n较远的后文。"),
+    ),
+)
+def test_report_search_displays_nonempty_context_with_adjacent_blank_lines(
+    tmp_path, capsys, arguments, expected_context
+):
+    report = tmp_path / "记录.md"
+    report.write_text(
+        "# 研究记录\n\n较远的前文。\n\n目标关键词出现在正文。\n\n较远的后文。\n",
+        encoding="utf-8",
+    )
+    before = report.read_bytes()
+
+    assert (
+        cli.main(["report-search", "目标关键词", "--dir", str(tmp_path), *arguments])
+        == 0
+    )
+
+    captured = capsys.readouterr()
+    assert f"原文：{expected_context}\n来源：" in captured.out
+    assert "行号：5\n" in captured.out
+    assert captured.err == ""
+    assert report.read_bytes() == before
+
+
 def test_report_search_exports_markdown_hits_with_relative_line_links(tmp_path, capsys):
     report_directory = tmp_path / "reports"
     report_directory.mkdir()
     report = report_directory / "本地记录.md"
     report.write_text(
-        "# 研究记录\n\n## 发现\n目标关键词出现在这一行。\n",
+        "# 研究记录\n\n## 发现\n目标关键词出现在这一行。\n紧邻的后文。\n",
         encoding="utf-8",
     )
     output = report_directory / "exports" / "结果.md"
@@ -538,14 +580,15 @@ def test_report_search_exports_markdown_hits_with_relative_line_links(tmp_path, 
     captured = capsys.readouterr()
     markdown = output.read_text(encoding="utf-8")
     assert "已导出Markdown搜索结果：" in captured.out
-    assert "研究标题：本地记录" in captured.out
+    assert "研究标题：研究记录\n" in captured.out
     assert "章节：发现" in captured.out
     assert "行号：4" in captured.out
+    assert "原文：## 发现\n目标关键词出现在这一行。\n紧邻的后文。\n" in captured.out
     assert "report-evidence" not in captured.out
     assert "# 报告搜索结果\n\n关键词：目标关键词" in markdown
     assert "[../本地记录.md#L4](../%E6%9C%AC%E5%9C%B0%E8%AE%B0%E5%BD%95.md#L4)" in markdown
     assert "- 章节：发现\n- 行号：4" in markdown
-    assert "> 目标关键词出现在这一行。" in markdown
+    assert "  > ## 发现\n  > 目标关键词出现在这一行。\n  > 紧邻的后文。\n" in markdown
 
 
 def test_report_search_export_rejects_overwriting_a_report(saved_report, capsys):
@@ -603,6 +646,7 @@ def test_report_search_export_rejects_overwriting_unmatched_markdown_report(
     (
         (["--run", "run-a"], {"run": "run-a"}),
         (["--limit", "2"], {"limit": 2}),
+        (["--context", "0"], {"context_lines": 0}),
         (["--run", "run-a", "--limit", "2"], {"run": "run-a", "limit": 2}),
     ),
 )
@@ -686,6 +730,27 @@ def test_report_search_rejects_nonpositive_limits_in_chinese(tmp_path, capsys, l
     captured = capsys.readouterr()
     assert captured.out == ""
     assert captured.err == "deep-research：--limit 必须是正整数\n"
+
+
+def test_report_search_rejects_negative_context_in_chinese(tmp_path, capsys):
+    assert (
+        cli.main(["report-search", "关键词", "--dir", str(tmp_path), "--context", "-1"])
+        == 1
+    )
+
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == "deep-research：--context 必须是非负整数\n"
+
+
+def test_report_search_rejects_noninteger_context_in_chinese(tmp_path, capsys):
+    with pytest.raises(SystemExit) as error:
+        cli.main(["report-search", "关键词", "--dir", str(tmp_path), "--context", "1.5"])
+
+    assert error.value.code == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "参数 --context 无效" in captured.err
 
 
 def test_report_search_rejects_unknown_records_in_chinese(saved_report, capsys):

@@ -486,7 +486,9 @@ def _markdown_source_clues(text: str, blocks: dict[int, int]) -> dict[int, tuple
     return {block: tuple(clues) for block, clues in clues_by_block.items()}
 
 
-def _markdown_source_matches(path: Path, keyword: str) -> tuple[SavedReportMatch, ...]:
+def _markdown_source_matches(
+    path: Path, keyword: str, context_lines: int
+) -> tuple[SavedReportMatch, ...]:
     try:
         text = path.read_text(encoding="utf-8")
     except (OSError, UnicodeError):
@@ -556,12 +558,17 @@ def _markdown_source_matches(path: Path, keyword: str) -> tuple[SavedReportMatch
         match = _first_match(line, keyword)
         if match is None:
             continue
+        excerpt_lines = [
+            *lines[max(0, index - context_lines) : index],
+            _context(line, *match),
+            *lines[index + 1 : index + context_lines + 1],
+        ]
         matches.append(
             SavedReportMatch(
                 path=path,
                 section=current_heading,
                 number=0,
-                context=_context(line, *match),
+                context="\n".join(excerpt_lines),
                 report_title=report_title,
                 line_number=index + 1,
                 is_markdown=True,
@@ -569,7 +576,11 @@ def _markdown_source_matches(path: Path, keyword: str) -> tuple[SavedReportMatch
         )
     clues = _markdown_source_clues(text, blocks) if matches else {}
     return tuple(
-        replace(match, source_clues=clues.get(blocks[match.line_number], ()))
+        replace(
+            match,
+            report_title=report_title,
+            source_clues=clues.get(blocks[match.line_number], ()),
+        )
         for match in matches
     )
 
@@ -615,6 +626,7 @@ def search_saved_reports(
     keyword: str,
     run: str | Path | None = None,
     limit: int | None = None,
+    context_lines: int = 1,
 ) -> tuple[SavedReportMatch, ...]:
     """Find saved report text under ``directory`` using only locally stored data."""
     if not isinstance(keyword, str):
@@ -626,6 +638,8 @@ def search_saved_reports(
         isinstance(limit, bool) or not isinstance(limit, int) or limit < 1
     ):
         raise ValueError("结果上限必须是正整数")
+    if isinstance(context_lines, bool) or not isinstance(context_lines, int) or context_lines < 0:
+        raise ValueError("上下文行数必须是非负整数")
 
     report_directory = Path(directory)
     json_reports = load_saved_reports(report_directory)
@@ -754,6 +768,6 @@ def search_saved_reports(
                 )
 
     for path in markdown_paths:
-        matches.extend(_markdown_source_matches(path, keyword))
+        matches.extend(_markdown_source_matches(path, keyword, context_lines))
 
     return tuple(matches[:limit])
