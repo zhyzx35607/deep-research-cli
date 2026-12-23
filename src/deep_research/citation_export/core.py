@@ -25,6 +25,8 @@ def _authors(value: Any) -> list[Any]:
 
 def _author_name(author: Any) -> str:
     if isinstance(author, dict):
+        if literal := _text(author.get("literal")):
+            return literal
         return " ".join(
             part for part in (_text(author.get("given")), _text(author.get("family"))) if part
         ) or _text(author.get("name"))
@@ -33,6 +35,32 @@ def _author_name(author: Any) -> str:
 
 def _first_text(source: dict[str, Any], *keys: str) -> str:
     return next((_text(source.get(key)) for key in keys if _text(source.get(key))), "")
+
+
+def _source_authors(source: dict[str, Any]) -> list[Any]:
+    return _authors(source.get("authors")) or _authors(source.get("author"))
+
+
+def _publication_date(source: dict[str, Any]) -> str:
+    return _first_text(
+        source, "source_date", "publication_date", "published_at", "published_date", "published", "date"
+    )
+
+
+def _publication_year(source: dict[str, Any]) -> str:
+    return _year(_publication_date(source)) or _year(
+        _first_text(source, "year", "publication_year")
+    )
+
+
+def missing_citation_fields(source: dict[str, Any]) -> list[str]:
+    """List omitted BibTeX author/year fields using the renderer's metadata rules."""
+    missing = []
+    if not _source_authors(source):
+        missing.append("author")
+    if not _publication_year(source):
+        missing.append("year")
+    return missing
 
 
 def _date_parts(value: str) -> list[list[int]] | None:
@@ -64,6 +92,23 @@ def _source_id(source: dict[str, Any], number: int | str) -> str:
     return _first_text(source, "id", "source_id") or f"source-{number}"
 
 
+def _citation_key(number: int | str, used: set[str]) -> str:
+    suffix = re.sub(r"[^A-Za-z0-9:_-]+", "-", str(number)).strip("-:_") or "source"
+    base = f"source{suffix}"
+    key = base
+    sequence = 2
+    while key in used:
+        key = f"{base}-{sequence}"
+        sequence += 1
+    used.add(key)
+    return key
+
+
+def _year(value: str) -> str:
+    match = re.search(r"(?<!\d)(\d{4})(?!\d)", value)
+    return match.group(1) if match else ""
+
+
 def _bibtex_escape(value: str) -> str:
     escaped = []
     for character in value:
@@ -80,19 +125,27 @@ def _bibtex_escape(value: str) -> str:
     return "".join(escaped)
 
 
+def _bibtex_author(author: Any) -> str:
+    if isinstance(author, dict):
+        literal = _text(author.get("literal"))
+        given = _text(author.get("given"))
+        family = _text(author.get("family"))
+        if literal or not (given or family):
+            return "{" + _bibtex_escape(literal or _author_name(author)) + "}"
+        if given and family:
+            return _bibtex_escape(f"{family}, {given}")
+    return _bibtex_escape(_author_name(author))
+
+
 def _bibtex(sources: list[dict[str, Any]]) -> str:
     entries = []
+    used_keys: set[str] = set()
     for index, source in enumerate(sources, 1):
         number = _source_number(source, index)
         source_id = _source_id(source, number)
         title = _first_text(source, "title", "name")
-        authors = [
-            _author_name(author)
-            for author in _authors(source.get("authors") or source.get("author"))
-        ]
-        published = _first_text(
-            source, "source_date", "publication_date", "published_at", "published", "date"
-        )
+        authors = _source_authors(source)
+        published = _publication_date(source)
         accessed = _first_text(source, "access_date", "accessed_at", "accessed")
         url = _first_text(source, "url", "link")
         fields = {
@@ -101,17 +154,19 @@ def _bibtex(sources: list[dict[str, Any]]) -> str:
         if title:
             fields["title"] = title
         if authors:
-            fields["author"] = " and ".join(authors)
+            fields["author"] = " and ".join(_bibtex_author(author) for author in authors)
         if published:
             fields["date"] = published
+        if year := _publication_year(source):
+            fields["year"] = year
         if accessed:
             fields["urldate"] = accessed
         if url:
-            fields["url"] = url
-        key = f"source{number}"
+            fields["url"] = url.replace("\\", "%5C").replace("{", "%7B").replace("}", "%7D")
+        key = _citation_key(number, used_keys)
         lines = [f"@misc{{{key},"]
         lines.extend(
-            f"  {name} = {{{value if name == 'url' else _bibtex_escape(value)}}},"
+            f"  {name} = {{{value if name in {'author', 'url'} else _bibtex_escape(value)}}},"
             for name, value in sorted(fields.items())
         )
         lines[-1] = lines[-1].removesuffix(",")
@@ -148,20 +203,20 @@ def _csl_json(sources: list[dict[str, Any]]) -> str:
         title = _first_text(source, "title", "name")
         if title:
             citation["title"] = title
-        authors = _authors(source.get("authors") or source.get("author"))
+        authors = _source_authors(source)
         if authors:
             citation["author"] = [
                 {
                     "given": _text(author.get("given")),
                     "family": _text(author.get("family")),
                 }
-                if isinstance(author, dict) and (author.get("given") or author.get("family"))
+                if isinstance(author, dict)
+                and not author.get("literal")
+                and (author.get("given") or author.get("family"))
                 else {"literal": _author_name(author)}
                 for author in authors
             ]
-        published = _first_text(
-            source, "source_date", "publication_date", "published_at", "published", "date"
-        )
+        published = _publication_date(source) or _publication_year(source)
         if published and (date_parts := _date_parts(published)):
             citation["issued"] = {"date-parts": date_parts}
         accessed = _first_text(source, "access_date", "accessed_at", "accessed")

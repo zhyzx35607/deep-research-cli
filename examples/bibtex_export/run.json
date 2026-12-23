@@ -1,56 +1,53 @@
 {
   "run_id": "sanitized-bibtex-export-demo",
   "topic": "社区空间的夏季降温措施",
+  "question": "社区空间可以组合哪些夏季降温措施？",
+  "conclusions": [
+    "本项目仅保存用于演示的脱敏资料，不用于评估真实降温成效。",
+    "实际决策前需核对原始数据及缺失的题录信息。"
+  ],
   "sources": [
     {
       "id": "street-tree-shade",
       "citation_number": 1,
-      "title": "Street-tree shade & cooling survey",
+      "title": "行道树遮荫 & 街区降温调查",
       "authors": [
-        {
-          "given": "Mina",
-          "family": "Chen"
-        },
-        {
-          "given": "Noah",
-          "family": "Ibrahim"
-        }
+        "Mina Chen",
+        "Noah Ibrahim"
       ],
       "source_date": "2025-04-12",
       "access_date": "2026-12-20",
-      "url": "https://example.org/research/street-tree-shade",
-      "text": "Synthetic demo data: shaded blocks recorded lower afternoon surface temperatures."
+      "url": "https://example.org/research/street-tree-shade?view=full&lang=zh",
+      "text": "脱敏演示记录：遮荫街区的午后地表温度低于相邻无遮荫路段。"
     },
     {
       "id": "cool-roof-pilot",
       "citation_number": 2,
-      "title": "Cool-roof pilot results",
+      "title": "凉屋顶试点：10% 降温目标与 roof_pilot 对照",
       "author": "Avery Patel",
       "source_date": "2024-09-03",
       "access_date": "2026-12-20",
       "url": "https://example.org/research/cool-roof-pilot",
-      "text": "Synthetic demo data: the pilot compared indoor temperatures in treated and untreated rooms."
+      "text": "脱敏演示记录：凉屋顶试点比较了处理房间与对照房间的室内温度。"
     },
     {
       "id": "evening-library-study",
       "citation_number": 3,
-      "title": "Evening library use study",
+      "title": "社区图书馆 {晚间开放} 使用研究",
       "authors": [
-        {
-          "name": "Synthetic City Lab"
-        }
+        "Synthetic City Lab"
       ],
       "source_date": "2023",
       "access_date": "2026-12-20",
       "url": "https://example.org/research/evening-library-use",
-      "text": "Synthetic demo data: evening visits increased during the community cooling program."
+      "text": "脱敏演示记录：社区降温活动期间，图书馆的晚间到访次数增加。"
     },
     {
       "id": "transit-access-notes",
       "citation_number": 4,
-      "title": "Transit access notes",
+      "title": "公交可达性与纳凉空间备注",
       "url": "https://example.org/research/transit-access",
-      "text": "Synthetic demo data: this source is included to demonstrate a record with sparse metadata."
+      "text": "脱敏演示记录：公交路线备注记录了站点与纳凉空间之间的步行距离。"
     }
   ]
 }
