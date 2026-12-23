@@ -44,8 +44,12 @@ def _http_error(request: Request, status: int) -> HTTPError:
     return HTTPError(request.full_url, status, "test response", None, None)
 
 
-def test_deduplicates_url_and_keeps_every_body_and_reference_location(tmp_path, monkeypatch):
+@pytest.mark.parametrize("redirected", (False, True))
+def test_deduplicates_url_and_keeps_every_body_and_reference_location(
+    tmp_path, monkeypatch, redirected
+):
     url = "https://example.test/article"
+    destination = "https://example.test/final" if redirected else url
     report = _report(
         tmp_path,
         "\n".join(
@@ -63,7 +67,7 @@ def test_deduplicates_url_and_keeps_every_body_and_reference_location(tmp_path, 
 
     def urlopen(request: Request, timeout: float) -> _Response:
         requests.append(request)
-        return _Response(200, request.full_url)
+        return _Response(200, destination)
 
     monkeypatch.setattr(link_check_core, "_open_request", urlopen)
 
@@ -74,10 +78,26 @@ def test_deduplicates_url_and_keeps_every_body_and_reference_location(tmp_path, 
     assert result.checked_count == 1
     check = result.checks[0]
     assert check.status == "accessible"
+    assert check.url == url
+    assert check.final_url == destination
+    assert (f"最终地址：{destination}" in render_markdown(result)) == redirected
     assert check.duplicate
     citations = {citation.key: citation for citation in check.citations}
-    assert [location.line for location in citations["1"].locations] == [2, 3]
-    assert [location.line for location in citations["2"].locations] == [3]
+    first_line = "First use [1](<https://example.test/article>)."
+    repeated_line = "Repeated [1](<https://example.test/article>) and [2](<https://example.test/article>)."
+    assert [
+        (location.citation, location.chapter, location.line, location.column, location.context)
+        for location in citations["1"].locations
+    ] == [
+        ("[1]", "Findings", 2, first_line.index("[1]") + 1, first_line),
+        ("[1]", "Findings", 3, repeated_line.index("[1]") + 1, repeated_line),
+    ]
+    assert [
+        (location.citation, location.chapter, location.line, location.column, location.context)
+        for location in citations["2"].locations
+    ] == [
+        ("[2]", "Findings", 3, repeated_line.index("[2]") + 1, repeated_line),
+    ]
     assert [(reference.key, reference.line) for reference in citations["1"].references] == [
         ("1", 5)
     ]
@@ -87,11 +107,15 @@ def test_deduplicates_url_and_keeps_every_body_and_reference_location(tmp_path, 
 
 
 @pytest.mark.parametrize("head_status", (405, 501))
-def test_unsupported_head_falls_back_to_get_with_a_bounded_read(tmp_path, monkeypatch, head_status):
+@pytest.mark.parametrize("redirected", (False, True))
+def test_unsupported_head_falls_back_to_get_with_a_bounded_read(
+    tmp_path, monkeypatch, head_status, redirected
+):
     url = "https://example.test/large"
+    destination = "https://example.test/final" if redirected else url
     report = _report(tmp_path, f"# Findings\n[1](<{url}>)\n")
     requests: list[Request] = []
-    response = _Response(206, url, b"x" * 100)
+    response = _Response(206, destination, b"x" * 100)
 
     def urlopen(request: Request, timeout: float) -> _Response:
         requests.append(request)
@@ -108,6 +132,9 @@ def test_unsupported_head_falls_back_to_get_with_a_bounded_read(tmp_path, monkey
     assert requests[1].get_header("Range") == "bytes=0-6"
     assert response.read_sizes == [7]
     assert result.checks[0].status == "accessible"
+    assert result.checks[0].url == url
+    assert result.checks[0].final_url == destination
+    assert (f"最终地址：{destination}" in render_markdown(result)) == redirected
 
 
 def test_report_bibliography_takes_precedence_over_reordered_project_sources(tmp_path, monkeypatch):
@@ -208,6 +235,7 @@ def test_url_deduplication_keeps_trailing_slashes_but_ignores_fragments_and_defa
         (410, "clearly_broken"),
         (429, "restricted"),
         (500, "request_failed"),
+        (503, "request_failed"),
         (302, "request_failed"),
     ),
 )
@@ -228,7 +256,10 @@ def test_http_status_classifications_do_not_trigger_get_fallback(
 
     assert methods == ["HEAD"]
     assert result.checks[0].status == expected_status
+    assert (result.checks[0].status == "clearly_broken") == (http_status in {404, 410})
     assert result.checks[0].http_status == http_status
+    assert result.checks[0].final_url == url
+    assert "最终地址：" not in render_markdown(result)
 
 
 def test_timeout_is_not_classified_as_broken_or_retried_with_get(tmp_path, monkeypatch):
@@ -246,7 +277,11 @@ def test_timeout_is_not_classified_as_broken_or_retried_with_get(tmp_path, monke
 
     assert methods == ["HEAD"]
     assert result.checks[0].status == "request_failed"
+    assert result.checks[0].http_status is None
+    assert result.checks[0].final_url is None
+    assert result.count("clearly_broken") == 0
     assert "超时" in result.checks[0].detail
+    assert "最终地址：" not in render_markdown(result)
 
 
 def test_redirect_followed_by_success_is_explicitly_classified(tmp_path, monkeypatch):
@@ -264,8 +299,50 @@ def test_redirect_followed_by_success_is_explicitly_classified(tmp_path, monkeyp
     markdown = render_markdown(result)
 
     assert result.checks[0].status == "accessible"
+    assert result.checks[0].url == url
+    assert result.checks[0].final_url == destination
     assert "**可访问**" in markdown
     assert "HTTP 200；已跟随重定向" in markdown
+    assert f"最终地址：{destination}" in markdown
+    assert f"[打开链接](<{url}>)" in markdown
+
+
+@pytest.mark.parametrize(
+    ("http_status", "expected_status"),
+    (
+        (401, "authentication_required"),
+        (403, "restricted"),
+        (404, "clearly_broken"),
+        (410, "clearly_broken"),
+        (429, "restricted"),
+        (500, "request_failed"),
+        (302, "request_failed"),
+    ),
+)
+def test_redirect_final_url_is_preserved_for_http_errors(
+    tmp_path, monkeypatch, http_status, expected_status
+):
+    url = "https://example.test/redirect"
+    destination = "https://example.test/final"
+    report = _report(tmp_path, f"# Findings\n[1](<{url}>)\n")
+    methods: list[str] = []
+
+    def urlopen(request: Request, timeout: float):
+        methods.append(request.get_method())
+        raise HTTPError(destination, http_status, "test response", None, None)
+
+    monkeypatch.setattr(link_check_core, "_open_request", urlopen)
+
+    result = check_report_links(report)
+    markdown = render_markdown(result)
+
+    assert methods == ["HEAD"]
+    assert result.checks[0].url == url
+    assert result.checks[0].status == expected_status
+    assert result.checks[0].http_status == http_status
+    assert result.checks[0].final_url == destination
+    assert f"HTTP {http_status}" in markdown
+    assert f"最终地址：{destination}" in markdown
 
 
 def test_credentials_are_rejected_without_a_request_or_rendered_secrets(tmp_path, monkeypatch):
@@ -287,6 +364,7 @@ def test_credentials_are_rejected_without_a_request_or_rendered_secrets(tmp_path
     assert requested == []
     assert result.checks[0].url == "https://example.test/article"
     assert result.checks[0].status == "request_failed"
+    assert result.checks[0].final_url is None
     assert "认证凭据" in markdown
     assert "拒绝发送请求" in markdown
     assert "citation-user" not in markdown

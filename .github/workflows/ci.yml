@@ -38,6 +38,7 @@ jobs:
       - run: python scripts/smoke_research_run_compare.py
       - run: python scripts/smoke_research_report_catalog.py
       - run: python scripts/smoke_research_source_check.py
+      - run: python scripts/smoke_research_source_link_check.py
       - run: python scripts/smoke_research_source_coverage.py
       - run: python scripts/smoke_local_report_search.py
       - run: python scripts/smoke_local_passage_search.py

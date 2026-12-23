@@ -46,7 +46,7 @@ def test_cli_help_describes_five_statuses_and_safe_request_scope():
     for label in ("可访问", "明确失效", "需要身份验证", "访问受限", "请求失败"):
         assert label in help_text
     assert "所有关联引用编号及其正文位置" in help_text
-    assert "仅向引用链接发送HTTP请求" in help_text
+    assert "仅向引用链接及其重定向目标发送HTTP请求" in help_text
     assert "不会发送报告正文、项目JSON或模型配置中的凭据" in help_text
     assert "限量读取的GET复核" in help_text
     assert "不能覆盖项目或报告" in help_text
@@ -118,6 +118,8 @@ def test_cli_rejects_nonpositive_or_nonfinite_timeout_without_overwriting_output
     tmp_path, inputs, timeout
 ):
     project, report = inputs
+    original_project = project.read_bytes()
+    original_report = report.read_bytes()
     output = tmp_path / "existing-checklist.md"
     output.write_text("已有清单，请勿覆盖。\n", encoding="utf-8")
     original_output = output.read_bytes()
@@ -135,12 +137,15 @@ def test_cli_rejects_nonpositive_or_nonfinite_timeout_without_overwriting_output
     assert completed.stdout == ""
     assert "必须是正的有限数值" in completed.stderr
     assert "Traceback" not in completed.stderr
+    assert project.read_bytes() == original_project
+    assert report.read_bytes() == original_report
     assert output.read_bytes() == original_output
 
 
 @pytest.mark.parametrize("write_file", (False, True))
+@pytest.mark.parametrize("include_project", (False, True))
 def test_cli_checks_local_links_once_and_reports_all_statuses_and_locations(
-    tmp_path, inputs, write_file
+    tmp_path, inputs, write_file, include_project
 ):
     requests = []
     statuses = {
@@ -192,10 +197,14 @@ def test_cli_checks_local_links_once_and_reports_all_statuses_and_locations(
             + "\n",
             encoding="utf-8",
         )
+        original_project = project.read_bytes()
+        original_report = report.read_bytes()
         output = tmp_path / "checklist.md"
         if write_file:
             output.write_text("旧清单\n", encoding="utf-8")
-        arguments = [str(project), "--report", str(report), "--timeout", "1"]
+        arguments = ["--report", str(report), "--timeout", "1"]
+        if include_project:
+            arguments.insert(0, str(project))
         if write_file:
             arguments.extend(("--out", str(output)))
 
@@ -220,7 +229,20 @@ def test_cli_checks_local_links_once_and_reports_all_statuses_and_locations(
         assert "引用 [8]（来源8）：第 4 行" in markdown
         assert "章节“研究发现”" in markdown
         assert "参考资料 [1]：第 8 行" in markdown
-        assert "上下文：首次引用 [1]，重复引用 [1]，同一链接的另一来源 [8]。" in markdown
+        body_line = "首次引用 [1]，重复引用 [1]，同一链接的另一来源 [8]。"
+        assert (
+            f"引用 [1]（来源1）：第 4 行，第 {body_line.index('[1]') + 1} 列；"
+            f"章节“研究发现”；上下文：{body_line}"
+        ) in markdown
+        repeated_column = body_line.index("[1]", body_line.index("[1]") + 1) + 1
+        assert (
+            f"引用 [1]（来源1）：第 4 行，第 {repeated_column} 列；"
+            f"章节“研究发现”；上下文：{body_line}"
+        ) in markdown
+        assert (
+            f"引用 [8]（来源8）：第 4 行，第 {body_line.index('[8]') + 1} 列；"
+            f"章节“研究发现”；上下文：{body_line}"
+        ) in markdown
         assert requests.count(("HEAD", "/accessible", None)) == 1
         assert requests.count(("HEAD", "/fallback", None)) == 1
         assert requests.count(("GET", "/fallback", "bytes=0-4095")) == 1
@@ -233,7 +255,100 @@ def test_cli_checks_local_links_once_and_reports_all_statuses_and_locations(
             assert "# 报告引用链接检查" not in completed.stdout
             assert "上下文：" not in completed.stdout
             assert len(completed.stdout.splitlines()) == 2
+        assert project.read_bytes() == original_project
+        assert report.read_bytes() == original_report
     finally:
         server.shutdown()
         server.server_close()
         server_thread.join(timeout=2)
+
+
+@pytest.mark.parametrize(("http_status", "label"), ((200, "可访问"), (404, "明确失效")))
+@pytest.mark.parametrize("include_project", (False, True))
+def test_cli_shows_final_url_after_redirect_chain_without_rechecking_duplicates(
+    inputs, http_status, label, include_project
+):
+    requests = []
+    redirects = {"/redirect": "/intermediate", "/intermediate": "/final"}
+
+    class LinkHandler(BaseHTTPRequestHandler):
+        def do_HEAD(self):
+            requests.append((self.command, self.path))
+            if self.path in redirects:
+                self.send_response(302)
+                self.send_header("Location", redirects[self.path])
+            else:
+                self.send_response(http_status)
+            self.end_headers()
+
+        def log_message(self, format, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), LinkHandler)
+    server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+    server_thread.start()
+    try:
+        base_url = f"http://127.0.0.1:{server.server_port}"
+        url = f"{base_url}/redirect"
+        project, report = inputs
+        body_line = f"First [1](<{url}>) and duplicate [2](<{url}>)."
+        report.write_text(
+            f"# Redirects\n{body_line}\n",
+            encoding="utf-8",
+        )
+        original_project = project.read_bytes()
+        original_report = report.read_bytes()
+
+        arguments = ["--report", str(report), "--timeout", "1"]
+        if include_project:
+            arguments.insert(0, str(project))
+        completed = _run_cli(*arguments)
+
+        assert completed.returncode == 0, completed.stderr
+        assert completed.stderr == ""
+        assert "共检查 1 个不同的 HTTP(S) 链接" in completed.stdout
+        assert f"**{label}**" in completed.stdout
+        assert f"HTTP {http_status}" in completed.stdout
+        assert f"[打开链接](<{url}>)" in completed.stdout
+        assert f"最终地址：{base_url}/final" in completed.stdout
+        assert "重复链接：同一网址对应多个引用来源" in completed.stdout
+        for citation in ("[1]", "[2]"):
+            assert (
+                f"引用 {citation}（{citation[1:-1]}）：第 2 行，第 "
+                f"{body_line.index(citation) + 1} 列；章节“Redirects”；上下文：{body_line}"
+            ) in completed.stdout
+        assert requests == [
+            ("HEAD", "/redirect"),
+            ("HEAD", "/intermediate"),
+            ("HEAD", "/final"),
+        ]
+        assert project.read_bytes() == original_project
+        assert report.read_bytes() == original_report
+    finally:
+        server.shutdown()
+        server.server_close()
+        server_thread.join(timeout=2)
+
+
+@pytest.mark.parametrize("alias_type", ("direct", "symlink", "hardlink"))
+def test_cli_report_only_refuses_output_aliases(tmp_path, inputs, alias_type):
+    _, report = inputs
+    original_report = report.read_bytes()
+    output = report
+    if alias_type != "direct":
+        output = tmp_path / "report-output-alias.md"
+        if alias_type == "symlink":
+            output.symlink_to(report)
+        else:
+            os.link(report, output)
+    original_output = output.read_bytes()
+
+    completed = _run_cli("--report", str(report), "--out", str(output))
+
+    assert completed.returncode == 1
+    assert completed.stdout == ""
+    assert "检查清单输出路径不能覆盖" in completed.stderr
+    assert "待检查报告" in completed.stderr
+    assert "Traceback" not in completed.stderr
+    assert report.read_bytes() == original_report
+    assert output.read_bytes() == original_output
