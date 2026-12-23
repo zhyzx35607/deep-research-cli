@@ -111,28 +111,33 @@ deep-research report-export runs/海上风电研究.json \
 
 ## 安装与离线一键体验
 
-首次安装可能需要联网下载依赖；安装后，导出已有的 Markdown 报告无需联网、模型或 API 密钥，也不会修改原报告。已有本地资料时，也可离线运行 `import` 导入资料目录，再用 `report-html-export --sources` 生成网页。导出的单文件 HTML 可断网打开；其中指向原网页的 HTTP(S) 链接仍需联网。在仓库根目录运行以下命令，使用临时目录创建虚拟环境，导出并打开[社区图书馆脱敏示例](examples/html_report/report.md)：
+首次安装可能需要联网下载依赖；安装后，导出已有的 Markdown 报告无需联网、模型或 API 密钥，也不会修改原报告。已有本地资料时，也可离线运行 `import` 导入资料目录，再用 `report-html-export --sources` 生成网页。在仓库根目录复制运行以下命令，会创建临时虚拟环境、安装项目，并通过正式 CLI 将[社区图书馆脱敏示例](examples/offline_html/samples/report-zh.md)和配套来源 JSON 导出为单文件 HTML 后尝试用系统默认浏览器打开：
 
 ```sh
 export DEMO_DIR="$(mktemp -d)"
 python3 -m venv "$DEMO_DIR/venv"
 . "$DEMO_DIR/venv/bin/activate"
 python -m pip install -e .
-deep-research 导出网页报告 examples/html_report/report.md \
+deep-research 导出网页报告 examples/offline_html/samples/report-zh.md \
+  --sources examples/offline_html/samples/project-zh.json \
   --out "$DEMO_DIR/研究报告.html"
 python -c 'import os, webbrowser; from pathlib import Path; webbrowser.open((Path(os.environ["DEMO_DIR"]) / "研究报告.html").resolve().as_uri())'
 ```
 
+HTML 文件本身包含离线阅读所需内容，可断网打开；页面中指向原网页的 HTTP(S) 链接仍需联网。导出不会跟随链接下载原网页或外部附件，也不会把远程链接冒充为已嵌入的附件。若浏览器没有自动打开，可手动打开 `$DEMO_DIR/研究报告.html`；需要打印或保存为 PDF 时，在浏览器按 `Ctrl+P`（macOS 按 `Command+P`），再选择打印机或“另存为 PDF”（选项名称因浏览器而异）。
+
+示例故意保留缺失引用和不完整来源，CLI 的来源字段与摘录警告属于预期提示，不影响导出。报告内容及来源字段说明见[离线 HTML 脱敏示例](examples/offline_html/README.md)。
+
 **收件人**只需要一个 HTML 文件和浏览器，不用安装工具或启动服务器。发送前，可将 `$DEMO_DIR/研究报告.html` 单独复制到空文件夹，断网后双击打开，按以下步骤检查：
 
-1. 从目录进入“证据与发现”，点击正文中的 `[1]`，跳到“夜间开放试点通知”。
-2. 点击“↩ 返回证据与发现”，回到刚才的引用处；分别点击“入馆记录”和“研究结论”中的 `[2]`，同一来源会为每次引用分别提供回链。启用 JavaScript 时还可点击“↩ 返回刚才的引用”精确返回。
-3. 在“待补证据”中查看 `[9]` 的“缺失来源”提示：缺失条目不会伪造来源或生成无效跳转。
-4. 在“全文搜索”中输入 `186`，点击“研究结论”查看高亮的人次。搜索需要启用 JavaScript，目录和逐次引用回链不需要。
+1. 从目录进入“研究问题”，点击正文中的 `[1]`，跳到“周五夜间开放试点记录”，阅读已保存的摘录。
+2. 点击“↩ 返回研究问题”，回到刚才的引用处；再点击“观察结果”中的 `[1]`，同一来源会为每次引用分别提供回链。启用 JavaScript 时还可点击“↩ 返回刚才的引用”精确返回。
+3. 在“待补证据”中查看 `[9]` 的“缺失来源”提示，再点击 `[2]` 检查缺失字段和无本地摘录的提示：缺失信息不会被补造。
+4. 在“全文搜索”中输入 `186`，点击“观察结果”查看高亮的人次。搜索需要启用 JavaScript，目录和逐次引用回链不需要。
 
-导出不加载外部脚本、字体或样式，也不会下载来源网页；点击“查看联网原文（需要网络）”仍需联网。来源中已有的作者、日期、原始网址等信息会保留，但引用对应关系不代表来源真实性或报告结论已经认证。示例数据与 `example.org` 链接仅用于演示。
+导出不加载外部脚本、字体或样式；点击“查看联网原文（需要网络）”仍需联网。来源中已有的作者、日期、原始网址等信息会保留，但引用对应关系不代表来源真实性或报告结论已经认证。示例数据与 `example.org` 链接仅用于演示。
 
-已完成安装时，也可在仓库根目录一键导出同一份报告：
+已完成安装时，若只需体验不单独提供来源 JSON 的 Markdown 导出，也可在仓库根目录运行原有的独立示例：
 
 ```sh
 sh examples/html_report/run.sh
@@ -213,13 +218,16 @@ python scripts/smoke_offline_citation_html.py
 
 产物位于 `$TMPDIR/offline-citation-html-smoke/`：`cited-report.png` 和 `no-citations-report.png` 分别是两份网页截图，`navigation-verification.json` 记录跳转与检查结果；同目录还保留导入 JSON、两份 Markdown 和生成的 HTML，可双击 HTML 复查。
 
-若要用 Chromium 验收已有中文 Markdown 报告和来源 JSON 的独立网页导出，可在已安装 `playwright` 及匹配版本 Chromium 的环境中运行：
+若要用 Chromium 验收已有中文 Markdown 报告和来源 JSON 的独立网页导出，可先安装开发依赖，再复用环境中已有的 Chromium：
 
 ```sh
-python scripts/smoke_research_offline_html.py
+python -m pip install -e ".[dev]"
+export TMPDIR="${TMPDIR:-/tmp}"
+python scripts/smoke_research_offline_html.py \
+  --evidence-dir "$TMPDIR/research-offline-html-smoke/evidence"
 ```
 
-该烟测复用已有 Chromium 或系统 Chrome，不下载浏览器；找不到浏览器时会报错失败，而非跳过检查。临时输入 `report.md`、`project.json` 保存在 `$TMPDIR/research-offline-html-smoke/`；实际网页、截图、`verification.json`、`browser-verification.md` 和 `core-changes.diff` 保存在仓库的 `evidence/research-offline-html/`。CI 也会将这些材料作为与待测提交 SHA 对应的工作流产物上传。
+该烟测通过子进程调用已安装的正式 CLI，在临时目录生成脱敏报告和项目 JSON，再由断网 Chromium 打开导出的单文件 HTML；同时验证目录与引用双向跳转、外部请求拦截、HTML 转义、打印预览和 PDF 内容，并确认输入文件字节未变化。烟测复用已有 Chromium 或系统 Chrome，不下载浏览器；找不到浏览器时会报错失败，而非跳过检查。上述命令会把 `report.html`、输入副本、屏幕截图、打印截图、PDF、`verification.json` 和 `browser-verification.md` 保存在 `$TMPDIR/research-offline-html-smoke/evidence/`；CI 会归档这些证据及对应提交的差异材料。
 
 可在临时虚拟环境中通过正式 CLI 验证报告比较示例；脚本会检查生成的 Markdown、引用编号重排行为，并确认输入报告未被修改：
 

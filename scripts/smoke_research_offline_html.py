@@ -5,17 +5,18 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
+import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlsplit
 
-ROOT = Path(__file__).resolve().parents[1]
-WORKSPACE = Path(os.environ.get("TMPDIR", "/tmp")) / "research-offline-html-smoke"
 PROJECT = {
     "run_id": "research-offline-html-smoke",
     "question": "夜间公共空间使用情况",
@@ -38,6 +39,7 @@ PROJECT = {
             "url": "https://example.org/unused-interview",
             "text": "这份访谈记录尚未纳入报告正文。",
         },
+        {"id": "metadata-only", "title": "", "url": "", "text": ""},
     ],
 }
 SCRIPT_SENTINEL = "<script>window.__offlineResearchSmokePwned = true;</script>"
@@ -50,6 +52,8 @@ REPORT = f"""# 夜间公共空间研究
 ## 研究发现
 
 社区图书馆晚间入馆增加[1]；周五活动使用[2]，并再次引用[1]；尚未登记的来源[9]。
+
+另见[开放安排](https://example.org/visitor-note)。
 
 | 观测项 | 记录 |
 | --- | ---: |
@@ -101,28 +105,25 @@ Path(os.environ["RESEARCH_OFFLINE_HTML_GUARD_READY"]).touch()
 """
 
 
-def cli_environment() -> dict[str, str]:
-    guard_directory = WORKSPACE / "network-guard"
-    guard_directory.mkdir(parents=True, exist_ok=True)
+def cli_environment(workspace: Path) -> dict[str, str]:
+    guard_directory = workspace / "network-guard"
+    guard_directory.mkdir()
     (guard_directory / "sitecustomize.py").write_text(NETWORK_GUARD, encoding="utf-8")
     environment = os.environ.copy()
     environment.pop("PYTHONHOME", None)
-    environment["PYTHONPATH"] = os.pathsep.join(
-        path
-        for path in (str(guard_directory), str(ROOT / "src"), environment.get("PYTHONPATH", ""))
-        if path
-    )
+    environment["PYTHONPATH"] = str(guard_directory)
     environment["PYTHONDONTWRITEBYTECODE"] = "1"
-    environment["RESEARCH_OFFLINE_HTML_NETWORK_LOG"] = str(WORKSPACE / "cli-network-events.log")
-    environment["RESEARCH_OFFLINE_HTML_GUARD_READY"] = str(WORKSPACE / "cli-guard-ready")
+    environment["RESEARCH_OFFLINE_HTML_NETWORK_LOG"] = str(workspace / "cli-network-events.log")
+    environment["RESEARCH_OFFLINE_HTML_GUARD_READY"] = str(workspace / "cli-guard-ready")
     return environment
 
 
-def export_report(environment: dict[str, str], report: Path, project: Path, output: Path) -> str:
+def export_report(environment: dict[str, str], report: Path, project: Path, output: Path) -> None:
+    executable = shutil.which("deep-research", path=environment.get("PATH"))
+    if executable is None:
+        raise SystemExit("未找到已安装的 deep-research 命令；请先安装项目并激活其环境。")
     command = [
-        sys.executable,
-        "-m",
-        "deep_research",
+        executable,
         "导出网页报告",
         str(report),
         "--sources",
@@ -137,7 +138,7 @@ def export_report(environment: dict[str, str], report: Path, project: Path, outp
     print(f"执行正式 CLI：{shlex.join(command)}", flush=True)
     result = subprocess.run(
         command,
-        cwd=WORKSPACE,
+        cwd=report.parent,
         env=environment,
         capture_output=True,
         text=True,
@@ -154,7 +155,7 @@ def export_report(environment: dict[str, str], report: Path, project: Path, outp
     assert result.returncode == 0, f"正式 CLI 执行失败，退出码：{result.returncode}"
     assert output.is_file(), f"正式 CLI 未生成 HTML：{output}"
     assert "已导出离线 HTML 研究报告" in result.stdout
-    return shlex.join(command)
+    assert list(output.parent.iterdir()) == [output], "正式 CLI 必须仅生成一个自包含 HTML 文件"
 
 
 def cached_chromium(playwright: Any) -> Path:
@@ -209,7 +210,17 @@ def check_page(page: Any) -> dict[str, Any]:
     assert page.locator("#report-content script").count() == 0
     assert page.evaluate("window.__offlineResearchSmokePwned") is None
     assert page.locator("script[src], link[href], img, iframe, object, embed, source[src]").count() == 0
+    styles = page.locator("style, [style]").evaluate_all(
+        "nodes => nodes.map(node => node.tagName === 'STYLE' "
+        "? node.textContent : node.getAttribute('style')).join('\\n')"
+    )
+    assert styles and not re.search(r"@import\b|url\s*\(", styles, re.IGNORECASE), (
+        "页面 CSS 不得加载外部样式、图片或字体"
+    )
     assert page.evaluate("navigator.onLine") is False
+    expect(page.get_by_role("link", name="开放安排", exact=True)).to_have_attribute(
+        "href", "https://example.org/visitor-note"
+    )
 
     ids = page.locator("[id]").evaluate_all("nodes => nodes.map(node => node.id)")
     assert len(ids) == len(set(ids)), "页面含重复锚点"
@@ -253,7 +264,7 @@ def check_page(page: Any) -> dict[str, Any]:
         expect(citation).to_be_in_viewport()
         backlinks.append({"citation": f"#{citation_ids[index]}", "source": target})
 
-    for number, source_data in enumerate(PROJECT["sources"], 1):
+    for number, source_data in enumerate(PROJECT["sources"][:3], 1):
         source = page.locator(f"#source-{number}")
         expect(source.locator("h3")).to_contain_text(source_data["title"])
         expect(source.locator(".source-url a")).to_have_attribute("href", source_data["url"])
@@ -263,13 +274,24 @@ def check_page(page: Any) -> dict[str, Any]:
     expect(unused.locator("h3")).to_contain_text("尚未引用的访谈记录")
     expect(unused.locator(".backlinks")).to_contain_text("此来源未在所选章节中引用。")
     assert unused.locator(".backlink").count() == 0
-    assert page.locator(".source-card").count() == 3
+    incomplete = page.locator("#source-4")
+    incomplete.scroll_into_view_if_needed()
+    expect(incomplete.locator("h3")).to_have_text("[4] metadata-only")
+    expect(incomplete.locator("h3")).to_be_visible()
+    expect(incomplete.locator(".source-url")).to_have_text("未保存原文链接。")
+    expect(incomplete.locator(".source-url")).to_be_visible()
+    expect(incomplete.locator(".source-empty")).to_have_text("此来源未保存正文摘录。")
+    expect(incomplete.locator(".source-empty")).to_be_visible()
+    assert incomplete.locator(".source-url a, .source-excerpt").count() == 0
+    assert page.locator(".source-card").count() == 4
     return {
         "标题": "夜间公共空间研究",
         "章节目录点击": toc_round_trips,
         "引用来源往返": backlinks,
-        "来源数量": 3,
+        "来源数量": 4,
         "缺失来源提示": "通过",
+        "缺标题、网址与摘录降级显示": "通过",
+        "外部原文及正文链接保留": "通过",
         "原始 HTML 已转义": "通过",
         "表格与代码块": "通过",
         "资源自包含": "通过",
@@ -279,76 +301,119 @@ def check_page(page: Any) -> dict[str, Any]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--evidence-dir", type=Path, default=ROOT / "evidence" / "research-offline-html",
-        help="保存 HTML、截图和验收记录的目录",
+        "--evidence-dir", type=Path,
+        help="保存 HTML、屏幕/打印截图、PDF 和验收记录；默认在 TMPDIR 新建目录",
     )
-    evidence = parser.parse_args().evidence_dir.resolve()
+    arguments = parser.parse_args()
     try:
         from playwright.sync_api import sync_playwright
     except ImportError as error:
         raise SystemExit("当前 Python 环境未安装 Playwright；不会安装依赖或浏览器。") from error
 
-    WORKSPACE.mkdir(parents=True, exist_ok=True)
+    evidence = (
+        arguments.evidence_dir.resolve()
+        if arguments.evidence_dir
+        else Path(tempfile.mkdtemp(prefix="research-offline-html-evidence-"))
+    )
     evidence.mkdir(parents=True, exist_ok=True)
-    project_path = WORKSPACE / "project.json"
-    report_path = WORKSPACE / "report.md"
     output_path = evidence / "report.html"
     screenshot_path = evidence / "report.png"
+    print_screenshot_path = evidence / "report-print.png"
+    pdf_path = evidence / "report.pdf"
     verification_path = evidence / "verification.json"
     notes_path = evidence / "browser-verification.md"
-    for artifact in (output_path, screenshot_path, verification_path, notes_path):
+    for artifact in (
+        output_path, screenshot_path, print_screenshot_path, pdf_path, verification_path, notes_path,
+    ):
         artifact.unlink(missing_ok=True)
-    project_path.write_text(json.dumps(PROJECT, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    report_path.write_text(REPORT, encoding="utf-8")
-    original_inputs = {
-        project_path: project_path.read_bytes(),
-        report_path: report_path.read_bytes(),
-    }
-    environment = cli_environment()
-    export_report(environment, report_path, project_path, output_path)
-    assert all(path.read_bytes() == original for path, original in original_inputs.items()), (
-        "HTML 导出修改了输入项目或 Markdown 报告"
-    )
-
     page_errors: list[str] = []
     console_errors: list[str] = []
     non_local_requests: list[str] = []
-    with sync_playwright() as playwright:
-        executable = cached_chromium(playwright)
-        browser = playwright.chromium.launch(executable_path=str(executable))
-        context = browser.new_context(offline=True, viewport={"width": 1365, "height": 1000})
-
-        def audit_request(route: Any) -> None:
-            scheme = urlsplit(route.request.url).scheme
-            if scheme in {"file", "data", "about"}:
-                route.continue_()
-            else:
-                non_local_requests.append(route.request.url)
-                route.abort()
-
-        context.route("**/*", audit_request)
-        page = context.new_page()
-        page.on("pageerror", lambda error: page_errors.append(str(error)))
-        page.on(
-            "console",
-            lambda message: console_errors.append(message.text)
-            if message.type == "error"
-            else None,
+    with tempfile.TemporaryDirectory(prefix="research-offline-html-smoke-") as directory:
+        workspace = Path(directory)
+        project_path = workspace / "project.json"
+        report_path = workspace / "report.md"
+        export_directory = workspace / "export"
+        export_directory.mkdir()
+        project_path.write_text(
+            json.dumps(PROJECT, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
         )
-        page.goto(output_path.resolve().as_uri(), wait_until="load")
-        page_result = check_page(page)
-        page.goto(output_path.resolve().as_uri(), wait_until="load")
-        page.screenshot(path=str(screenshot_path), full_page=True)
-        browser_version = browser.version
-        context.close()
-        browser.close()
+        report_path.write_text(REPORT, encoding="utf-8")
+        shutil.copyfile(project_path, evidence / "project.json")
+        shutil.copyfile(report_path, evidence / "report.md")
+        original_inputs = {
+            project_path: project_path.read_bytes(),
+            report_path: report_path.read_bytes(),
+        }
+        environment = cli_environment(workspace)
+        exported_html = export_directory / "report.html"
+        export_report(environment, report_path, project_path, exported_html)
+        assert all(path.read_bytes() == original for path, original in original_inputs.items()), (
+            "HTML 导出修改了输入项目或 Markdown 报告"
+        )
+        shutil.copyfile(exported_html, output_path)
+
+        with sync_playwright() as playwright:
+            from playwright.sync_api import expect
+            from pypdf import PdfReader
+
+            executable = cached_chromium(playwright)
+            browser = playwright.chromium.launch(executable_path=str(executable))
+            context = browser.new_context(offline=True, viewport={"width": 1365, "height": 1000})
+
+            def audit_request(route: Any) -> None:
+                if urlsplit(route.request.url).scheme in {"file", "data", "about"}:
+                    route.continue_()
+                else:
+                    non_local_requests.append(route.request.url)
+                    route.abort()
+
+            context.route("**/*", audit_request)
+            page = context.new_page()
+            page.on("pageerror", lambda error: page_errors.append(str(error)))
+            page.on(
+                "console",
+                lambda message: console_errors.append(message.text)
+                if message.type == "error"
+                else None,
+            )
+            page.goto(output_path.resolve().as_uri(), wait_until="load")
+            page_result = check_page(page)
+            page.goto(output_path.resolve().as_uri(), wait_until="load")
+            page.screenshot(path=str(screenshot_path), full_page=True)
+            page.emulate_media(media="print")
+            assert page.evaluate("matchMedia('print').matches")
+            expect(page.locator(".sidebar")).not_to_be_visible()
+            expect(page.locator("footer")).not_to_be_visible()
+            expect(page.locator("h1")).to_be_visible()
+            expect(page.locator("#report-content table")).to_be_visible()
+            for source in page.locator(".source-card").all():
+                expect(source).to_be_visible()
+            page.screenshot(path=str(print_screenshot_path), full_page=True)
+            pdf_bytes = page.pdf(path=str(pdf_path), format="A4", print_background=True)
+            assert pdf_bytes.startswith(b"%PDF-"), "打印未生成有效 PDF"
+            pdf = PdfReader(pdf_path)
+            extracted_text = "\n".join(part.extract_text() or "" for part in pdf.pages)
+            pdf_text = re.sub(r"\s+", "", unicodedata.normalize("NFKC", extracted_text))
+            for required in (
+                "夜间公共空间研究", "观测项", "38人次", "https://example.org/library-record",
+                "metadata-only", "未保存原文链接。", "此来源未保存正文摘录。",
+            ):
+                assert required in pdf_text, f"打印 PDF 缺少正文或来源信息：{required}"
+            page_result["打印媒体与 PDF"] = {"状态": "通过", "PDF 页数": len(pdf.pages)}
+            for screenshot in (screenshot_path, print_screenshot_path):
+                assert screenshot.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
+            browser_version = browser.version
+            context.close()
+            browser.close()
+
+        assert all(path.read_bytes() == original for path, original in original_inputs.items()), (
+            "导出或浏览器阅读修改了输入项目或 Markdown 报告"
+        )
 
     assert not non_local_requests, f"浏览器发出非本地请求：{non_local_requests}"
     assert not page_errors, f"页面脚本异常：{page_errors}"
     assert not console_errors, f"浏览器控制台错误：{console_errors}"
-    assert all(path.read_bytes() == original for path, original in original_inputs.items()), (
-        "导出或浏览器阅读修改了输入项目或 Markdown 报告"
-    )
     record = {
         "状态": "通过",
         "实测时间": datetime.now(timezone.utc).isoformat(),
@@ -357,9 +422,7 @@ def main() -> None:
         "浏览器可执行文件": executable.name,
         "正式 CLI 命令（路径已匿名化）": shlex.join(
             [
-                "python",
-                "-m",
-                "deep_research",
+                "deep-research",
                 "导出网页报告",
                 report_path.name,
                 "--sources",
@@ -370,8 +433,12 @@ def main() -> None:
         ),
         "HTML": output_path.name,
         "截图": screenshot_path.name,
+        "打印截图": print_screenshot_path.name,
+        "打印 PDF": pdf_path.name,
+        "单文件 HTML 输出": True,
         "页面验收": page_result,
         "禁网守卫已启用": True,
+        "CLI 使用已安装入口（未注入源码路径）": True,
         "CLI 网络事件": [],
         "浏览器非本地请求": non_local_requests,
         "页面错误": page_errors,
@@ -388,15 +455,18 @@ def main() -> None:
         "- 正式 CLI 启用禁网审计；浏览器 offline=True、navigator.onLine=false。\n"
         "- 通过 file:// 阅读，实际点击全部目录、三处引用和精确返回链接。\n"
         "- 全部来源标题、原始网址、本地摘录，以及表格、两段代码块均核对通过。\n"
-        "- 缺失来源明确提示，原始 HTML 安全转义；外网请求及页面错误均为零。\n"
+        "- 缺失来源明确提示；缺标题、网址与摘录的来源显示降级信息，不伪造内容。\n"
+        "- 原始 HTML 安全转义；不加载远程脚本、样式或字体；外网请求及页面错误均为零。\n"
+        "- print 媒体隐藏导航侧栏及页脚，保留正文、表格和来源；实际打印 PDF 并核对文本。\n"
         "- 导出及阅读前后，项目 JSON 与 Markdown 输入字节完全不变。\n"
-        "- HTML：`report.html`；截图：`report.png`；逐项结果：`verification.json`。\n\n"
+        "- HTML：`report.html`；截图：`report.png`、`report-print.png`；打印：`report.pdf`。\n"
+        "- 逐项结果：`verification.json`；测试输入在临时目录生成，脱敏副本保存在验收目录。\n\n"
         f"## 正式 CLI 命令（路径已匿名化）\n\n```sh\n{record['正式 CLI 命令（路径已匿名化）']}\n```\n\n"
         "演示材料及 example.org 网址均为虚构；本验收不认证来源真实性或研究结论。\n",
         encoding="utf-8",
     )
-    print("研究报告离线 HTML 冒烟通过：目录、引用回链、内容安全和零外网请求均通过。")
-    print(f"HTML 与截图：{evidence}")
+    print("研究报告离线 HTML 冒烟通过：目录、引用回链、缺字段、打印及零外网请求均通过。")
+    print(f"HTML、屏幕/打印截图与 PDF：{evidence}")
     print(f"导航验收记录：{verification_path}")
 
 

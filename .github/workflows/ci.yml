@@ -75,7 +75,7 @@ jobs:
           BASELINE_SHA="$(git merge-base "$EXPECTED_SHA" origin/main)"
           printf '%s\n' "$BASELINE_SHA" > "$TMPDIR/research-offline-html-smoke/baseline-sha.txt"
           git diff --binary "$BASELINE_SHA" "$EXPECTED_SHA" > "$TMPDIR/research-offline-html-smoke/baseline-diff.diff"
-          git diff --binary "$BASELINE_SHA" "$EXPECTED_SHA" -- .github/workflows/ci.yml README.md examples/renewables-run.json scripts/smoke_research_offline_html.py src/deep_research/offline_report_site/core.py tests/test_report_html_export_cli.py tests/test_offline_report_site_cli.py > "$TMPDIR/research-offline-html-smoke/focused-diff.diff"
+          git diff --binary "$BASELINE_SHA" "$EXPECTED_SHA" -- .github/workflows/ci.yml README.md examples/offline_html scripts/smoke_research_offline_html.py src/deep_research/offline_report_site/core.py tests/test_report_html_export_cli.py tests/test_offline_report_site_cli.py > "$TMPDIR/research-offline-html-smoke/focused-diff.diff"
           {
             printf '任务基线：%s\n待测提交：%s\n' "$BASELINE_SHA" "$EXPECTED_SHA"
             if git diff --quiet "$BASELINE_SHA" "$EXPECTED_SHA" -- src/deep_research/cli.py; then
@@ -105,13 +105,15 @@ jobs:
           name: research-offline-html-${{ env.EXPECTED_SHA }}
           if-no-files-found: error
           path: |
-            ${{ runner.temp }}/research-offline-html-smoke/report.md
-            ${{ runner.temp }}/research-offline-html-smoke/project.json
             ${{ runner.temp }}/research-offline-html-smoke/baseline-sha.txt
             ${{ runner.temp }}/research-offline-html-smoke/baseline-diff.diff
             ${{ runner.temp }}/research-offline-html-smoke/focused-diff.diff
             ${{ runner.temp }}/research-offline-html-smoke/formal-cli-integration.txt
             ${{ runner.temp }}/research-offline-html-smoke/evidence/report.html
+            ${{ runner.temp }}/research-offline-html-smoke/evidence/report.md
+            ${{ runner.temp }}/research-offline-html-smoke/evidence/project.json
             ${{ runner.temp }}/research-offline-html-smoke/evidence/report.png
+            ${{ runner.temp }}/research-offline-html-smoke/evidence/report-print.png
+            ${{ runner.temp }}/research-offline-html-smoke/evidence/report.pdf
             ${{ runner.temp }}/research-offline-html-smoke/evidence/verification.json
             ${{ runner.temp }}/research-offline-html-smoke/evidence/browser-verification.md
