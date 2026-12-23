@@ -1223,7 +1223,7 @@ python scripts/smoke_research_source_check.py
 
 ## 检查引用链接并定位正文
 
-`citation-link-check` 从已保存的研究项目 JSON 和 Markdown 报告中读取引用链接，输出带可点击链接的简体中文 Markdown 检查清单。它是独立命令，不改变下面已有的 `citation-check` 或离线 `citation-audit` 的行为。
+`citation-link-check` 从本地 Markdown 报告中读取引用链接；可附已保存的研究项目 JSON，用于补全编号引用，输出带可点击链接的简体中文 Markdown 检查清单。这是显式联网的可访问性检查；只需离线核对引用编号和文末来源条目时，请使用 `citation-audit`。它是独立命令，不改变下面已有的 `citation-check` 或 `citation-audit` 的行为。
 
 ```sh
 deep-research citation-link-check runs/研究.json \
@@ -1232,23 +1232,39 @@ deep-research citation-link-check runs/研究.json \
   --timeout 5
 ```
 
+如果报告本身已经包含可解析的 HTTP(S) 链接，也可以省略项目 JSON：
+
+```sh
+deep-research citation-link-check --report runs/报告.md --out runs/引用链接检查.md --timeout 5
+```
+
+可在 [`examples/source_link_check`](examples/source_link_check/README.md) 查看本地 HTTP 端到端示例；它调用同一个正式 CLI，演示成功、重定向、明确失效、访问受限和请求失败，并核对全部报告引用位置及输入文件不变。无需外网的自动冒烟检查是：
+
+```sh
+python scripts/smoke_research_source_link_check.py
+```
+
 链接状态分为以下五类，HTTP 状态码和请求结果会保留在清单中：
 
-- **可访问**：收到成功响应，包括成功跟随重定向后收到成功响应；清单会注明重定向。
-- **明确失效**：HTTP 404 或 410，表示检查时服务器明确报告资源不存在或已移除。
-- **需要身份验证**：HTTP 401；需要登录或其他认证，不能据此认定链接失效。
-- **访问受限**：HTTP 403 或 429；可能是权限、反爬或限流限制，不等于资源不存在。
-- **请求失败**：超时、连接失败、服务器 5xx 或其他未能确认可访问的响应；不表示链接不存在。
+| 状态 | 响应或请求结果 | 结果解读 |
+| --- | --- | --- |
+| 可访问 | HTTP 2xx，包括成功跟随重定向后的响应 | 当时收到成功响应；清单会注明重定向，不代表页面内容已经核实。 |
+| 明确失效 | HTTP 404 或 410 | 检查时服务器明确报告资源不存在或已移除。 |
+| 需要身份验证 | HTTP 401 | 需要登录或其他认证，不能据此认定链接失效。 |
+| 访问受限 | HTTP 403 或 429 | 可能是权限、反爬或限流限制，不等于资源不存在。 |
+| 请求失败 | 超时、连接失败、服务器 5xx、未能跟随重定向等 | 未能确认可访问，不表示链接不存在。 |
 
-命令先使用 HEAD 检查；服务器返回 405 或 501、不支持 HEAD 时，改用带 `Range` 请求头的 GET，并最多读取 4096 字节。按 URL 去重检查，同一网址仍会列出全部关联引用编号、来源条目、章节，以及每次正文引用的行、列和上下文；重定向和 HEAD 回退可能产生额外请求。
+只有 HTTP 404/410 会归类为“明确失效”；不要把需要身份验证、访问受限或请求失败一并当作失效链接。
+
+命令先使用 HEAD 检查；服务器返回 405 或 501、不支持 HEAD 时，改用带 `Range` 请求头的 GET，并最多读取 4096 字节。按 URL 去重检查，同一网址仍会列出全部关联引用编号、来源条目、章节，以及每次正文引用的行、列和上下文；重定向和 HEAD 回退可能产生额外请求。发生重定向时，清单保留原始链接，并在状态详情中显示最终地址（`final_url`）。
 
 只有显式执行此命令才会联网，无需模型或 API 密钥。请求不发送报告正文、项目 JSON、模型配置或其中的凭据，也不使用 URL 中的用户名和密码；但 URL 本身的查询参数仍会随请求发送，其中可能包含令牌等敏感信息，执行前请检查链接。命令不会修改原报告或研究项目 JSON。
 
 省略 `--out` 时，清单打印到终端；指定时会创建所需目录并写入 Markdown，输出路径不能覆盖报告或项目 JSON。`--timeout` 是单次请求的超时秒数，默认 5 秒，必须为正的有限数。成功生成清单返回退出码 `0`，即使清单包含失效或受限链接；文件读取、解析、参数值或输出错误返回 `1`，命令行参数用法错误返回 `2`。请阅读清单分类，不要仅凭退出码判断链接是否有效。
 
-检查结果只反映当前网络环境和当时的响应，不验证页面内容是否支持报告主张，也不保证来源可靠、页面未发生变化或链接之后仍然有效。只检查可解析的 HTTP(S) 引用链接，不抓取完整网页；若只需离线检查引用编号，请使用 `citation-audit`。
+检查结果只反映当前网络环境和当时的响应。HTTP 可访问不代表内容真实、来源可靠或报告主张得到支持，也不保证页面未发生变化或链接之后仍然有效。命令只检查可解析的 HTTP(S) 引用链接，不抓取完整网页。
 
-无需真实外网、模型或凭据的本地冒烟检查：
+无需真实外网、模型或凭据的通用本地冒烟检查：
 
 ```sh
 python scripts/smoke_citation_link_check.py
@@ -1707,6 +1723,7 @@ python scripts/smoke_research_html_report.py
 python scripts/smoke_research_run_compare.py
 python scripts/smoke_research_report_catalog.py
 python scripts/smoke_research_source_check.py
+python scripts/smoke_research_source_link_check.py
 python scripts/smoke_research_source_coverage.py
 python scripts/smoke_local_report_search.py
 python scripts/smoke_local_passage_search.py

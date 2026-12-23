@@ -1,0 +1,35 @@
+{
+  "run_id": "source-link-check-example",
+  "sources": [
+    {
+      "id": "1",
+      "title": "本地正常资料",
+      "url": "http://127.0.0.1:8769/success"
+    },
+    {
+      "id": "2",
+      "title": "本地旧资料地址",
+      "url": "http://127.0.0.1:8769/redirect"
+    },
+    {
+      "id": "3",
+      "title": "本地已移除资料",
+      "url": "http://127.0.0.1:8769/missing"
+    },
+    {
+      "id": "4",
+      "title": "本地受限资料",
+      "url": "http://127.0.0.1:8769/restricted"
+    },
+    {
+      "id": "5",
+      "title": "本地慢响应资料",
+      "url": "http://127.0.0.1:8769/timeout"
+    },
+    {
+      "id": "6",
+      "title": "正常资料的同址副本",
+      "url": "http://127.0.0.1:8769/success"
+    }
+  ]
+}

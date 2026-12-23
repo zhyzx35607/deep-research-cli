@@ -1658,19 +1658,31 @@ def _parser() -> argparse.ArgumentParser:
 
     citation_link_check = commands.add_parser(
         "citation-link-check",
-        help="检查报告引用链接状态并定位正文引用",
+        help="主动检查报告引用链接的可访问性并定位正文引用",
         description=(
-            "从已保存的研究项目和 Markdown 报告中读取引用链接，对相同链接只请求一次，"
-            "并列出所有关联引用编号及其正文位置。状态分为可访问、明确失效、需要身份验证、"
-            "访问受限和请求失败。仅向引用链接发送 HTTP 请求，不会发送报告正文、项目 JSON "
+            "读取本地 Markdown 报告中的引用链接，可选用已保存的研究项目补全编号引用，"
+            "按 URL 去重检查，并列出所有关联引用编号及其正文位置。"
+            "状态分为可访问、明确失效、需要身份验证、"
+            "访问受限和请求失败；请求失败表示状态不确定、暂时无法判断，不等同于链接失效。"
+            "仅在显式执行本命令时联网，不会随离线搜索或报告导出自动执行。"
+            "本检查不核实页面内容真实性、来源可靠性或报告主张。"
+            "仅向引用链接及其重定向目标发送 HTTP 请求，不会发送报告正文、项目 JSON "
             "或模型配置中的凭据；不支持 HEAD 的链接会使用限量读取的 GET 复核。"
         ),
     )
     citation_link_check.add_argument(
-        "project", type=Path, metavar="项目", help="已保存的研究项目 JSON 文件"
+        "project",
+        nargs="?",
+        type=Path,
+        metavar="项目",
+        help="可选的已保存研究项目 JSON 文件；省略时仅检查报告内可解析的链接",
     )
     citation_link_check.add_argument(
-        "--report", type=Path, required=True, metavar="报告", help="待检查的本地 Markdown 报告"
+        "--report",
+        type=Path,
+        required=True,
+        metavar="报告",
+        help="待检查的本地 UTF-8 Markdown 报告（必填；可不提供项目）",
     )
     citation_link_check.add_argument(
         "--out",
@@ -4584,6 +4596,8 @@ def _citation_link_check(args: argparse.Namespace) -> int:
     if args.out:
         output = args.out.resolve()
         for input_path, label in ((args.project, "研究项目"), (args.report, "待检查报告")):
+            if input_path is None:
+                continue
             if output == input_path.resolve() or (
                 output.exists() and input_path.exists() and output.samefile(input_path)
             ):
@@ -4601,7 +4615,7 @@ def _citation_link_check(args: argparse.Namespace) -> int:
             f"明确失效 {result.count('clearly_broken')} 个、"
             f"需要身份验证 {result.count('authentication_required')} 个、"
             f"访问受限 {result.count('restricted')} 个、"
-            f"请求失败 {result.count('request_failed')} 个。"
+            f"请求失败 {result.count('request_failed')} 个（状态不确定，暂时无法判断）。"
         )
     else:
         sys.stdout.write(rendered)

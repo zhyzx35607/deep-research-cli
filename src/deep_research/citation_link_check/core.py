@@ -51,6 +51,7 @@ class CitationLinkCheck:
     http_status: int | None = None
     detail: str = ""
     citations: tuple[CitationLinkCitation, ...] = field(default_factory=tuple)
+    final_url: str | None = None
 
     @property
     def duplicate(self) -> bool:
@@ -146,41 +147,43 @@ def _classify_status(status: int | None) -> tuple[str, str]:
 
 def _request_status(
     url: str, method: str, timeout: float, max_bytes: int
-) -> tuple[int | None, bool, str, bool]:
+) -> tuple[int | None, bool, str, str | None]:
     headers = {"Range": f"bytes=0-{max_bytes - 1}"} if method == "GET" else {}
     request = Request(url, method=method, headers=headers)
+    final_url = None
     try:
         with _open_request(request, timeout=timeout) as response:
             status = response.getcode()
-            redirected = response.geturl() != url
+            final_url = response.geturl()
             if method == "GET":
                 response.read(max_bytes)
-            return status, False, "", redirected
+            return status, False, "", final_url
     except HTTPError as error:
         status = error.code
+        final_url = error.geturl()
         error.close()
         if method == "HEAD" and status in {405, 501}:
-            return None, True, "", False
-        return status, False, "", False
+            return None, True, "", final_url
+        return status, False, "", final_url
     except (URLError, TimeoutError, OSError, HTTPException, ValueError) as error:
         reason = getattr(error, "reason", None)
         if isinstance(error, TimeoutError) or isinstance(reason, TimeoutError):
-            return None, False, "请求超时", False
-        return None, False, "连接或请求失败", False
+            return None, False, "请求超时", final_url
+        return None, False, "连接或请求失败", final_url
 
 
-def _check_url(url: str, timeout: float, max_bytes: int) -> tuple[str, int | None, str]:
-    status, fallback, detail, redirected = _request_status(url, "HEAD", timeout, max_bytes)
+def _check_url(url: str, timeout: float, max_bytes: int) -> tuple[str, int | None, str, str | None]:
+    status, fallback, detail, final_url = _request_status(url, "HEAD", timeout, max_bytes)
     if detail:
-        return "request_failed", None, detail
+        return "request_failed", None, detail, final_url
     if fallback:
-        status, _, detail, redirected = _request_status(url, "GET", timeout, max_bytes)
+        status, _, detail, final_url = _request_status(url, "GET", timeout, max_bytes)
         if detail:
-            return "request_failed", None, detail
+            return "request_failed", None, detail, final_url
     classification, detail = _classify_status(status)
-    if redirected and classification == "accessible":
-        return "accessible", status, f"HTTP {status}；已跟随重定向"
-    return classification, status, detail
+    if final_url and final_url != url and classification == "accessible":
+        detail = f"{detail}；已跟随重定向"
+    return classification, status, detail, final_url
 
 
 def _add_citation(
@@ -211,6 +214,32 @@ def _resolved_source(
     return by_number.get(key) if key.isdigit() else by_key.get(key)
 
 
+def _source_indexes_with_report_fallback(
+    run_sources: list[_Source], report_references: list[_Source]
+) -> tuple[dict[str, _Source], dict[str, _Source]]:
+    by_key, by_number = _source_indexes(run_sources)
+    for reference in report_references:
+        source = reference
+        if not reference.url:
+            fallback = (
+                by_number.get(reference.key)
+                if reference.key.isdigit()
+                else by_key.get(reference.key)
+            )
+            if fallback is not None and fallback.url:
+                source = _Source(
+                    key=reference.key,
+                    title=reference.title or fallback.title,
+                    url=fallback.url,
+                    anchor=reference.anchor,
+                    line=reference.line,
+                )
+        by_key[reference.key] = source
+        if reference.key.isdigit():
+            by_number[reference.key] = source
+    return by_key, by_number
+
+
 def check_report_links(
     report_path: str | Path,
     run_path: str | Path | None = None,
@@ -232,11 +261,7 @@ def check_report_links(
     report_text = report_file.read_text(encoding="utf-8")
     report_references, uses = _report_references_and_uses(report_text)
     run_sources = _load_run_sources(run_path)
-    by_key, by_number = _source_indexes(run_sources)
-    for reference in report_references:
-        by_key[reference.key] = reference
-        if reference.key.isdigit():
-            by_number[reference.key] = reference
+    by_key, by_number = _source_indexes_with_report_fallback(run_sources, report_references)
 
     groups: dict[str, _LinkBuilder] = {}
 
@@ -298,9 +323,14 @@ def check_report_links(
     checks = []
     for group in groups.values():
         if group.blocked_reason:
-            status, http_status, detail = "request_failed", None, group.blocked_reason
+            status, http_status, detail, final_url = (
+                "request_failed",
+                None,
+                group.blocked_reason,
+                None,
+            )
         else:
-            status, http_status, detail = _check_url(group.url, timeout, max_bytes)
+            status, http_status, detail, final_url = _check_url(group.url, timeout, max_bytes)
         citations = tuple(
             CitationLinkCitation(
                 key=citation.key,
@@ -315,12 +345,15 @@ def check_report_links(
             )
             for citation in group.citations.values()
         )
-        checks.append(CitationLinkCheck(group.url, status, http_status, detail, citations))
+        checks.append(
+            CitationLinkCheck(group.url, status, http_status, detail, citations, final_url)
+        )
     return CitationLinkCheckResult(str(report_file), tuple(checks))
 
 
 def render_markdown(result: CitationLinkCheckResult) -> str:
     """Render citation-link results with all associated report locations."""
+    scope_note = "可访问不代表内容真实；本检查不核实页面内容真实性、来源可靠性或报告主张。"
     labels = {
         "accessible": "可访问",
         "clearly_broken": "明确失效",
@@ -339,12 +372,13 @@ def render_markdown(result: CitationLinkCheckResult) -> str:
             f"可访问 {counts['accessible']} 个、"
             f"明确失效 {counts['clearly_broken']} 个、"
             f"需要身份验证 {counts['authentication_required']} 个、"
-            f"访问受限 {counts['restricted']} 个、请求失败 {counts['request_failed']} 个。"
+            f"访问受限 {counts['restricted']} 个、请求失败 {counts['request_failed']} 个"
+            "（暂时无法判断）。"
         ),
         "",
     ]
     if not result.checks:
-        lines.extend(("未找到可检查的 HTTP(S) 引用链接。", ""))
+        lines.extend(("未找到可检查的 HTTP(S) 引用链接。", "", scope_note, ""))
         return "\n".join(lines)
 
     lines.extend(("## 检查明细", ""))
@@ -354,6 +388,8 @@ def render_markdown(result: CitationLinkCheckResult) -> str:
         status_detail = check.detail or (
             f"HTTP {check.http_status}" if check.http_status is not None else label
         )
+        if check.final_url and check.final_url != check.url:
+            status_detail += f"；最终地址：{check.final_url}"
         lines.append(f"- **{label}** [打开链接](<{check.url}>)；{status_detail}{duplicate_note}")
         for citation in check.citations:
             labels_text = (
@@ -376,11 +412,13 @@ def render_markdown(result: CitationLinkCheckResult) -> str:
             if not citation.locations and not citation.references:
                 lines.append(f"  - 引用 {labels_text}{title}：报告中未找到正文位置")
     lines.append("")
-    if counts["restricted"] or counts["request_failed"]:
+    if counts["authentication_required"] or counts["restricted"] or counts["request_failed"]:
         lines.extend(
             (
                 "访问受限、超时或请求失败不代表链接已失效；403、429 和网络故障不会标记为明确失效。",
+                "401 需要身份验证，也不会标记为明确失效；请求失败表示暂时无法判断链接是否失效。",
                 "",
             )
         )
+    lines.extend((scope_note, ""))
     return "\n".join(lines)
