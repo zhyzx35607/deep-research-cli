@@ -951,7 +951,21 @@ python scripts/smoke_research_report_catalog.py
 
 `report-search` 递归搜索 `--dir` 目录及其子目录中的研究报告 JSON 和 Markdown 文件：JSON 可检索标题、结论、发现、来源摘录和已保存发现关联的证据摘录（包括本地 PDF 引文），Markdown 可检索正文并显示最近的章节标题。结果包含相对文件路径、物理行号、命中章节或条目编号、匹配原文和上下文；`--limit` 可限制结果条数，必须为正整数。用 `--run` 可按记录 ID 或 JSON/Markdown 路径进一步限定单份报告，不能扩大到 `--dir` 之外。搜索完全离线，不调用模型或发送外部请求，也不会修改来源报告。
 
-在仓库根目录运行以下命令创建虚拟环境并安装依赖，然后复制脱敏示例到临时目录进行首次搜索。首次安装通常需要联网下载依赖；搜索过程离线运行。未设置 `TMPDIR` 时使用 `/tmp`。示例在两个子目录中放置同名报告，两个 Markdown 报告还含有同名章节和各自独立的引用 `[1]`；使用中文关键词递归搜索，最多导出 12 条结果：
+安装项目后，可在仓库根目录搜索随仓库提供的两份虚构报告。
+
+```sh
+deep-research report-search "树荫" --dir examples/fulltext_search/reports
+```
+
+两条命中分别位于 `报告甲.json` 的“结论”和 `研读/报告乙.md` 的“现场记录”，均在第 6 行。`--context` 接受非负整数，指定 Markdown 命中行前后各显示的物理行数，默认为 1，设为 0 时只显示命中行。JSON 上下文取自命中的文本字段。单份筛选、无结果及 Markdown 导出命令见 [全文搜索示例](examples/fulltext_search/README.md)。
+
+搜索自己的报告时，可将 `reports` 换成本地报告目录，将 `关键词` 换成要查找的文字。
+
+```sh
+deep-research report-search "关键词" --dir "reports"
+```
+
+在仓库根目录运行以下命令可验证同名报告及各自的引用。命令会创建虚拟环境并安装依赖，再复制脱敏示例到临时目录。首次安装通常需要联网下载依赖，搜索过程离线运行。未设置 `TMPDIR` 时使用 `/tmp`。示例在两个子目录中放置同名报告，两个 Markdown 报告含有同名章节和各自独立的引用 `[1]`，搜索最多导出 12 条结果。
 
 ```sh
 export TMPDIR="${TMPDIR:-/tmp}"
@@ -1719,7 +1733,7 @@ python scripts/smoke_evidence_table_export.py
 
 只验收已保存报告的关键词搜索时，运行 `python scripts/smoke_search_saved_reports.py`。脚本创建临时中文报告文件，通过真实 CLI 检查命中片段与报告路径、无匹配提示和中文结果，并确认原文件未被修改、网络请求被阻断。
 
-只验收历史研究报告全文搜索时，运行 `python scripts/smoke_report_fulltext_search.py`。脚本在临时目录创建 JSON 与 Markdown 报告，通过真实 CLI 检查跨文件中文命中、章节、行号、上下文、无结果提示和 Markdown 本地链接导出，并在搜索前后比较源报告哈希。
+运行 `python scripts/smoke_research_fulltext_search.py` 可通过正式 CLI 验收多份报告的全文搜索、目录范围、字面关键词、相邻行上下文、无结果提示和 Markdown 本地链接导出。脚本创建临时报告，校验源文件内容，随后清理临时数据。`python scripts/smoke_report_fulltext_search.py` 也可用于检查跨文件中文命中、章节、行号、上下文、无结果提示、链接导出和源报告哈希。
 
 以下已有本地烟测也继续保留，作为 CI 工作流之外的辅助验收：
 

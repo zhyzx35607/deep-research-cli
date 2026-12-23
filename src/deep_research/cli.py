@@ -1230,18 +1230,21 @@ def _parser() -> argparse.ArgumentParser:
         "report-search",
         help="离线搜索已保存记录和 Markdown 报告正文",
         description=(
-            "在 --dir 指定的本地报告目录中搜索关键词，覆盖研究标题、结论、发现、已保存引用原文和 Markdown 正文，"
+            "在 --dir 指定的本地报告目录中搜索关键词或连续短语，递归扫描子目录中的 JSON/Markdown 文件，"
+            "覆盖研究标题、结论、发现、已保存引用原文和 Markdown 正文，"
             "不联网或调用模型。结果仅显示命中片段明确关联的引用。"
             "终端与 Markdown 导出均直接显示来源链接，无关联时明确提示。"
         ),
     )
-    report_search.add_argument("keyword", metavar="关键词", help="要搜索的关键词")
+    report_search.add_argument(
+        "keyword", metavar="关键词", help="要搜索的关键词或连续短语（含空格时请加引号）"
+    )
     report_search.add_argument(
         "--dir",
         type=Path,
         required=True,
         metavar="报告目录",
-        help="要搜索的本地报告目录",
+        help="要搜索的本地报告目录，递归包含子目录",
     )
     report_search.add_argument(
         "--run",
@@ -1253,6 +1256,13 @@ def _parser() -> argparse.ArgumentParser:
         type=int,
         metavar="条数",
         help="最多返回的命中条数，必须为正整数（默认：不限制）",
+    )
+    report_search.add_argument(
+        "--context",
+        type=int,
+        default=1,
+        metavar="行数",
+        help="Markdown 命中行前后各显示的上下文行数，必须为非负整数（默认：1）",
     )
     report_search.add_argument(
         "--out", type=Path, metavar="Markdown路径", help="将命中清单和来源链接导出为 Markdown"
@@ -4144,6 +4154,10 @@ def _report_search(args: argparse.Namespace) -> int:
         if args.limit < 1:
             raise ValueError("--limit 必须是正整数")
         search_options["limit"] = args.limit
+    if args.context < 0:
+        raise ValueError("--context 必须是非负整数")
+    if args.context != 1:
+        search_options["context_lines"] = args.context
     matches = search_saved_reports(args.dir, args.keyword, **search_options)
     no_hit_message = None
     if not matches:
@@ -4185,7 +4199,7 @@ def _report_search(args: argparse.Namespace) -> int:
         citation_numbers = match.citation_numbers
         if section == "引用" and not citation_numbers:
             citation_numbers = (match.number,)
-        report_title = report_path.stem if match.is_markdown else match.report_title
+        report_title = match.report_title
         print(f"研究标题：{report_title or report_path.stem}")
         print(f"记录ID：{match.run_id or report_path.stem}")
         if match.title:
@@ -4199,7 +4213,8 @@ def _report_search(args: argparse.Namespace) -> int:
         else:
             position = section if section == "标题" else f"{section} [编号 {match.number}]"
             print(f"位置：{position}")
-        print(f"原文：{match.context}")
+        display_context = match.context.strip("\r\n")
+        print(f"原文：{display_context}")
         for clue in match.source_clues or ("该片段未关联来源链接。",):
             print(f"来源：{clue}")
         if not match.is_markdown and citation_numbers:

@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -640,6 +641,56 @@ def test_searches_markdown_with_sections_lines_path_filter_and_without_modifying
     assert {path: path.read_bytes() for path in (first, second)} == before
 
 
+@pytest.mark.parametrize("heading", ("# 研究记录", "研究记录\n==="))
+def test_markdown_search_uses_report_heading_for_matches_in_preamble(tmp_path, heading):
+    report = tmp_path / "report.md"
+    report.write_text(
+        f"目标关键词出现在导语。\n\n{heading}\n\n## 分析\n目标关键词出现在结尾。\n",
+        encoding="utf-8",
+    )
+
+    matches = search_saved_reports(tmp_path, "目标关键词")
+
+    assert len(matches) == 2
+    assert [match.report_title for match in matches] == ["研究记录", "研究记录"]
+    assert [match.section for match in matches] == ["正文", "分析"]
+
+
+def test_markdown_search_keeps_literal_phrases_and_context_within_directory(tmp_path):
+    reports = tmp_path / "reports"
+    report = reports / "nested" / "report.md"
+    report.parent.mkdir(parents=True)
+    hit_line = "现场记录了 Straße [A]. 的结果。"
+    report.write_text(
+        "# 研究记录\n"
+        "## 微气候\n"
+        "较远的前文。\n\n"
+        "紧邻的前文。\n"
+        f"{hit_line}\n"
+        "紧邻的后文。\n"
+        "第二行后文。\n"
+        "较远的后文。\n"
+        "现场记录了 Straße 的结果 [A].\n"
+        "现场记录了 Straße Ax 的结果。\n",
+        encoding="utf-8",
+    )
+    outside = tmp_path / "outside.md"
+    outside.write_text(f"{hit_line}\n", encoding="utf-8")
+    (reports / "outside-link.md").symlink_to(outside)
+    phrase = "STRASSE [A]."
+
+    (match,) = search_saved_reports(reports, phrase)
+
+    assert (match.path, match.section, match.line_number) == (report.resolve(), "微气候", 6)
+    assert match.context == f"紧邻的前文。\n{hit_line}\n紧邻的后文。"
+    assert search_saved_reports(reports, phrase, context_lines=0) == (
+        replace(match, context=hit_line),
+    )
+    assert search_saved_reports(reports, phrase, context_lines=2) == (
+        replace(match, context=f"\n紧邻的前文。\n{hit_line}\n紧邻的后文。\n第二行后文。"),
+    )
+
+
 def test_markdown_sources_follow_citations_within_the_same_multiline_paragraph(tmp_path):
     report = tmp_path / "report.md"
     report.write_text(
@@ -814,6 +865,12 @@ def test_search_skips_invalid_records_and_deduplicates_local_symlinks(tmp_path):
 def test_search_rejects_nonpositive_or_noninteger_limits(tmp_path, limit):
     with pytest.raises(ValueError, match="正整数"):
         search_saved_reports(tmp_path, "关键词", limit=limit)
+
+
+@pytest.mark.parametrize("context_lines", (-1, True, 1.5, "2"))
+def test_search_rejects_negative_or_noninteger_context_lines(tmp_path, context_lines):
+    with pytest.raises(ValueError, match="上下文行数必须是非负整数"):
+        search_saved_reports(tmp_path, "关键词", context_lines=context_lines)
 
 
 def test_search_validates_keyword_and_directory_in_chinese(tmp_path):
