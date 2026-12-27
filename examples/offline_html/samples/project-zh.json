@@ -1,0 +1,19 @@
+{
+  "run_id": "offline-html-zh-sample",
+  "topic": "社区图书馆夜间开放观察（脱敏示例）",
+  "sources": [
+    {
+      "id": "library-record",
+      "title": "周五夜间开放试点记录",
+      "url": "https://example.org/offline-html/library-hours",
+      "authors": "示例社区图书馆服务组",
+      "publication_date": "2026-05-01",
+      "text": "虚构的试点记录：每周五 19:00–21:00 开放，四个周五 19:00 后分别记录 42、48、45、51 人次。"
+    },
+    {
+      "id": "metadata-incomplete",
+      "title": "",
+      "url": ""
+    }
+  ]
+}
