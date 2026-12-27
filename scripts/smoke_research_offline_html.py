@@ -12,6 +12,8 @@ import subprocess
 import sys
 import tempfile
 import unicodedata
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -146,6 +148,7 @@ def export_report(environment: dict[str, str], report: Path, project: Path, outp
         timeout=30,
         check=False,
     )
+    print(f"正式 CLI 退出码：{result.returncode}", flush=True)
     if result.stdout.strip():
         print(result.stdout.strip(), flush=True)
     if result.stderr.strip():
@@ -177,6 +180,21 @@ def existing_chromium_candidates(playwright: Any) -> list[Path]:
     return list(dict.fromkeys(candidates))
 
 
+@contextmanager
+def chromium_runtime(playwright_manager: Any) -> Iterator[Any]:
+    with tempfile.TemporaryDirectory(prefix="research-offline-html-browser-") as directory:
+        original_directory = Path.cwd()
+        try:
+            os.chdir(directory)
+            playwright = playwright_manager.start()
+        finally:
+            os.chdir(original_directory)
+        try:
+            yield playwright
+        finally:
+            playwright.stop()
+
+
 def launch_existing_chromium(playwright: Any) -> tuple[Any, Path]:
     from playwright.sync_api import Error as PlaywrightError
 
@@ -190,7 +208,10 @@ def launch_existing_chromium(playwright: Any) -> tuple[Any, Path]:
     failures: list[str] = []
     for executable in candidates:
         try:
-            return playwright.chromium.launch(executable_path=str(executable)), executable
+            browser = playwright.chromium.launch(
+                executable_path=str(executable.resolve()), env={**os.environ, "TMPDIR": "."}
+            )
+            return browser, executable
         except (OSError, PlaywrightError) as error:
             failures.append(f"{executable}: {error}")
     raise AssertionError("无法启动任何现有 Chromium/Chrome：\n" + "\n".join(failures))
@@ -339,9 +360,11 @@ def main() -> None:
     print_screenshot_path = evidence / "report-print.png"
     pdf_path = evidence / "report.pdf"
     verification_path = evidence / "verification.json"
+    browser_runtime_path = evidence / "browser-runtime.json"
     notes_path = evidence / "browser-verification.md"
     for artifact in (
         output_path, screenshot_path, print_screenshot_path, pdf_path, verification_path, notes_path,
+        browser_runtime_path,
     ):
         artifact.unlink(missing_ok=True)
     page_errors: list[str] = []
@@ -371,11 +394,23 @@ def main() -> None:
         )
         shutil.copyfile(exported_html, output_path)
 
-        with sync_playwright() as playwright:
+        with chromium_runtime(sync_playwright()) as playwright:
             from playwright.sync_api import expect
             from pypdf import PdfReader
 
             browser, executable = launch_existing_chromium(playwright)
+            browser_version = browser.version
+            browser_executable = str(executable.resolve())
+            print(f"实际浏览器：{browser_executable}", flush=True)
+            print(f"实际浏览器版本：{browser_version}", flush=True)
+            browser_runtime_path.write_text(
+                json.dumps(
+                    {"浏览器可执行文件": browser_executable, "浏览器版本": browser_version},
+                    ensure_ascii=False,
+                    indent=2,
+                ) + "\n",
+                encoding="utf-8",
+            )
             context = browser.new_context(offline=True, viewport={"width": 1365, "height": 1000})
 
             def audit_request(route: Any) -> None:
@@ -420,7 +455,6 @@ def main() -> None:
             page_result["打印媒体与 PDF"] = {"状态": "通过", "PDF 页数": len(pdf.pages)}
             for screenshot in (screenshot_path, print_screenshot_path):
                 assert screenshot.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
-            browser_version = browser.version
             context.close()
             browser.close()
 
@@ -436,7 +470,7 @@ def main() -> None:
         "实测时间": datetime.now(timezone.utc).isoformat(),
         "模式": "真实 Chromium offline=True，通过 file:// 阅读单文件 HTML",
         "浏览器版本": browser_version,
-        "浏览器可执行文件": executable.name,
+        "浏览器可执行文件": browser_executable,
         "正式 CLI 命令（路径已匿名化）": shlex.join(
             [
                 "deep-research",

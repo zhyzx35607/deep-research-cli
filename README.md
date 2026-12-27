@@ -114,7 +114,7 @@ deep-research report-export runs/海上风电研究.json \
 首次安装可能需要联网下载依赖；安装后，导出已有的 Markdown 报告无需联网、模型或 API 密钥，也不会修改原报告。已有本地资料时，也可离线运行 `import` 导入资料目录，再用 `report-html-export --sources` 生成网页。在仓库根目录复制运行以下命令，会创建临时虚拟环境、安装项目，并通过正式 CLI 将[社区图书馆脱敏示例](examples/offline_html/samples/report-zh.md)和配套来源 JSON 导出为单文件 HTML 后尝试用系统默认浏览器打开：
 
 ```sh
-export DEMO_DIR="$(mktemp -d)"
+export DEMO_DIR="$(mktemp -d "${TMPDIR:-/tmp}/deep-research-demo.XXXXXX")"
 python3 -m venv "$DEMO_DIR/venv"
 . "$DEMO_DIR/venv/bin/activate"
 python -m pip install -e .
@@ -130,7 +130,7 @@ HTML 文件本身包含离线阅读所需内容，可断网打开；页面中指
 
 **收件人**只需要一个 HTML 文件和浏览器，不用安装工具或启动服务器。发送前，可将 `$DEMO_DIR/研究报告.html` 单独复制到空文件夹，断网后双击打开，按以下步骤检查：
 
-1. 从目录进入“研究问题”，点击正文中的 `[1]`，跳到“周五夜间开放试点记录”，阅读已保存的摘录。
+1. 确认中文标题与正文无乱码，从目录进入“研究问题”，点击正文中的 `[1]`，跳到“周五夜间开放试点记录”，阅读已保存的摘录。
 2. 点击“↩ 返回研究问题”，回到刚才的引用处；再点击“观察结果”中的 `[1]`，同一来源会为每次引用分别提供回链。启用 JavaScript 时还可点击“↩ 返回刚才的引用”精确返回。
 3. 在“待补证据”中查看 `[9]` 的“缺失来源”提示，再点击 `[2]` 检查缺失字段和无本地摘录的提示：缺失信息不会被补造。
 4. 在“全文搜索”中输入 `186`，点击“观察结果”查看高亮的人次。搜索需要启用 JavaScript，目录和逐次引用回链不需要。
@@ -201,13 +201,13 @@ deep-research 导出网页报告 examples/literature_review/review.md --out repo
 python scripts/smoke_report_html.py
 ```
 
-验证“本地导入 → 已有 Markdown → 单文件 HTML”的离线引用链路，需要项目依赖、`playwright` Python 包和与其版本匹配的 Chromium；新 Python 环境可先用 `python -m pip install -e . playwright` 准备依赖。仅尚未安装 Chromium 的新环境需要首次联网安装浏览器：
+验证“本地导入 → 已有 Markdown → 单文件 HTML”的离线引用链路，需要项目开发依赖（包含 `playwright` Python 包）和已安装的匹配版本 Chromium。先激活上面的虚拟环境，再准备开发依赖；已安装时可跳过：
 
 ```sh
-python -m playwright install chromium
+PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 python -m pip install -e ".[dev]"
 ```
 
-若 `PLAYWRIGHT_BROWSERS_PATH` 中已有匹配版本的 Chromium，跳过浏览器安装，保留该变量的现有值直接复用，不要重复下载。依赖准备好后，在仓库根目录运行烟测：
+保留 `PLAYWRIGHT_BROWSERS_PATH` 的现有值，直接复用缓存，不运行浏览器下载命令。此脚本使用 Playwright 默认启动方式，要求已有匹配版本的 Chromium；若只有其他缓存版本或系统 Chrome，请使用下方支持候选回退的 `smoke_research_offline_html.py`。依赖和浏览器均已就绪时，在仓库根目录运行：
 
 ```sh
 export TMPDIR="${TMPDIR:-/tmp}"
@@ -218,16 +218,18 @@ python scripts/smoke_offline_citation_html.py
 
 产物位于 `$TMPDIR/offline-citation-html-smoke/`：`cited-report.png` 和 `no-citations-report.png` 分别是两份网页截图，`navigation-verification.json` 记录跳转与检查结果；同目录还保留导入 JSON、两份 Markdown 和生成的 HTML，可双击 HTML 复查。
 
-若要用 Chromium 验收已有中文 Markdown 报告和来源 JSON 的独立网页导出，可先安装开发依赖，再复用环境中已有的 Chromium：
+若要用真实浏览器验收已有中文 Markdown 报告和来源 JSON 的独立网页导出，可复用环境中已有的 Chromium 或系统 Chrome。开发依赖已安装时可跳过第一行；首次安装 Python 依赖可能需要联网，但不会下载浏览器：
 
 ```sh
-python -m pip install -e ".[dev]"
+PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 python -m pip install -e ".[dev]"
 export TMPDIR="${TMPDIR:-/tmp}"
 python scripts/smoke_research_offline_html.py \
   --evidence-dir "$TMPDIR/research-offline-html-smoke/evidence"
 ```
 
-该烟测通过子进程调用已安装的正式 CLI，在临时目录生成脱敏报告和项目 JSON，再由断网 Chromium 打开导出的单文件 HTML；同时验证目录与引用双向跳转、外部请求拦截、HTML 转义、打印预览和 PDF 内容，并确认输入文件字节未变化。烟测复用已有 Chromium 或系统 Chrome，不下载浏览器；找不到浏览器时会报错失败，而非跳过检查。上述命令会把 `report.html`、输入副本、屏幕截图、打印截图、PDF、`verification.json` 和 `browser-verification.md` 保存在 `$TMPDIR/research-offline-html-smoke/evidence/`；CI 会归档这些证据及对应提交的差异材料。
+该烟测保留已有的 `PLAYWRIGHT_BROWSERS_PATH` 设置，依次尝试 Playwright 期望的可执行文件、缓存中的其他 Chromium（按修改时间从新到旧）和 `PATH` 中的系统 Chrome/Chromium；候选无法启动时继续尝试，全部不可用才报错失败，不下载浏览器，也不跳过检查。
+
+烟测通过子进程调用已安装的正式 CLI，在临时目录生成脱敏报告和项目 JSON，再由断网浏览器以 `file://` 打开导出的单文件 HTML；同时验证中文内容、目录与引用双向跳转、外部请求拦截、HTML 转义、打印预览和 PDF 内容，并确认输入文件字节未变化。上述命令会把 `report.html`、输入副本、屏幕截图、打印截图、PDF、`verification.json` 和 `browser-verification.md` 保存在 `$TMPDIR/research-offline-html-smoke/evidence/`；不传 `--evidence-dir` 时也只在临时目录生成证据，不覆盖仓库中的历史产物。CI 会归档这些证据及对应提交的差异材料。
 
 可在临时虚拟环境中通过正式 CLI 验证报告比较示例；脚本会检查生成的 Markdown、引用编号重排行为，并确认输入报告未被修改：
 
