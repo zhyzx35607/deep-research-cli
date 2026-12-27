@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -19,6 +20,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlsplit
+from xml.sax.saxutils import escape
 
 PROJECT = {
     "run_id": "research-offline-html-smoke",
@@ -196,7 +198,60 @@ def chromium_runtime(playwright_manager: Any) -> Iterator[Any]:
             playwright.stop()
 
 
-def launch_existing_chromium(playwright: Any) -> tuple[Any, Path]:
+def chromium_environment(workspace: Path, evidence: Path) -> dict[str, str]:
+    environment = {**os.environ, "TMPDIR": "."}
+    if sys.platform != "linux":
+        return environment
+
+    try:
+        from pylopdf_fonts_zh_cn import sans_path
+    except ImportError as error:
+        raise AssertionError(
+            "Linux 浏览器烟测缺少开发字体依赖 pylopdf-fonts-zh-cn；"
+            "请先运行 pip install -e '.[dev]'。烟测不会下载字体。"
+        ) from error
+    font_path = Path(sans_path()).resolve()
+    assert font_path.is_file(), f"开发字体依赖未提供本地字体：{font_path}"
+    fontconfig_directory = workspace / "fontconfig"
+    fontconfig_directory.mkdir()
+    font_cache = fontconfig_directory / "cache"
+    font_cache.mkdir()
+    browser_cache = workspace / "browser-cache"
+    browser_cache.mkdir()
+    inherited_configuration = environment.get("FONTCONFIG_FILE") or "fonts.conf"
+    configuration = (
+        '<?xml version="1.0"?>\n<fontconfig>\n'
+        f"  <cachedir>{escape(str(font_cache))}</cachedir>\n"
+        f'  <include ignore_missing="no">{escape(inherited_configuration)}</include>\n'
+        f"  <dir>{escape(str(font_path.parent))}</dir>\n"
+        "</fontconfig>\n"
+    )
+    configuration_path = fontconfig_directory / "browser-fonts.conf"
+    configuration_path.write_text(configuration, encoding="utf-8")
+    environment["FONTCONFIG_FILE"] = str(configuration_path)
+    environment["XDG_CACHE_HOME"] = str(browser_cache)
+    shutil.copyfile(configuration_path, evidence / "browser-fonts.conf")
+    (evidence / "browser-fonts.json").write_text(
+        json.dumps(
+            {
+                "字体包": "pylopdf-fonts-zh-cn",
+                "字体文件": str(font_path),
+                "字体 SHA256": hashlib.sha256(font_path.read_bytes()).hexdigest(),
+                "继承 Fontconfig 配置": inherited_configuration,
+                "FONTCONFIG_PATH": environment.get("FONTCONFIG_PATH"),
+                "FONTCONFIG_FILE": environment["FONTCONFIG_FILE"],
+                "XDG_CACHE_HOME": environment["XDG_CACHE_HOME"],
+            },
+            ensure_ascii=False,
+            indent=2,
+        ) + "\n",
+        encoding="utf-8",
+    )
+    print(f"浏览器附加本地字体：{font_path}", flush=True)
+    return environment
+
+
+def launch_existing_chromium(playwright: Any, environment: dict[str, str]) -> tuple[Any, Path]:
     from playwright.sync_api import Error as PlaywrightError
 
     candidates = existing_chromium_candidates(playwright)
@@ -210,7 +265,7 @@ def launch_existing_chromium(playwright: Any) -> tuple[Any, Path]:
     for executable in candidates:
         try:
             browser = playwright.chromium.launch(
-                executable_path=str(executable.resolve()), env={**os.environ, "TMPDIR": "."}
+                executable_path=str(executable.resolve()), env=environment
             )
             return browser, executable
         except (OSError, PlaywrightError) as error:
@@ -366,12 +421,14 @@ def main() -> None:
     screenshot_path = evidence / "report.png"
     print_screenshot_path = evidence / "report-print.png"
     pdf_path = evidence / "report.pdf"
+    pdf_text_path = evidence / "report-pdf-text.txt"
     verification_path = evidence / "verification.json"
     browser_runtime_path = evidence / "browser-runtime.json"
     notes_path = evidence / "browser-verification.md"
     for artifact in (
         output_path, screenshot_path, print_screenshot_path, pdf_path, verification_path, notes_path,
         browser_runtime_path,
+        pdf_text_path, evidence / "browser-fonts.conf", evidence / "browser-fonts.json",
     ):
         artifact.unlink(missing_ok=True)
     page_errors: list[str] = []
@@ -404,12 +461,13 @@ def main() -> None:
             "HTML 导出修改了输入项目或 Markdown 报告"
         )
         shutil.copyfile(exported_html, output_path)
+        browser_environment = chromium_environment(workspace, evidence)
 
         with chromium_runtime(sync_playwright()) as playwright:
             from playwright.sync_api import expect
             from pypdf import PdfReader
 
-            browser, executable = launch_existing_chromium(playwright)
+            browser, executable = launch_existing_chromium(playwright, browser_environment)
             browser_version = browser.version
             browser_executable = str(executable.resolve())
             print(f"实际浏览器：{browser_executable}", flush=True)
@@ -458,6 +516,7 @@ def main() -> None:
             assert pdf_bytes.startswith(b"%PDF-"), "打印未生成有效 PDF"
             pdf = PdfReader(pdf_path)
             extracted_text = "\n".join(part.extract_text() or "" for part in pdf.pages)
+            pdf_text_path.write_text(extracted_text, encoding="utf-8")
             pdf_text = re.sub(r"\s+", "", unicodedata.normalize("NFKC", extracted_text))
             for required in (
                 "夜间公共空间研究", "观测项", "38人次", "https://example.org/library-record",
@@ -498,6 +557,7 @@ def main() -> None:
         "截图": screenshot_path.name,
         "打印截图": print_screenshot_path.name,
         "打印 PDF": pdf_path.name,
+        "PDF 提取文本": pdf_text_path.name,
         "单文件 HTML 输出": True,
         "页面验收": page_result,
         "禁网守卫已启用": True,

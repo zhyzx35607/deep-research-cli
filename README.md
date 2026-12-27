@@ -111,20 +111,25 @@ deep-research report-export runs/海上风电研究.json \
 
 ## 安装与离线一键体验
 
-首次安装可能需要联网下载依赖；安装后，导出已有的 Markdown 报告无需联网、模型或 API 密钥，也不会修改原报告。已有本地资料时，也可离线运行 `import` 导入资料目录，再用 `report-html-export --sources` 生成网页。在仓库根目录复制运行以下命令，会创建临时虚拟环境、安装项目，并通过正式 CLI 将[社区图书馆脱敏示例](examples/offline_html/samples/report-zh.md)和配套来源 JSON 导出为单文件 HTML 后尝试用系统默认浏览器打开：
+首次安装可能需要联网下载依赖；安装后，导出已有的 Markdown 报告无需联网、模型或 API 密钥，也不会修改原报告。普通 HTML 导出和阅读不需要 Playwright。已有本地资料时，也可离线运行 `import` 导入资料目录，再用 `report-html-export --sources` 生成网页。在仓库根目录先完成依赖准备，以下命令会创建临时虚拟环境并安装项目：
 
 ```sh
-export DEMO_DIR="$(mktemp -d "${TMPDIR:-/tmp}/deep-research-demo.XXXXXX")"
+export DEMO_DIR="$(mktemp -d "${TMPDIR:-/tmp}/deep-research-html-demo.XXXXXX")"
 python3 -m venv "$DEMO_DIR/venv"
 . "$DEMO_DIR/venv/bin/activate"
 python -m pip install -e .
+```
+
+依赖准备完成后即可断网。在同一终端继续通过正式 CLI 将[社区图书馆脱敏示例](examples/offline_html/samples/report-zh.md)和配套来源 JSON 导出为单文件 HTML，并尝试用系统默认浏览器打开：
+
+```sh
 deep-research 导出网页报告 examples/offline_html/samples/report-zh.md \
   --sources examples/offline_html/samples/project-zh.json \
   --out "$DEMO_DIR/研究报告.html"
 python -c 'import os, webbrowser; from pathlib import Path; webbrowser.open((Path(os.environ["DEMO_DIR"]) / "研究报告.html").resolve().as_uri())'
 ```
 
-HTML 文件本身包含离线阅读所需内容，可断网打开；页面中指向原网页的 HTTP(S) 链接仍需联网。导出不会跟随链接下载原网页或外部附件，也不会把远程链接冒充为已嵌入的附件。若浏览器没有自动打开，可手动打开 `$DEMO_DIR/研究报告.html`；需要打印或保存为 PDF 时，在浏览器按 `Ctrl+P`（macOS 按 `Command+P`），再选择打印机或“另存为 PDF”（选项名称因浏览器而异）。
+HTML 文件本身包含离线阅读所需内容，中文正文、章节目录、引用回链和已保存的来源摘录均可断网阅读；页面中指向原网页的 HTTP(S) 链接仍需联网。导出不会跟随链接下载原网页或外部附件，也不会把远程链接冒充为已嵌入的附件。若浏览器没有自动打开，可手动打开 `$DEMO_DIR/研究报告.html`；需要打印或保存为 PDF 时，在浏览器按 `Ctrl+P`（macOS 按 `Command+P`），再选择打印机或“另存为 PDF”（选项名称因浏览器而异）。
 
 示例故意保留缺失引用和不完整来源，CLI 的来源字段与摘录警告属于预期提示，不影响导出。报告内容及来源字段说明见[离线 HTML 脱敏示例](examples/offline_html/README.md)。
 
@@ -229,9 +234,9 @@ python scripts/smoke_research_offline_html.py \
 
 该烟测保留已有的 `PLAYWRIGHT_BROWSERS_PATH` 设置，依次尝试 Playwright 期望的可执行文件、缓存中的其他 Chromium（按修改时间从新到旧）和 `PATH` 中的系统 Chrome/Chromium；候选无法启动时继续尝试，全部不可用才报错失败，不下载浏览器，也不跳过检查。
 
-烟测通过子进程调用已安装的正式 CLI，在临时目录生成脱敏报告和项目 JSON，再由断网浏览器以 `file://` 打开导出的单文件 HTML；同时验证中文内容、目录与引用双向跳转、外部请求拦截、HTML 转义、打印预览和 PDF 内容，并确认输入文件字节未变化。上述命令会把 `report.html`、输入副本、屏幕截图、打印截图、PDF、`verification.json`、`browser-runtime.json` 和 `browser-verification.md` 保存在 `$TMPDIR/research-offline-html-smoke/evidence/`；不传 `--evidence-dir` 时也只在临时目录生成证据，不覆盖仓库中的历史产物。CI 沿用既有白名单，仅归档根目录的输入副本、HTML、屏幕截图、导航验收记录及对应提交的差异材料；打印截图、PDF 和独立浏览器运行记录仅在本地产物中保留。
+烟测通过子进程调用已安装的正式 CLI，在临时目录生成脱敏报告和项目 JSON，再由断网浏览器以 `file://` 打开导出的单文件 HTML；同时验证中文内容、目录与引用双向跳转、外部请求拦截、HTML 转义、打印预览和 PDF 内容，并确认输入文件字节未变化。上述命令会把 `report.html`、输入副本、屏幕截图、打印截图、PDF、PDF 提取文本 `report-pdf-text.txt`、字体配置 `browser-fonts.conf`、字体诊断 `browser-fonts.json`、`verification.json`、`browser-runtime.json` 和 `browser-verification.md` 保存在 `$TMPDIR/research-offline-html-smoke/evidence/`；不传 `--evidence-dir` 时也只在临时目录生成证据，不覆盖仓库中的历史产物。CI 沿用既有白名单，仅归档根目录的输入副本、HTML、屏幕截图、导航验收记录及对应提交的差异材料；打印截图、PDF、PDF 提取文本、字体配置与诊断和独立浏览器运行记录仅在本地产物中保留。
 
-中文显示与 PDF 文本核验需要预先准备中文字体；简体中文的依赖准备、脱敏样例导出和打开命令见 [离线 HTML 样例说明](examples/offline_html/README.md)。断网时可读正文和已保存的来源摘录，可用目录及内部引用；外部来源原文链接离线不可访问，仍需网络。
+开发依赖固定安装 `pylopdf-fonts-zh-cn==0.1.1`（完整 Noto SC，OFL 1.1）。依赖准备完成后，Linux 烟测通过进程局部 Fontconfig 使用该字体，无需安装主机字体或联网下载，也不修改导出的 HTML；浏览器仍只复用已有安装，不下载。此字体准备仅用于验收，普通收件人的中文显示与打印仍需本机中文字体。简体中文的依赖准备、脱敏样例导出和打开命令见 [离线 HTML 样例说明](examples/offline_html/README.md)。断网时可读正文和已保存的来源摘录，可用目录及内部引用；外部来源原文链接离线不可访问，仍需网络。
 
 可在临时虚拟环境中通过正式 CLI 验证报告比较示例；脚本会检查生成的 Markdown、引用编号重排行为，并确认输入报告未被修改：
 
