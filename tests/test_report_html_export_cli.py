@@ -376,6 +376,44 @@ def test_markdown_sources_cli_preserves_rich_content_and_input_bytes(tmp_path: P
     assert document.fragments <= document.ids
 
 
+def test_desensitized_chinese_sample_preserves_links_content_and_inputs(tmp_path: Path):
+    samples = ROOT / "examples" / "offline_html" / "samples"
+    report = samples / "report-zh.md"
+    project = samples / "project-zh.json"
+    original_inputs = {path: path.read_bytes() for path in (report, project)}
+    output = tmp_path / "脱敏报告.html"
+
+    result = _run_cli("report-html-export", report, "--sources", project, "--out", output)
+    html = output.read_text(encoding="utf-8")
+    document = _ReportLinks()
+    document.feed(html)
+    visible_text = "".join(document.text)
+
+    assert "已导出离线 HTML 研究报告" in result.stdout
+    assert "缺少标题、作者、发布日期、网址" in result.stderr
+    assert all(path.read_bytes() == content for path, content in original_inputs.items())
+    assert list(tmp_path.iterdir()) == [output]
+    assert "社区图书馆夜间开放观察（脱敏示例）" in visible_text
+    assert "四个周五共记录 186 人次。" in visible_text
+    assert {"研究问题", "观察结果", "待补证据", "复核摘录"} <= set(document.toc_titles)
+    assert html.count("<table>") == 1
+    assert 'label = "晚间观察 <试点> & 记录"' in visible_text
+    assert '<script>window.offlineSample = true;</script>' in visible_text
+    assert "window.offlineSample" not in "".join(document.executable_scripts)
+    assert not document.resources
+    assert "[9]（缺失来源：报告未提供对应条目）" in visible_text
+    assert "未保存原文链接。" in document.sources["source-2"]
+    assert "此来源未保存正文摘录。" in document.sources["source-2"]
+    assert document.external_links == {"https://example.org/offline-html/library-hours"}
+    assert document.fragments <= document.ids
+    assert len(document.all_ids) == len(document.ids)
+    assert [target for _, target, _ in document.citations] == ["source-1"] * 7 + ["source-2"]
+    assert len(document.backlinks) == len(document.citations)
+    assert set(document.backlinks) == {
+        (target, anchor) for _, target, anchor in document.citations
+    }
+
+
 def test_markdown_sources_preserves_reference_notes_and_unmapped_entries(tmp_path: Path):
     project = {
         "sources": [

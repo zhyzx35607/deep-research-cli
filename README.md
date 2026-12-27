@@ -229,7 +229,9 @@ python scripts/smoke_research_offline_html.py \
 
 该烟测保留已有的 `PLAYWRIGHT_BROWSERS_PATH` 设置，依次尝试 Playwright 期望的可执行文件、缓存中的其他 Chromium（按修改时间从新到旧）和 `PATH` 中的系统 Chrome/Chromium；候选无法启动时继续尝试，全部不可用才报错失败，不下载浏览器，也不跳过检查。
 
-烟测通过子进程调用已安装的正式 CLI，在临时目录生成脱敏报告和项目 JSON，再由断网浏览器以 `file://` 打开导出的单文件 HTML；同时验证中文内容、目录与引用双向跳转、外部请求拦截、HTML 转义、打印预览和 PDF 内容，并确认输入文件字节未变化。上述命令会把 `report.html`、输入副本、屏幕截图、打印截图、PDF、`verification.json` 和 `browser-verification.md` 保存在 `$TMPDIR/research-offline-html-smoke/evidence/`；不传 `--evidence-dir` 时也只在临时目录生成证据，不覆盖仓库中的历史产物。CI 会归档这些证据及对应提交的差异材料。
+烟测通过子进程调用已安装的正式 CLI，在临时目录生成脱敏报告和项目 JSON，再由断网浏览器以 `file://` 打开导出的单文件 HTML；同时验证中文内容、目录与引用双向跳转、外部请求拦截、HTML 转义、打印预览和 PDF 内容，并确认输入文件字节未变化。上述命令会把 `report.html`、输入副本、屏幕截图、打印截图、PDF、`verification.json`、`browser-runtime.json` 和 `browser-verification.md` 保存在 `$TMPDIR/research-offline-html-smoke/evidence/`；不传 `--evidence-dir` 时也只在临时目录生成证据，不覆盖仓库中的历史产物。CI 沿用既有白名单，仅归档根目录的输入副本、HTML、屏幕截图、导航验收记录及对应提交的差异材料；打印截图、PDF 和独立浏览器运行记录仅在本地产物中保留。
+
+中文显示与 PDF 文本核验需要预先准备中文字体；简体中文的依赖准备、脱敏样例导出和打开命令见 [离线 HTML 样例说明](examples/offline_html/README.md)。断网时可读正文和已保存的来源摘录，可用目录及内部引用；外部来源原文链接离线不可访问，仍需网络。
 
 可在临时虚拟环境中通过正式 CLI 验证报告比较示例；脚本会检查生成的 Markdown、引用编号重排行为，并确认输入报告未被修改：
 

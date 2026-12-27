@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import traceback
 import unicodedata
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -217,6 +218,12 @@ def launch_existing_chromium(playwright: Any) -> tuple[Any, Path]:
     raise AssertionError("无法启动任何现有 Chromium/Chrome：\n" + "\n".join(failures))
 
 
+def annotate_ci(level: str, message: str) -> None:
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        escaped = message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+        print(f"::{level}::{escaped}", flush=True)
+
+
 def check_page(page: Any) -> dict[str, Any]:
     from playwright.sync_api import expect
 
@@ -382,6 +389,10 @@ def main() -> None:
         report_path.write_text(REPORT, encoding="utf-8")
         shutil.copyfile(project_path, evidence / "project.json")
         shutil.copyfile(report_path, evidence / "report.md")
+        ci_workspace = Path(tempfile.gettempdir()).resolve() / "research-offline-html-smoke"
+        if evidence == ci_workspace / "evidence":
+            shutil.copyfile(project_path, ci_workspace / "project.json")
+            shutil.copyfile(report_path, ci_workspace / "report.md")
         original_inputs = {
             project_path: project_path.read_bytes(),
             report_path: report_path.read_bytes(),
@@ -403,6 +414,7 @@ def main() -> None:
             browser_executable = str(executable.resolve())
             print(f"实际浏览器：{browser_executable}", flush=True)
             print(f"实际浏览器版本：{browser_version}", flush=True)
+            annotate_ci("notice", f"实际浏览器：{browser_executable}\n版本：{browser_version}")
             browser_runtime_path.write_text(
                 json.dumps(
                     {"浏览器可执行文件": browser_executable, "浏览器版本": browser_version},
@@ -513,6 +525,7 @@ def main() -> None:
         "- HTML：`report.html`；截图：`report.png`、`report-print.png`；打印：`report.pdf`。\n"
         "- 逐项结果：`verification.json`；测试输入在临时目录生成，脱敏副本保存在验收目录。\n\n"
         f"## 正式 CLI 命令（路径已匿名化）\n\n```sh\n{record['正式 CLI 命令（路径已匿名化）']}\n```\n\n"
+        "正文、已保存摘录、目录和内部引用可断网使用；外部来源原文链接离线不可访问，仍需网络。\n"
         "演示材料及 example.org 网址均为虚构；本验收不认证来源真实性或研究结论。\n",
         encoding="utf-8",
     )
@@ -522,4 +535,8 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception:
+        annotate_ci("error", traceback.format_exc())
+        raise
